@@ -5,8 +5,9 @@ import Link from "next/link"
 import { ArrowRight, Check, Clock3, Copy, Flame, Loader2, MapPin, MessageCircle, Phone, RotateCcw, SkipForward, Sparkles, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { growth, whatsappLink } from "@/lib/api/growth"
-import { leadDisplayName, type PipelineEntry } from "@/lib/api/pipeline"
+import { addressCity, leadDisplayName, type PipelineEntry } from "@/lib/api/pipeline"
 import { salesRequest, type SalesProfile } from "@/lib/api/sales"
+import { createClient } from "@/lib/supabase/browser"
 import { cn } from "@/lib/utils"
 
 type Kind = "first_contact" | "follow_up" | "reactivation"
@@ -46,17 +47,44 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
   const pending = queue.filter((item) => !done.has(item.entry.id))
   const current = pending[Math.min(index, Math.max(0, pending.length - 1))]
 
+  const [accountName, setAccountName] = useState("")
+  const [senderDraft, setSenderDraft] = useState("")
+  const [savingSender, setSavingSender] = useState(false)
+  const sender = (profile?.sender_name || profile?.business_name || accountName).trim()
+
   useEffect(() => { salesRequest<SalesProfile>("/api/sales/profile").then(setProfile).catch(() => undefined) }, [])
+  useEffect(() => {
+    // The messages are signed by the salesperson: without a name in the sales profile, the account's own name is used.
+    void createClient().auth.getUser().then(({ data }) => {
+      const meta = data.user?.user_metadata ?? {}
+      setAccountName(String(meta.first_name || meta.full_name || meta.name || "").trim())
+    }).catch(() => undefined)
+  }, [])
   useEffect(() => {
     if (!current) return
     const consumer = current.entry.consumer
     const template = profile?.templates[current.kind === "first_contact" ? (consumer.website_status === "not_listed" ? "no_website" : "first_contact") : current.kind === "follow_up" ? "follow_up" : "reactivation"]
       || profile?.templates.first_contact || "Olá, {nome}! Tudo bem? Aqui é {remetente}. Posso te mostrar uma ideia rápida para {nicho}?"
-    const values: Record<string, string> = { remetente: profile?.sender_name || profile?.business_name || "[seu nome]", nome: leadDisplayName(consumer),
-      nicho: consumer.research_query || "o seu negócio", cidade: consumer.address?.split(" - ").at(-1) || "sua região", oferta: profile?.offer || "" }
+    const values: Record<string, string> = { remetente: sender, nome: leadDisplayName(consumer),
+      nicho: consumer.research_query || "o seu negócio", cidade: addressCity(consumer.address) || "sua região", oferta: profile?.offer || "" }
+    // Never a message with a blank or "[seu nome]" signature: until a name exists the field below asks for it.
+    const text = sender || !template.includes("{remetente}") ? template.replace(/\{(remetente|nome|nicho|cidade|oferta)\}/g, (_, key: string) => values[key]) : ""
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMessage(template.replace(/\{(remetente|nome|nicho|cidade|oferta)\}/g, (_, key: string) => values[key])); setOpened(false); setError("")
-  }, [current, profile])
+    setMessage(text); setOpened(false); setError("")
+  }, [current, profile, sender])
+
+  async function saveSender() {
+    const name = senderDraft.trim()
+    if (!name || !profile) return
+    setSavingSender(true); setError("")
+    try {
+      const keys = ["business_name", "offer", "tone", "follow_up_hours", "contact_start", "contact_end", "templates", "average_deal_cents", "segment", "owner_whatsapp", "daily_summary", "daily_summary_hour", "answer_anytime"] as const
+      const body: Record<string, unknown> = { sender_name: name }
+      for (const key of keys) if ((profile as Record<string, unknown>)[key] !== undefined) body[key] = (profile as Record<string, unknown>)[key]
+      setProfile(await salesRequest<SalesProfile>("/api/sales/profile", { method: "PUT", body: JSON.stringify(body) }))
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar o nome.") }
+    finally { setSavingSender(false) }
+  }
 
   async function write(note = "") {
     if (!current) return
@@ -122,6 +150,16 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
         {facts.length ? <ul className="flex flex-wrap gap-1.5">{facts.map((fact) => <li key={fact} className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-300">{fact}</li>)}</ul> : null}
       </header>
 
+      {!sender && profile ? <form className="space-y-2 rounded-xl border border-primary/30 bg-primary/10 p-3" onSubmit={(event) => { event.preventDefault(); void saveSender() }}>
+        <label htmlFor="queue-sender" className="text-sm font-medium">Como você se apresenta nas mensagens?</label>
+        <div className="flex gap-2">
+          <input id="queue-sender" value={senderDraft} onChange={(event) => setSenderDraft(event.target.value)} maxLength={160} placeholder="Ex.: Ana, da Studio Pixel"
+            className="min-h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-[15px] outline-none focus:border-primary/50" />
+          <Button type="submit" disabled={savingSender || !senderDraft.trim()}>{savingSender ? <Loader2 className="animate-spin" /> : <Check />}Salvar</Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Fica salvo para as próximas mensagens. Você pode mudar em Minha empresa.</p>
+      </form> : null}
+
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="queue-message" className="text-sm font-medium">Mensagem</label>
@@ -134,9 +172,10 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       <div className="kiara-mobile-sticky flex items-center gap-2 border-t pt-4">
-        {link ? <Button asChild size="lg" className="flex-1 bg-emerald-500 text-white shadow-[0_10px_30px_-10px_rgb(16_185_129/.8)] hover:bg-emerald-600 sm:flex-none"><a href={link} target="_blank" rel="noopener noreferrer" onClick={() => { setOpened(true); void record("opened").catch(() => undefined) }}><MessageCircle />Abrir no WhatsApp</a></Button>
+        {!message.trim() ? <Button type="button" size="lg" disabled className="flex-1 sm:flex-none"><MessageCircle />Abrir no WhatsApp</Button>
+          : link ? <Button asChild size="lg" className="flex-1 bg-emerald-500 text-white shadow-[0_10px_30px_-10px_rgb(16_185_129/.8)] hover:bg-emerald-600 sm:flex-none"><a href={link} target="_blank" rel="noopener noreferrer" onClick={() => { setOpened(true); void record("opened").catch(() => undefined) }}><MessageCircle />Abrir no WhatsApp</a></Button>
           : <Button type="button" size="lg" variant="outline" className="flex-1 sm:flex-none" onClick={() => void navigator.clipboard.writeText(message).then(() => setOpened(true))}><Copy />Copiar mensagem</Button>}
-        <Button type="button" size="lg" variant={opened ? "default" : "outline"} disabled={saving} onClick={() => void markSent()}>{saving ? <Loader2 className="animate-spin" /> : <Check />}Enviei</Button>
+        <Button type="button" size="lg" variant={opened ? "default" : "outline"} disabled={saving || !message.trim()} onClick={() => void markSent()}>{saving ? <Loader2 className="animate-spin" /> : <Check />}Enviei</Button>
         <Button type="button" variant="ghost" aria-label="Pular" className="px-2 text-muted-foreground sm:ml-auto" onClick={() => setIndex((value) => (value + 1) % Math.max(1, pending.length))}><SkipForward /><span className="hidden sm:inline">Pular</span></Button>
       </div>
       {!link ? <p className="text-xs text-muted-foreground">Este lead não tem WhatsApp público: copie a mensagem e use outro canal.</p> : null}

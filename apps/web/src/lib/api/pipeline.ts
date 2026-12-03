@@ -177,6 +177,27 @@ export function parsePipeline(value: unknown): PipelineEntry[] {
 
 export const sourceLabels: Record<string, string> = { google_maps: "Google Maps", web: "Web pública", instagram: "Instagram", facebook: "Facebook", hunter: "Hunter", whatsapp_web: "WhatsApp Web", presencial: "Contato presencial" }
 
+/**
+ * The city in a Brazilian address, for message templates ("…em {cidade}").
+ * "R. Sabiá, 853 - Universitário, Lajeado - RS, 95914-052" → "Lajeado"; "Rua Padre Chagas, 300" → "" (no city in it).
+ */
+export function addressCity(address: string | null | undefined): string {
+  const text = (address ?? "").trim().replace(/,\s*Brasil$/i, "")
+  if (!text) return ""
+  // "…, Lajeado - RS, 95914-052", "… Centro Fortaleza-CE", "…, Lajeado/RS"
+  const withState = text.match(/(?:^|,|\s-\s|\d\s)\s*([^,\d]+?)\s*[-/]\s*[A-Z]{2}(?:\s*,?\s*\d{5}-?\d{3})?$/)
+  if (withState) {
+    const words = withState[1].trim().split(/\s+/)
+    // A neighbourhood glued before the city without a comma ("Centro Fortaleza"): keep the last word only then.
+    return words[0] === "Centro" && words.length > 1 ? words.slice(1).join(" ") : withState[1].trim()
+  }
+  // Without a state: the last comma part when it has no digits ("Avenida X, Farroupilha, Porto Alegre" → "Porto Alegre").
+  const parts = text.split(",").map((part) => part.trim()).filter(Boolean)
+  const last = parts.at(-1) ?? ""
+  if (parts.length > 1) return /\d/.test(last) ? "" : last
+  return /\d/.test(text) || text.length > 40 ? "" : text
+}
+
 export function leadDisplayName(consumer: PipelineEntry["consumer"]): string {
   const username = consumer.instagram_username?.trim().replace(/^@/, "")
   if (username && /^[A-Za-z0-9._]{1,30}$/.test(username)) return `@${username}`

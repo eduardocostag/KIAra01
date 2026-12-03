@@ -12,11 +12,14 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function CompetitionPage() {
+  let isSystemAdmin = false;
   try {
-    await requireWorkspace();
+    ({ isSystemAdmin } = await requireWorkspace());
   } catch (error) {
     if (error instanceof AuthenticationRequiredError) redirect("/sign-in");
     throw error;
   }
+  // Instagram competitor analysis is not part of the product sold to clients (leads, capture and CRM): administrators only.
+  if (!isSystemAdmin) redirect("/app");
   return <CompetitionConsole />;
 }

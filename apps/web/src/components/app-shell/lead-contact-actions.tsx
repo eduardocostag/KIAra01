@@ -9,13 +9,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { instagramProfileUrl, leadDisplayName, safePublicUrl, type PipelineEntry, whatsappComposerUrl } from "@/lib/api/pipeline"
+import { addressCity, instagramProfileUrl, leadDisplayName, safePublicUrl, type PipelineEntry, whatsappComposerUrl } from "@/lib/api/pipeline"
 import { salesRequest, type SalesProfile, templateLabels } from "@/lib/api/sales"
 
 const FALLBACK = "Olá! Tudo bem? Meu nome é {remetente} e encontrei {nome} durante uma pesquisa sobre {nicho} em {cidade}. Posso compartilhar uma sugestão breve?"
 
 function personalize(template: string, sender: string, profile: SalesProfile | null, consumer: PipelineEntry["consumer"]): string {
-  const values: Record<string, string> = { remetente: sender.trim() || "[seu nome ou empresa]", nome: leadDisplayName(consumer), nicho: consumer.research_query?.trim() || "seu segmento", cidade: consumer.address?.trim() || "sua região", oferta: profile?.offer.trim() || "uma solução para sua presença digital" }
+  const values: Record<string, string> = { remetente: sender.trim() || "[seu nome ou empresa]", nome: leadDisplayName(consumer), nicho: consumer.research_query?.trim() || "seu segmento", cidade: addressCity(consumer.address) || "sua região", oferta: profile?.offer.trim() || "uma solução para sua presença digital" }
   return template.replace(/\{(remetente|nome|nicho|cidade|oferta)\}/g, (_, key: string) => values[key])
 }
 

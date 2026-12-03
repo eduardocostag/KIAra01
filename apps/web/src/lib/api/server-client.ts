@@ -75,7 +75,9 @@ export async function kiaraApi(path: string, init: RequestInit = {}, options: { 
   }
 
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim()
-  const timeoutMs = path === "/v1/chat/messages" || path === "/v1/chat/stream" ? 285_000 : path === "/v1/chat/image" ? 150_000 : path === "/v1/chat/video" ? 100_000 : path === "/v1/chat/speech" ? 40_000 : path === "/v1/sdr/simulate" ? 90_000 : path === "/v1/whatsapp-server/sync" ? 55_000 : path === "/v1/whatsapp-official/connect" ? 55_000 : path.startsWith("/v1/inbox/threads/") && path.endsWith("/messages") ? 45_000 : path.startsWith("/v1/leads/") && path.endsWith("/company") ? 60_000 : path.endsWith("/confirm") || path.endsWith("/process")
+  const timeoutMs = path === "/v1/chat/messages" || path === "/v1/chat/stream" ? 285_000 : path === "/v1/chat/image" ? 150_000 : path === "/v1/chat/video" ? 100_000 : path === "/v1/chat/speech" ? 40_000 : path === "/v1/sdr/simulate" ? 90_000 : path === "/v1/whatsapp-server/sync" ? 55_000 : path === "/v1/whatsapp-official/connect" ? 55_000 : path.startsWith("/v1/inbox/threads/") && path.endsWith("/messages") ? 45_000 : path.startsWith("/v1/leads/") && path.endsWith("/company") ? 60_000
+    // Presencial reads a photo with vision and, for a storefront, also asks the map and Google Maps (up to ~70 s).
+    : path === "/v1/presencial/read" ? 110_000 : path === "/v1/sales/draft" ? 60_000 : path.endsWith("/confirm") || path.endsWith("/process")
     ? 290_000
     : path.startsWith("/v1/competition/kiara/") || path.startsWith("/v1/competition/instagram/")
       ? 55_000

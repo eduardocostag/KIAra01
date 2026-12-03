@@ -206,7 +206,7 @@ function PendingDeck({ items, onChange }: { items: ActionRequest[]; onChange: (n
 }
 
 /** `preview` renders fixed items without calling the API (UI verification only). */
-export function ApprovalCenter({ preview }: { preview?: ActionRequest[] } = {}) {
+export function ApprovalCenter({ preview, canAutomate = true }: { preview?: ActionRequest[]; canAutomate?: boolean } = {}) {
   const [tab, setTab] = useState<"pending" | "history">("pending")
   const [items, setItems] = useState<ActionRequest[]>(preview ?? [])
   const [pending, setPending] = useState(preview?.length ?? 0)
@@ -236,7 +236,7 @@ export function ApprovalCenter({ preview }: { preview?: ActionRequest[] } = {}) 
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-primary"><ShieldCheck className="size-4" aria-hidden="true" />Você aprova. A Kiara executa.</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Central de aprovações</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Mensagens, posts, anúncios e tarefas que a Kiara preparou. Nada sai sem a sua decisão.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Mensagens para leads e avisos que a Kiara preparou. Nada sai sem a sua decisão.</p>
       </div>
       <Button type="button" variant="outline" size="sm" onClick={() => void load(tab)} disabled={loading}><RefreshCw className={cn(loading && "animate-spin")} />Atualizar</Button>
     </header>
@@ -257,8 +257,8 @@ export function ApprovalCenter({ preview }: { preview?: ActionRequest[] } = {}) 
             : <div className="rounded-2xl border border-dashed p-10 text-center">
               <CheckCheck className="mx-auto size-8 text-emerald-400" aria-hidden="true" />
               <p className="mt-3 font-medium">{tab === "pending" ? "Tudo em dia." : "Nenhuma decisão ainda."}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{tab === "pending" ? "Quando uma automação preparar uma mensagem, post ou anúncio, ele aparece aqui." : "As ações aprovadas, recusadas e feitas aparecem aqui."}</p>
-              {tab === "pending" ? <Link href="/app/automation" className="mt-4 inline-block text-sm text-primary hover:underline">Criar uma automação</Link> : null}
+              <p className="mt-1 text-sm text-muted-foreground">{tab === "pending" ? "Quando a Kiara preparar uma mensagem para um lead ou um aviso, ele aparece aqui." : "As ações aprovadas, recusadas e feitas aparecem aqui."}</p>
+              {tab === "pending" && canAutomate ? <Link href="/app/automation" className="mt-4 inline-block text-sm text-primary hover:underline">Criar uma automação</Link> : null}
             </div>}
     </section>
   </main>

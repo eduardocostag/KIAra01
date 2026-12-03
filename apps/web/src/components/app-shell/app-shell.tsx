@@ -9,7 +9,6 @@ import {
   Menu,
   Search,
   Settings2,
-  ShieldCheck,
   UsersRound,
   ArrowLeft,
   Cable,
@@ -67,10 +66,6 @@ const navConfigs = {
     { href: "/app/inbox", label: "Caixa de entrada", icon: Inbox },
     { href: "/app/whatsapp#configuracoes", label: "Configuração local", icon: Settings2 },
   ],
-  "/app/atendimento": [
-    { href: "/app/atendimento/inbox", label: "Inbox Unificado", icon: Inbox },
-    { href: "/app/atendimento/followups", label: "Follow-ups", icon: UsersRound },
-  ],
   "/app/chat": [
     { href: "/app/chat", label: "Conversa", icon: MessageCircle },
     { href: "/app/chat#capacidades", label: "Recursos e conexões", icon: Sparkles },
@@ -78,10 +73,6 @@ const navConfigs = {
     { href: "/app/inbox", label: "Caixa de entrada", icon: Inbox },
     { href: "/app/whatsapp", label: "WhatsApp", icon: Cable },
   ],
-  "/app/ti": [
-    { href: "/app/ti/logs", label: "Logs do Sistema", icon: ShieldCheck },
-    { href: "/app/ti/config", label: "Infraestrutura", icon: Settings2 },
-  ]
 };
 
 function Navigation({
