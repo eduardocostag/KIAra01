@@ -658,6 +658,10 @@ def specialty_match(item: dict[str, Any], terms: list[str]) -> bool:
     return False
 
 
+MAPS_TITLE_SUFFIX = re.compile(r"\s*[-–|·]\s*Google\s*Maps?\s*$", re.IGNORECASE)
+ADDRESS_AS_NAME = re.compile(r"^(?:av\.?|avenida|rua|r\.|rod\.?|rodovia|estrada|travessa|tv\.|alameda|al\.)\s+[^,]{2,80},?\s*\d", re.IGNORECASE)
+
+
 def filter_results(items: list[dict[str, Any]], search: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int]]:
     options = research_options(search)
     specialty = specialty_terms(search)
@@ -672,8 +676,15 @@ def filter_results(items: list[dict[str, Any]], search: dict[str, Any]) -> tuple
         # Leads that could not be fully confirmed are kept with a lower tier instead of discarded:
         # "probable" has a direct contact, "to_review" has only the business and its public source.
         tier = "confirmed"
+        item["title"] = MAPS_TITLE_SUFFIX.sub("", str(item.get("title") or "")).strip()
+        if ADDRESS_AS_NAME.match(item["title"]):
+            counts["excluded"] += 1  # an address is not a business name ("Av. Ipiranga, 6681 - Partenon")
+            continue
         if item["source"] == "google_maps" and data.get("detail_inspected") is not True:
-            if "/maps/place/" not in (data.get("source_url") or item.get("url") or ""):
+            # A Maps place whose panel could not be read is only worth showing when it brings a way to reach it or
+            # an address to place it; index snippets ("X - Google Maps") without either are not leads.
+            if ("/maps/place/" not in (data.get("source_url") or item.get("url") or "")
+                    or data.get("provider") == "maps_public_index" or not (data.get("phone") or data.get("address"))):
                 counts["excluded"] += 1
                 continue
             tier = "to_review"

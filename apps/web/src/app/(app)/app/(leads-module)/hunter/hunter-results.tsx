@@ -205,7 +205,7 @@ export function HunterResults({ jobs, selected, loading, onRefresh, onClear, onS
 
     {selected.status === "failed" ? <div role="alert" className="space-y-3 px-5 py-6 text-sm">
       <p className="flex items-start gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />{failureMessage(selected.error_code)}</p>
-      <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Detalhes técnicos</summary><p className="mt-2">Código: {selected.error_code || "provider_error"}</p>{selected.warnings?.map((warning, index) => <p key={`${index}-${warning}`} className="mt-1">{warning}</p>)}</details>
+      {selected.warnings?.length ? <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Detalhes</summary>{selected.warnings.map((warning, index) => <p key={`${index}-${warning}`} className="mt-1">{warning}</p>)}</details> : null}
     </div> : null}
     {selected.status === "running" ? <p className="px-5 py-6 text-sm text-muted-foreground">A busca ainda está em andamento. Atualize em instantes.</p> : null}
     {selected.status === "cancelled" || selected.status === "pending_confirmation" ? <p className="px-5 py-6 text-sm text-muted-foreground">Esta busca não foi executada. Faça uma nova busca.</p> : null}

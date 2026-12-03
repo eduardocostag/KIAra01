@@ -2159,11 +2159,12 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     failures: list[str] = []
     allowed_errors = {"exa_not_configured", "firecrawl_not_configured", "public_index_unavailable", "browserbase_not_configured", "browser_provider_unavailable", "provider_timeout"}
     source_failure_messages = {
-        "public_index_unavailable": "{source} não concluiu a consulta porque o índice público está temporariamente indisponível. Tente novamente em alguns minutos; se persistir, peça ao administrador para verificar EXA_API_KEY e FIRECRAWL_API_KEY.",
-        "exa_not_configured": "{source} não concluiu a consulta porque não está configurada. Peça ao administrador para configurar EXA_API_KEY.",
-        "firecrawl_not_configured": "{source} não concluiu a consulta porque não está configurada. Peça ao administrador para configurar FIRECRAWL_API_KEY.",
-        "browserbase_not_configured": "Google Maps não está configurado. Peça ao administrador para configurar o navegador de pesquisa.",
-        "browser_provider_unavailable": "Google Maps está temporariamente indisponível. Tente novamente; se persistir, peça ao administrador para revisar Browserbase ou Obscura.",
+        # Clients never see provider or configuration names; the logs carry the technical cause for the administrators.
+        "public_index_unavailable": "{source} está fora do ar no momento. Tente novamente em alguns minutos.",
+        "exa_not_configured": "{source} não está disponível na sua conta no momento.",
+        "firecrawl_not_configured": "{source} não está disponível na sua conta no momento.",
+        "browserbase_not_configured": "Google Maps não está disponível no momento.",
+        "browser_provider_unavailable": "Google Maps está temporariamente indisponível. Tente novamente em alguns minutos.",
     }
     for source, task in tasks.items():
         if task.cancelled() or task.exception() is not None:
@@ -2258,7 +2259,8 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
                             "Pesquise o mesmo nicho com \"sem site\" para vê-las.")
     if validation["unknown"]:
         warnings.append(f"{validation['unknown']} candidato(s) excluído(s) por falta de evidência para os filtros solicitados.")
-    partial_count = validation.get("probable", 0) + validation.get("to_review", 0)
+    # Counted on the leads delivered (after the requested amount), not on every candidate checked.
+    partial_count = sum(item.get("public_data", {}).get("lead_tier") in {"probable", "to_review"} for item in results)
     if partial_count:
         warnings.append(
             f"{partial_count} lead(s) aparecem como Provável ou A conferir: falta confirmar telefone, endereço ou critério. "
@@ -2270,7 +2272,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     if short and any(item.get("public_data", {}).get("enrichment") == "unavailable" for item in candidates):
         warnings.append("Algumas páginas não permitiram enriquecimento; dados indisponíveis não foram inventados.")
     if short and any(item.get("public_data", {}).get("provider") == "maps_public_index" for item in candidates):
-        warnings.append("O Google Maps estava indisponível. Trechos indexados não são fichas comerciais confirmadas e foram excluídos; configure uma fonte de Maps verificável.")
+        warnings.append("O Google Maps não mostrou todas as fichas a tempo; trechos sem ficha comercial confirmada foram excluídos. Tente de novo em alguns minutos ou divida a busca por bairro ou cidade vizinha.")
     unverified_maps = sum(item.get("source") == "google_maps" and item.get("public_data", {}).get("detail_inspected") is not True for item in candidates)
     if short and unverified_maps:
         warnings.append(f"{unverified_maps} ficha(s) do Google Maps não puderam ser verificadas e foram excluídas. Tente novamente para consultar os detalhes públicos; contatos não confirmados não foram importados.")

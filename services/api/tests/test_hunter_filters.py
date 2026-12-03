@@ -462,7 +462,9 @@ def test_partial_provider_failure_keeps_results_and_reports_warning(monkeypatch)
     assert outcome["error"] is None
     assert len(outcome["results"]) == 1
     assert outcome["validation"]["source_failures"] == 1
-    assert any("Web pública não concluiu" in message for message in outcome["warnings"])
+    assert any(message.startswith("Web pública ") for message in outcome["warnings"])
+    # The client never sees provider or configuration names.
+    assert not any(word in message for message in outcome["warnings"] for word in ("API_KEY", "EXA", "FIRECRAWL", "Browserbase", "Obscura"))
 
 
 def test_transient_source_failure_is_retried_before_returning_partial_results(monkeypatch):
@@ -847,7 +849,7 @@ def test_maps_index_fallback_is_excluded_and_explained(monkeypatch):
 
     assert outcome["results"] == []
     assert outcome["validation"]["excluded"] == 1
-    assert any("Trechos indexados não são fichas comerciais" in warning for warning in outcome["warnings"])
+    assert any("trechos sem ficha comercial confirmada foram excluídos" in warning for warning in outcome["warnings"])
 
 
 def test_malformed_provider_url_does_not_strand_a_search(monkeypatch):
@@ -939,3 +941,22 @@ def test_legacy_no_site_history_hides_unverified_websites_without_mutating_recor
     assert response["validation"]["excluded"] == 1
     assert any("Pesquisa antiga" in warning for warning in response["warnings"])
     assert results == [original]
+
+
+def test_maps_index_snippets_and_addresses_never_become_leads():
+    """Production audit 2026-12-03 ("restaurante" in Porto Alegre, 30): index snippets titled "X - Google Maps",
+    with no phone and no address, and an address used as the name were shown as leads."""
+    request = search(query="restaurante", location="Porto Alegre")
+    snippet = {"source": "google_maps", "title": "Restaurante Hero - Google Maps", "url": "https://www.google.com/maps/place/hero",
+               "summary": "restaurante", "public_data": {"detail_inspected": False, "provider": "maps_public_index"}}
+    address = {"source": "google_maps", "title": "Av. Ipiranga, 6681 - Partenon - Google Map", "url": "https://www.google.com/maps/place/x",
+               "summary": "restaurante", "public_data": {"detail_inspected": False, "phone": "+5551999990000", "address": "Porto Alegre"}}
+    bare = {"source": "google_maps", "title": "Wel Well", "url": "https://www.google.com/maps/place/welwell",
+            "summary": "restaurante", "public_data": {"detail_inspected": False}}
+    reachable = {"source": "google_maps", "title": "Restaurante Madre - Google Maps", "url": "https://www.google.com/maps/place/madre",
+                 "summary": "restaurante", "public_data": {"detail_inspected": False, "phone": "+5551999990001", "address": "Rua X, 10 - Santana, Porto Alegre - RS"}}
+    kept, stats = filter_results([snippet, address, bare, reachable], request)
+    # An unread Maps place with a phone and an address is kept for review, with a clean name; the rest is dropped.
+    assert [item["title"] for item in kept] == ["Restaurante Madre"]
+    assert kept[0]["public_data"]["lead_tier"] == "to_review"
+    assert stats["excluded"] == 3
