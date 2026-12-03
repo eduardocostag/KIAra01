@@ -144,6 +144,38 @@ def test_raw_cdp_matches_responses_by_id_and_reports_errors():
     asyncio.run(scenario())
 
 
+def test_maps_list_tab_is_closed_on_failure_and_pngs_load(monkeypatch):
+    """Blocking PNGs froze the results list at ~22 places, and a failed list left its tab open in the shared browser."""
+    from kiara_api import cdp_maps
+
+    sent: list[tuple[str, dict]] = []
+
+    class Connection:
+        async def send(self, method, params=None, session=None, timeout=20):
+            sent.append((method, params or {}))
+            return {"targetId": "t1", "sessionId": "s1", "result": {"value": False}}
+
+        async def close(self):
+            return None
+
+    async def connect(_url, _headers=None):
+        return Connection()
+
+    async def never_ready(self, _expression, _timeout):
+        return False
+
+    monkeypatch.setattr(cdp_maps.CdpConnection, "connect", connect)
+    monkeypatch.setattr(cdp_maps.Tab, "wait_for", never_ready)
+    try:
+        asyncio.run(cdp_maps.read_maps("ws://browser", "https://maps", 30, "() => ({})", lambda item, detail: item))
+        raise AssertionError("expected CdpError")
+    except cdp_maps.CdpError as error:
+        assert "maps_results_unavailable" in str(error)
+    assert ("Target.closeTarget", {"targetId": "t1"}) in sent
+    blocked = next(params["urls"] for method, params in sent if method == "Network.setBlockedURLs")
+    assert "*.png" not in blocked and "*.jpg" in blocked
+
+
 def test_maps_panel_reputation_is_parsed_from_brazilian_formats():
     from kiara_api.hunter_research import maps_detail_result
 

@@ -27,7 +27,9 @@ ACCEPT_CONSENT = """(() => { if (location.hostname !== 'consent.google.com') ret
   if (button) { button.click(); return true } return false })()"""
 
 
-BLOCKED_RESOURCES = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.avif", "*.svg", "*.ico", "*.woff", "*.woff2",
+# PNGs stay allowed: blocking them stops the results list from loading past its first ~20 places
+# (measured 2026-12-03 on Kiara's browser: 22 places with PNGs blocked, 55-73 with them allowed).
+BLOCKED_RESOURCES = ["*.jpg", "*.jpeg", "*.gif", "*.webp", "*.avif", "*.svg", "*.ico", "*.woff", "*.woff2",
                      "*.ttf", "*.mp4", "*.webm", "*googleusercontent.com/*", "*gstatic.com/*/vt*", "*google.com/maps/vt*",
                      "*/kh/v=*", "*streetviewpixels*", "*doubleclick.net*", "*googlesyndication*"]
 
@@ -146,20 +148,22 @@ async def read_maps(connect_url: str, search_url: str, limit: int, detail_script
     cdp = await CdpConnection.connect(connect_url, headers)
     try:
         tab = await Tab.open(cdp)
-        await tab.goto(search_url)
-        await tab.wait_for("document.readyState !== 'loading'", 15)
-        if await tab.evaluate(ACCEPT_CONSENT):
-            await asyncio.sleep(2)
-        if not await tab.wait_for(LIST_READY, 14):
-            raise CdpError("maps_results_unavailable")
-        await tab.wait_for("!!document.querySelector('a[href*=\"/maps/place/\"], h1.DUwDvf')", 6)
-        items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
-        attempts = 0
-        while len(items) < limit and attempts < 20 and await tab.evaluate(SCROLL_FEED):
-            attempts += 1
-            await asyncio.sleep(0.7)
+        try:  # tabs outlive the connection: an unclosed one keeps eating the shared browser's memory
+            await tab.goto(search_url)
+            await tab.wait_for("document.readyState !== 'loading'", 15)
+            if await tab.evaluate(ACCEPT_CONSENT):
+                await asyncio.sleep(2)
+            if not await tab.wait_for(LIST_READY, 14):
+                raise CdpError("maps_results_unavailable")
+            await tab.wait_for("!!document.querySelector('a[href*=\"/maps/place/\"], h1.DUwDvf')", 6)
             items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
-        await tab.close()
+            attempts = 0
+            while len(items) < limit and attempts < 20 and await tab.evaluate(SCROLL_FEED):
+                attempts += 1
+                await asyncio.sleep(0.7)
+                items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
+        finally:
+            await tab.close()
         slots = asyncio.Semaphore(4)
 
         async def inspect(item: dict[str, Any]) -> dict[str, Any]:
