@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { InstallApp, openInstallApp, useCanInstall } from "@/components/app-shell/install-app";
 import { isModuleNavActive, modulePrefixForPath } from "@/lib/module-navigation";
+import { ModuleGuideButton, openModuleGuide } from "@/components/app-shell/module-guide";
 
 function subscribeHash(listener: () => void) {
   window.addEventListener("hashchange", listener);
@@ -198,6 +199,7 @@ export function AppShell({
           <div className="kiara-shell-sidebar-footer mt-auto px-2 pt-5">
             {isWhatsApp && <p className="mb-3 text-xs leading-5 text-sidebar-foreground/60">Conexão e análise local.<br />Automação em área própria.</p>}
             {isChat && <p className="mb-3 text-xs leading-5 text-sidebar-foreground/60">Converse, crie e planeje.<br />Recursos conforme conexão.</p>}
+            <ModuleGuideButton className="mb-1 inline-flex min-h-11 w-full items-center gap-2 text-xs font-medium text-sidebar-foreground/65 hover:text-sidebar-foreground" />
             <Link href="/app" className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-sidebar-foreground/65 hover:text-sidebar-foreground"><ArrowLeft className="size-4" aria-hidden="true" />Trocar módulo</Link>
           </div>
         </aside>
@@ -246,7 +248,10 @@ export function AppShell({
                     onNavigate={() => setMenuOpen(false)}
                 />
             )}
-            <Link href="/app" onClick={() => setMenuOpen(false)} className="mt-6 block rounded-xl p-3 text-sm font-medium text-sidebar-foreground/60 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground">
+            {isModuleActive ? <button type="button" onClick={() => { setMenuOpen(false); openModuleGuide(); }} className="mt-6 block w-full rounded-xl p-3 text-left text-sm font-medium text-sidebar-foreground/60 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground">
+              Como funciona
+            </button> : null}
+            <Link href="/app" onClick={() => setMenuOpen(false)} className={cn("block rounded-xl p-3 text-sm font-medium text-sidebar-foreground/60 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground", isModuleActive ? "mt-1" : "mt-6")}>
               Trocar módulo
             </Link>
             {canInstall && (

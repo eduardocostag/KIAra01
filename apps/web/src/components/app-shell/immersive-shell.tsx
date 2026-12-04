@@ -6,6 +6,7 @@ import { ArrowLeft, Menu } from "lucide-react"
 import { KiaraBrand } from "@/components/brand/kiara-brand"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { ModuleGuideButton } from "@/components/app-shell/module-guide"
 
 /**
  * Full-height workspace with a single conversation-style sidebar, used by the
@@ -26,6 +27,7 @@ export function ImmersiveShell({ label, sidebar, footer, topBar, children }: {
     <div className="min-h-0 flex-1 overflow-y-auto">{sidebar(onNavigate)}</div>
     <div className="mt-3 space-y-1 border-t border-sidebar-border pt-3">
       {footer}
+      <ModuleGuideButton className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-sidebar-foreground/65 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground" />
       <Link href="/app" onClick={onNavigate} className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-sidebar-foreground/65 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground"><ArrowLeft className="size-4" aria-hidden="true" />Trocar módulo</Link>
     </div>
   </div>

@@ -1,19 +1,38 @@
 import Link from "next/link"
 import Image from "next/image"
-import { ArrowRight, Check, Hand, LayoutGrid, MessageCircle, ScanLine, Search, SlidersHorizontal, Smartphone, UserCheck } from "lucide-react"
+import { ArrowRight, BellRing, Building2, Check, CheckCheck, GraduationCap, Hand, Headset, LayoutGrid, LifeBuoy, ListChecks, MessageCircle, ScanLine, Search, ShieldCheck, SlidersHorizontal, Smartphone, Stethoscope, Store, UserCheck, Workflow } from "lucide-react"
 import { KiaraBrand } from "@/components/brand/kiara-brand"
 import { Button } from "@/components/ui/button"
 import { CtaOrb, HeroScene, MobileStickyCta, Reveal, SwipeRail, TiltCard, WordRotator } from "./landing-interactive"
-import { LeadsPreview, PipelinePreview, PresencialPreview, WhatsAppPreview } from "./module-previews"
+import { FlowPreview, LeadsPreview, PipelinePreview, PresencialPreview, RoutinePreview, WhatsAppPreview } from "./module-previews"
+import { AttendanceShowcase } from "./attendance-showcase"
 import styles from "./landing.module.css"
 
-const channels = ["Google Maps", "Instagram", "Facebook", "Sites das empresas", "Receita Federal", "Cartão de visita", "Crachá de evento", "WhatsApp", "CRM com funil", "Follow-ups"]
+const channels = ["Google Maps", "Instagram", "Facebook", "Sites das empresas", "Receita Federal", "Cartão de visita", "Crachá de evento", "WhatsApp", "Menus e botões", "Filas N1 e N2", "CRM com funil", "Follow-ups"]
 
 const modules = [
   { icon: Search, tone: "#38bdf8", eyebrow: "Caça de leads", title: "Encontre clientes na internet.", copy: "Diga o nicho e as cidades. A Kiara pesquisa no Google Maps, nas redes e nos sites, confere telefone e endereço e entrega leads prontos para abordar.", bullets: ["Várias cidades numa busca, sem repetir empresas", "Celular e WhatsApp primeiro, com fonte conferida", "Responsável pela empresa pela Receita Federal"], preview: LeadsPreview },
   { icon: ScanLine, tone: "#f472b6", eyebrow: "Presencial", title: "Cartão de visita vira venda.", copy: "Numa feira, visita ou reunião, fotografe o cartão ou o crachá. A Kiara lê os dados, encontra a empresa e prepara a primeira mensagem citando o encontro.", bullets: ["Leitura do cartão em segundos", "Empresa, CNPJ e sócios encontrados sozinhos", "Mensagem pronta no seu WhatsApp com um toque"], preview: PresencialPreview },
   { icon: LayoutGrid, tone: "#facc15", eyebrow: "CRM", title: "Nenhum lead esquecido.", copy: "Todo contato entra no funil com a próxima ação. A fila de hoje mostra quem abordar, quem acompanhar e quais negociações estão paradas.", bullets: ["Funil com etapas e prioridade de cada lead", "Follow-ups no dia certo", "Resultados e ranking da equipe"], preview: PipelinePreview },
   { icon: MessageCircle, tone: "#34d399", eyebrow: "WhatsApp", title: "A Kiara continua a conversa.", copy: "Quando o cliente responde, a Kiara entende a conversa, qualifica, responde e chama você na hora certa, com limites e horários que você define.", bullets: ["Qualificação e próxima ação de cada contato", "Respostas no tom da sua empresa", "Você assume quando a venda esquenta"], preview: WhatsAppPreview },
+  { icon: Headset, tone: "#7dd3fc", eyebrow: "Atendimento automático", title: "Seu WhatsApp atende 24 horas.", copy: "Monte o atendimento com blocos: menu, coleta de dados, respostas da IA com o conhecimento da sua empresa e transferência para a fila certa da equipe.", bullets: ["Modelos prontos: suporte N1 e N2, clínicas, triagem por IA", "Protocolo, dados validados e horário de atendimento", "Teste num simulador antes de ligar"], preview: FlowPreview },
+  { icon: Workflow, tone: "#c4b5fd", eyebrow: "Rotinas do CRM", title: "O funil anda sozinho.", copy: "Todo dia útil a Kiara lê seus leads, diz o que fazer primeiro e prepara as mensagens de primeiro contato, follow-up e retomada. Você só aprova.", bullets: ["Resumo diário com as prioridades", "Follow-up no dia certo para quem não respondeu", "Tudo passa pela sua aprovação antes de sair"], preview: RoutinePreview },
+]
+
+const useCases = [
+  { icon: LifeBuoy, title: "Suporte N1 e N2", copy: "A IA resolve as dúvidas simples com a sua base de conhecimento e passa para o N2 o que precisa de técnico, com protocolo e resumo." },
+  { icon: Stethoscope, title: "Clínicas e consultórios", copy: "Agendamento com nome do paciente, dia e período; valores e convênios respondidos na hora; a recepção só confirma." },
+  { icon: Store, title: "Comércio e serviços", copy: "Horário, preços, endereço e pedidos respondidos em segundos; fora do expediente, o cliente é registrado e avisado." },
+  { icon: GraduationCap, title: "Escolas e cursos", copy: "Matrículas, turmas e valores com triagem por assunto: secretaria, financeiro ou coordenação, sem menu longo." },
+]
+
+const capabilities = [
+  { icon: Search, tone: "#38bdf8", title: "Encontrar clientes", items: ["Busca por nicho e várias cidades de uma vez", "Filtros: sem site, com WhatsApp, com site", "Nunca repete empresas que você já encontrou", "Responsável pela empresa via Receita Federal"] },
+  { icon: ScanLine, tone: "#f472b6", title: "Captar pessoalmente", items: ["Foto do cartão, do crachá ou da fachada", "Empresa conferida no Google e na Receita", "Lead no CRM com a primeira mensagem pronta"] },
+  { icon: ListChecks, tone: "#facc15", title: "Organizar e vender", items: ["Fila de hoje com quem abordar primeiro", "Funil com etapas, notas e histórico", "Follow-ups agendados sozinhos"] },
+  { icon: MessageCircle, tone: "#34d399", title: "Conversar no WhatsApp", items: ["IA que entende, qualifica e responde no seu tom", "Modo aprovação ou automático", "Você assume quando quiser; quem pede para parar é respeitado"] },
+  { icon: Headset, tone: "#7dd3fc", title: "Atender com fluxos", items: ["Menus, coleta validada (CPF, e-mail, data…) e protocolo", "IA responde com o conhecimento da empresa", "Filas N1, N2, Financeiro e horário de atendimento", "Simulador para testar antes de ativar"] },
+  { icon: ShieldCheck, tone: "#c4b5fd", title: "Proteger o seu número", items: ["Só responde a quem já conversou com você", "Pausas e digitação de pessoa, sem disparo em massa", "Limite diário e pausa automática se algo parecer errado"] },
 ]
 
 const demo = [
@@ -25,7 +44,7 @@ const demo = [
 
 const steps = [
   ["Encontre.", "Busque por nicho e cidade, ou fotografe o cartão de quem você conheceu."],
-  ["Converse.", "A Kiara escreve a mensagem certa e atende quem responde no WhatsApp."],
+  ["Atenda.", "A Kiara escreve a mensagem certa e atende quem chama no WhatsApp, com fluxos e IA."],
   ["Venda.", "O CRM organiza o funil, os follow-ups e as prioridades do dia."],
 ]
 
@@ -36,13 +55,16 @@ const control = [
   { icon: UserCheck, label: "Dados de fontes públicas" },
 ]
 
-const segments = ["agências", "imobiliárias", "representantes", "distribuidoras", "consultorias", "clínicas", "indústrias"]
+const segments = ["agências", "clínicas", "suporte técnico", "imobiliárias", "escolas", "representantes", "lojas", "consultorias"]
 
 const questions = [
   ["Preciso instalar alguma coisa?", "Não. A Kiara funciona no navegador do computador e do celular. O WhatsApp conecta por QR Code ou pela API oficial da Meta."],
   ["De onde vêm os dados dos leads?", "De fontes públicas: Google Maps, sites das empresas, redes sociais e Receita Federal. Cada lead mostra de onde veio cada informação."],
   ["Como funciona o Presencial?", "Você fotografa o cartão de visita ou o crachá. A Kiara lê os dados, encontra a empresa, salva no CRM e escreve a primeira mensagem. Você revisa e envia do seu WhatsApp."],
   ["A Kiara envia mensagens sozinha?", "A primeira mensagem sai sempre do seu WhatsApp, com a sua revisão. Depois que o cliente responde, a Kiara só responde sozinha se você ativar, dentro dos horários e limites que definir."],
+  ["Como funciona o atendimento automático?", "Você monta um fluxo com blocos (menu, coleta de dados, IA, transferência), testa num simulador e ativa. Quando um cliente chama, a Kiara segue o fluxo, dá um protocolo e, se precisar de uma pessoa, passa para a fila certa com os dados já coletados."],
+  ["Os menus aparecem como botões?", "No WhatsApp oficial (API da Meta), sim: botões ou lista para tocar. No WhatsApp conectado por QR Code, as opções aparecem numeradas e o cliente responde com o número ou o nome."],
+  ["A IA pode inventar uma resposta?", "Ela responde só com o que você cadastrou sobre a sua empresa. Quando a resposta não está lá, ou o cliente pede uma pessoa, ela transfere para a sua equipe em vez de inventar."],
 ]
 
 export function LandingPage() {
@@ -54,7 +76,7 @@ export function LandingPage() {
         <nav aria-label="Navegação principal" className="mx-auto flex h-[70px] max-w-[1320px] items-center gap-6 px-5 sm:px-8">
           <Link href="/" className="rounded-xl focus-visible:outline-offset-4" aria-label="Kiara, início"><KiaraBrand inverse /></Link>
           <div className="ml-auto hidden items-center gap-7 md:flex">
-            <Link href="#modulos" className="marketing-nav-link">Plataforma</Link><Link href="#demonstracao" className="marketing-nav-link">Demonstração</Link><Link href="#como-funciona" className="marketing-nav-link">Como funciona</Link><Link href="#duvidas" className="marketing-nav-link">Dúvidas</Link>
+            <Link href="#modulos" className="marketing-nav-link">Plataforma</Link><Link href="#atendimento" className="marketing-nav-link">Atendimento</Link><Link href="#demonstracao" className="marketing-nav-link">Demonstração</Link><Link href="#como-funciona" className="marketing-nav-link">Como funciona</Link><Link href="#duvidas" className="marketing-nav-link">Dúvidas</Link>
           </div>
           <div className="ml-auto flex items-center gap-1.5 md:ml-3">
             <Button asChild variant="ghost" className="h-10 px-3 text-white/72 hover:bg-white/8 hover:text-white"><Link href="/sign-in">Entrar</Link></Button>
@@ -68,11 +90,11 @@ export function LandingPage() {
           <Image src="/images/kiara-hero-ai.png" alt="" fill priority sizes="100vw" className="marketing-hero-art" />
           <div className="marketing-hero-shade" aria-hidden="true" />
           <div className="relative z-10 max-w-[560px]">
-            <p className="eyebrow marketing-hero-eyebrow"><span className="marketing-live-dot" aria-hidden="true" /><span className="hidden md:inline">Prospecção, captação e CRM com IA</span><span className="md:hidden">Leads · captação · CRM</span></p>
+            <p className="eyebrow marketing-hero-eyebrow"><span className="marketing-live-dot" aria-hidden="true" /><span className="hidden md:inline">Prospecção, atendimento e CRM com IA</span><span className="md:hidden">Leads · atendimento · CRM</span></p>
             <h1 className="hero-display mt-5 text-balance text-white">A IA que encontra clientes e <span className="marketing-hero-accent">transforma em vendas.</span></h1>
-            <p className="mt-6 max-w-[520px] text-pretty text-base leading-7 text-white/60">A Kiara busca leads na internet, transforma o cartão de quem você conheceu em contato no CRM, escreve a abordagem e acompanha cada negociação no WhatsApp até a venda.</p>
+            <p className="mt-6 max-w-[520px] text-pretty text-base leading-7 text-white/60">A Kiara busca leads na internet, transforma o cartão de quem você conheceu em contato no CRM, atende seus clientes no WhatsApp 24 horas e acompanha cada negociação até a venda.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row"><Button asChild size="lg" className="marketing-shine h-12 rounded-xl px-6 shadow-[0_16px_45px_rgb(91_54_199/.3)]"><Link href="/sign-up">Começar agora <ArrowRight aria-hidden="true" /></Link></Button><Button asChild size="lg" variant="outline" className="h-12 rounded-xl border-white/12 bg-white/[.025] px-6 text-white hover:bg-white/7 hover:text-white"><Link href="#modulos">Conhecer a plataforma</Link></Button></div>
-            <div className="mt-7 grid max-w-[460px] grid-cols-2 gap-x-5 gap-y-2 text-xs text-white/50">{["Leads com fonte conferida", "Cartão de visita vira lead", "CRM com funil e follow-ups", "Atendimento no WhatsApp"].map((item) => <span key={item} className="flex items-center gap-1.5"><Check className="size-3.5 text-primary" />{item}</span>)}</div>
+            <div className="mt-7 grid max-w-[460px] grid-cols-2 gap-x-5 gap-y-2 text-xs text-white/50">{["Leads com fonte conferida", "Cartão de visita vira lead", "Atendimento automático 24h", "CRM com funil e follow-ups"].map((item) => <span key={item} className="flex items-center gap-1.5"><Check className="size-3.5 text-primary" />{item}</span>)}</div>
           </div>
           <div className="relative z-10 order-first md:order-none"><HeroScene /></div>
         </section>
@@ -90,6 +112,21 @@ export function LandingPage() {
               <ul className="mt-4 space-y-2">{bullets.map((item) => <li key={item} className="flex items-start gap-2 text-sm text-white/72"><Check className="mt-0.5 size-4 shrink-0" style={{ color: tone }} />{item}</li>)}</ul>
             </TiltCard>
           </Reveal>)}</SwipeRail></div>
+        </section>
+
+        <section id="atendimento" className="mx-auto max-w-[1200px] px-5 py-14 sm:px-8 sm:py-24">
+          <Reveal className="mx-auto mb-10 max-w-2xl text-center sm:mb-14"><p className="eyebrow">Atendimento automático</p><h2 className="mt-3 text-balance text-4xl font-semibold leading-[1.05] tracking-[-.045em] text-white sm:text-5xl">Seu cliente atendido na hora, até de madrugada.</h2><p className="mt-4 text-sm leading-6 text-white/50 sm:text-base">Você desenha o caminho da conversa. A Kiara segue o fluxo, entende o que o cliente precisa e só chama sua equipe quando faz sentido, com tudo anotado.</p></Reveal>
+          <Reveal><AttendanceShowcase /></Reveal>
+          <Reveal delay={120} className="mt-12"><div className={styles.useCases}>{useCases.map(({ icon: Icon, title, copy }) => <article key={title} className={styles.useCase}><Icon aria-hidden="true" /><h3>{title}</h3><p>{copy}</p></article>)}</div></Reveal>
+          <Reveal delay={200} className="mt-8 text-center"><div className={styles.chips}>{[{ icon: CheckCheck, label: "Protocolo em cada atendimento" }, { icon: BellRing, label: "Equipe avisada com os dados" }, { icon: Building2, label: "Responde com o conhecimento da sua empresa" }].map(({ icon: Icon, label }) => <span key={label} className={styles.chip}><Icon aria-hidden="true" />{label}</span>)}</div></Reveal>
+        </section>
+
+        <section id="recursos" className="mx-auto max-w-[1320px] px-5 py-14 sm:px-8 sm:py-24">
+          <Reveal className="mx-auto mb-10 max-w-2xl text-center"><p className="eyebrow">Tudo o que a Kiara faz</p><h2 className="mt-3 text-balance text-4xl font-semibold leading-[1.05] tracking-[-.045em] text-white sm:text-5xl">Uma equipe comercial inteira, num só lugar.</h2></Reveal>
+          <div className={styles.features}>{capabilities.map(({ icon: Icon, tone, title, items }, index) => <Reveal key={title} delay={(index % 3) * 100} className="h-full"><article className={`${styles.featureGroup} h-full`} style={{ "--tone": tone } as React.CSSProperties}>
+            <header><span><Icon aria-hidden="true" /></span><h3>{title}</h3></header>
+            <ul>{items.map((item) => <li key={item}><Check aria-hidden="true" />{item}</li>)}</ul>
+          </article></Reveal>)}</div>
         </section>
 
         <section id="demonstracao" className="mx-auto max-w-[1100px] px-5 py-14 sm:px-8 sm:py-24">

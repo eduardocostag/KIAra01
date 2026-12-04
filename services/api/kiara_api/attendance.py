@@ -304,6 +304,25 @@ class AttendanceService:
             return False
         return bool(row)
 
+    async def sdr_scope(self, organization_id: str) -> tuple[bool, set[str]]:
+        """What the SDR must leave to the flows: (all conversations?, the conversations a flow is handling now).
+        A flow that starts on any message owns every conversation; keyword flows only the ones that entered them
+        (waiting for an answer, or finished in the last 30 minutes so the SDR does not answer on top of the flow)."""
+        if self.postgres is None:
+            return False, set()
+        org = _uuid("organization", organization_id)
+        try:
+            async with self.postgres._transaction(organization_id) as connection:
+                flows = await self._enabled_flows(connection, org)
+                rows = await (await connection.execute(
+                    """SELECT thread_id FROM attendance_sessions WHERE organization_id=%s AND flow_id IS NOT NULL
+                       AND (status='waiting' OR (status IN ('done','handoff') AND updated_at > now() - interval '30 minutes'))""",
+                    (org,))).fetchall()
+        except Exception:  # noqa: BLE001 - before migration 0039 the SDR works as before
+            return False, set()
+        owns_all = any(((engine.start_node(flow["definition"]) or {}).get("config") or {}).get("match") != "keywords" for flow in flows)
+        return owns_all, {str(row["thread_id"]) for row in rows}
+
     async def handle_threads(self, organization_id: str, thread_ids: list[str], budget: float = 20) -> int:
         """Answer the given conversations now (official WhatsApp webhook). Whatever does not fit waits for the tick."""
         if self.postgres is None or not thread_ids or not await self.active(organization_id):
@@ -332,7 +351,7 @@ class AttendanceService:
                      AND t.last_message_at > now() - make_interval(mins => %s)
                      AND EXISTS (SELECT 1 FROM messages m WHERE m.organization_id=t.organization_id AND m.thread_id=t.id
                                  AND m.direction='inbound' AND m.sent_at > now() - make_interval(mins => %s)
-                                 AND m.sent_at > COALESCE(s.handled_at, '-infinity'::timestamptz))
+                                 AND m.created_at > COALESCE(s.handled_at, '-infinity'::timestamptz))
                    ORDER BY t.last_message_at LIMIT %s""",
                 (org, PENDING_WINDOW_MINUTES, PENDING_WINDOW_MINUTES, MAX_THREADS_PER_PASS))).fetchall()
             expired = await (await connection.execute(
@@ -361,19 +380,32 @@ class AttendanceService:
             return {"organizations": 0}
         try:
             async with await self.postgres._connect() as connection, connection.transaction():
+                # Least recently served first: when the budget ends before the list, the rest go first next minute.
                 rows = await (await connection.execute(
-                    "SELECT organization_id FROM attendance_watch WHERE enabled ORDER BY updated_at LIMIT 50")).fetchall()
+                    "SELECT organization_id FROM attendance_watch WHERE enabled ORDER BY updated_at LIMIT 500")).fetchall()
         except Exception:  # noqa: BLE001 - before migration 0039
             return {"organizations": 0}
         deadline, totals = time.monotonic() + TICK_BUDGET_SECONDS, {"organizations": 0, "handled": 0, "timeouts": 0}
+        served = []
         for row in rows:
             remaining = deadline - time.monotonic()
             if remaining < 3:
                 break
-            result = await self.process_organization(str(row["organization_id"]), budget=remaining)
+            try:
+                result = await self.process_organization(str(row["organization_id"]), budget=remaining)
+            except Exception:  # noqa: BLE001 - one workspace never stops the others
+                logger.warning("attendance.organization_failed", exc_info=True)
+                result = {"handled": 0, "timeouts": 0}
+            served.append(row["organization_id"])
             totals["organizations"] += 1
             totals["handled"] += result["handled"]
             totals["timeouts"] += result["timeouts"]
+        if served:
+            try:
+                async with await self.postgres._connect() as connection, connection.transaction():
+                    await connection.execute("UPDATE attendance_watch SET updated_at=now() WHERE organization_id = ANY(%s)", (served,))
+            except Exception:  # noqa: BLE001 - only the rotation order is lost
+                pass
         return totals
 
     async def _process_thread(self, organization_id: str, thread_id: str, *, timeout: bool = False) -> bool:
@@ -395,13 +427,16 @@ class AttendanceService:
             if not session:
                 return False  # the webhook or another tick is answering this conversation right now
             flows = await self._enabled_flows(connection, org)
-            # Only messages after the flow was turned on, not yet answered, and recent: never old history.
+            # Only messages stored after the flow was turned on, not yet answered, and recent: never old history.
+            # Answered is tracked by when Kiara stored the message (microseconds), not by WhatsApp's clock: Meta
+            # sends whole seconds, so two messages in the same second would otherwise look already answered.
             enabled_from = min((flow["enabled_at"] for flow in flows if flow.get("enabled_at")), default=None)
-            floor = max(item for item in (datetime.now(UTC) - timedelta(minutes=PENDING_WINDOW_MINUTES), session["handled_at"], enabled_from)
-                        if item is not None)
+            floor = max((item for item in (session["handled_at"], enabled_from) if item is not None), default=datetime.min.replace(tzinfo=UTC))
+            # ...and written by the customer after the flow went on (history imported later is never answered).
+            recent = max(datetime.now(UTC) - timedelta(minutes=PENDING_WINDOW_MINUTES), (enabled_from - timedelta(seconds=2)) if enabled_from else datetime.min.replace(tzinfo=UTC))
             pending = await (await connection.execute(
-                """SELECT body,sent_at FROM messages WHERE organization_id=%s AND thread_id=%s AND direction='inbound' AND sent_at > %s
-                   ORDER BY sent_at,id LIMIT 5""", (org, thread_uuid, floor))).fetchall()
+                """SELECT body,created_at FROM messages WHERE organization_id=%s AND thread_id=%s AND direction='inbound'
+                   AND created_at > %s AND sent_at > %s ORDER BY created_at,sent_at,id LIMIT 5""", (org, thread_uuid, floor, recent))).fetchall()
             history = list(reversed(await (await connection.execute(
                 "SELECT direction,body FROM messages WHERE organization_id=%s AND thread_id=%s ORDER BY sent_at DESC,id DESC LIMIT 16",
                 (org, thread_uuid))).fetchall()))
@@ -411,6 +446,9 @@ class AttendanceService:
         human = bool(thread["handoff"])  # a person is attending (transfer, or an operator replied from the inbox)
         if not human and session["status"] == "handoff":
             state = {}  # the attendant gave the conversation back to the automation: next message starts fresh
+        if human and state.get("status") == "waiting":
+            # A person took over from the inbox mid-flow: that flow run ends, so giving it back starts clean.
+            state.update(status="done", node=None, timeout_at=None)
         effects: list[dict[str, Any]] = []
         handled_at = session["handled_at"]
         contact = {"name": thread["display_name"] or "", "phone": "+" + str(thread["provider_thread_id"] or "")}
@@ -421,7 +459,7 @@ class AttendanceService:
             if flows and pending and not human:
                 from .sdr import wants_out
                 for message in pending:
-                    handled_at = message["sent_at"]
+                    handled_at = message["created_at"]
                     if wants_out(message["body"]):
                         opted_out = True
                         break
@@ -430,7 +468,7 @@ class AttendanceService:
             elif flows and timeout and not human and state.get("status") == "waiting":
                 state, effects = await engine.on_timeout(flows, state, env)
             elif pending:
-                handled_at = pending[-1]["sent_at"]
+                handled_at = pending[-1]["created_at"]
             await self._apply(organization_id, thread, effects, opted_out)
         finally:
             status = state.get("status") if state.get("status") in {"idle", "waiting", "done", "handoff"} else "idle"

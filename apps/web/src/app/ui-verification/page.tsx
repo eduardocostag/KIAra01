@@ -20,6 +20,7 @@ import { ResultsPanel } from "@/components/app-shell/results-panel"
 import { AutomationWorkspace } from "@/components/automation/automation-workspace"
 import { AttendanceHome } from "@/components/attendance/attendance-home"
 import { FlowEditor } from "@/components/attendance/flow-editor"
+import { ModuleGuide } from "@/components/app-shell/module-guide"
 import { HunterClient } from "@/app/(app)/app/(leads-module)/hunter/hunter-client"
 import { previewConversations, previewEntries } from "./leads-fixtures"
 import { ApprovalCenter, type ActionRequest } from "@/components/approvals/approval-center"
@@ -71,6 +72,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "welcome") return <div className="min-h-dvh"><WelcomeTour userId={`preview-${view ?? "x"}`} modules={view === "client" ? ["leads"] : ["leads", "chat"]} /></div>
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
+  if (workspace === "guide") return <div className="min-h-dvh"><ModuleGuide userId="preview" previewPath={view ?? "/app/leads"} /></div>
   if (workspace === "attendance-home") return <AttendanceHome hasWhatsApp={view !== "no-whatsapp"} />
   if (workspace === "attendance-flow" && view) return <FlowEditor flowId={view} hasWhatsApp />
   if (workspace === "fx") return <FxPreview view={view} />

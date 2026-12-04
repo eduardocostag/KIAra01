@@ -437,11 +437,14 @@ class SdrService:
             profile = await self._profile(connection, org)
             config["ai_context"] = (str(config.get("ai_context") or "") + profile.pop("knowledge", "")).strip()
         await self._daily_summary(organization_id, org, profile, summary)
+        flow_threads: set[str] = set()
         if self.attendance is not None and await self.attendance.active(organization_id):
-            summary["mode"] = "attendance"
-            summary["attendance"] = await self.attendance.process_organization(organization_id, budget=TICK_DEADLINE_SECONDS * 0.6)
-            await self._send_approved(organization_id, org, config, summary, started)
-            return summary
+            summary["attendance"] = await self.attendance.process_organization(organization_id, budget=TICK_DEADLINE_SECONDS * 0.4)
+            owns_all, flow_threads = await self.attendance.sdr_scope(organization_id)
+            if owns_all:  # a flow answers every message: the SDR only sends what was already approved
+                summary["mode"] = "attendance"
+                await self._send_approved(organization_id, org, config, summary, started)
+                return summary
         mode = config.get("sdr_mode", "off")
         summary["mode"] = mode
         if mode not in {"approval", "auto"}:
@@ -457,6 +460,8 @@ class SdrService:
                 break
             if auto and not thread["automation_enabled"]:
                 continue  # auto mode: only conversations where the AI is on
+            if str(thread["id"]) in flow_threads:
+                continue  # a keyword flow is handling this conversation
             async with self.postgres._transaction(organization_id) as connection:
                 if (thread["last_direction"] == "inbound" and thread["last_inbound"] and thread["last_inbound"] > since
                         and await self._opt_out(connection, org, thread)):

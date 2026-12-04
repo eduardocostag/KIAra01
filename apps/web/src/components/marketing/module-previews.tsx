@@ -47,3 +47,30 @@ export function PipelinePreview() {
     </div>)}
   </div></div>
 }
+
+/** A service flow: start → menu → AI or a queue; a pulse runs along the wires. */
+export function FlowPreview() {
+  const nodes: [string, string, string, string][] = [
+    ["Início", "6%", "44%", "#f5a524"], ["Menu", "32%", "44%", "#34d399"], ["IA responde", "62%", "16%", "#a78bfa"],
+    ["Coletar CPF", "62%", "44%", "#2dd4bf"], ["Fila N2", "62%", "72%", "#38bdf8"],
+  ]
+  return <div className={styles.preview} aria-hidden="true"><div className={styles.flowMini}>
+    <svg viewBox="0 0 300 200" preserveAspectRatio="none">
+      {["M60 98 C 80 98, 80 98, 100 98", "M150 98 C 170 98, 170 42, 190 42", "M150 98 C 170 98, 170 98, 190 98", "M150 98 C 170 98, 170 154, 190 154"].map((d) => <g key={d}><path d={d} /><path d={d} className={styles.flowPulse} /></g>)}
+    </svg>
+    {nodes.map(([label, left, top, dot], index) => <span key={label} className={styles.flowNode} style={{ left, top, "--dot": dot, animationDelay: `${index * .15}s` } as CSSProperties}><i />{label}</span>)}
+  </div></div>
+}
+
+/** The day's routines: what ran on its own and what is waiting for approval. */
+export function RoutinePreview() {
+  const rows: [string, string, string, string][] = [
+    ["08:00", "Resumo diário do CRM", "Enviado", "rgb(52 211 153 / .2)"],
+    ["09:00", "Primeira mensagem · 6 leads", "Aprovar", "rgb(167 139 250 / .28)"],
+    ["10:00", "Follow-up · 3 sem resposta", "Aprovar", "rgb(167 139 250 / .28)"],
+    ["Seg", "Retomar negociações paradas", "Agendado", "rgb(255 255 255 / .1)"],
+  ]
+  return <div className={styles.preview} aria-hidden="true">
+    {rows.map(([time, label, status, tone]) => <div key={label} className={styles.leadRow}><span className={styles.timeBadge}>{time}</span>{label}<span className={styles.pill} style={{ background: tone }}>{status}</span></div>)}
+  </div>
+}

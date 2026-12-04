@@ -299,3 +299,72 @@
 .demoStep b { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: 12px; background: rgb(124 77 255 / .18); color: #c4a1ff; font-size: .9rem; }
 .demoStep h3 { color: white; font-size: 1.05rem; font-weight: 600; }
 .demoStep p { margin-top: .2rem; color: rgb(255 255 255 / .55); font-size: .9rem; line-height: 1.5; }
+
+/* ---------- Six module cards: three columns on wide screens ---------- */
+@media (min-width: 1100px) { .rail { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------- Atendimento mini flow (module card) ---------- */
+.flowMini { position: relative; height: 100%; }
+.flowMini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.flowMini path { fill: none; stroke: rgb(255 255 255 / .16); stroke-width: 1.5; }
+.flowMini .flowPulse { stroke: #7dd3fc; stroke-width: 2; stroke-dasharray: 10 140; animation: flowDash 2.6s linear infinite; filter: drop-shadow(0 0 4px #7dd3fc); }
+.flowNode { position: absolute; display: flex; align-items: center; gap: .35rem; border: 1px solid rgb(255 255 255 / .1); border-radius: 10px; padding: .35rem .5rem; background: rgb(18 16 32 / .95); color: white; font-size: .64rem; white-space: nowrap; animation: rise .7s both; }
+.flowNode i { width: .45rem; height: .45rem; border-radius: 50%; background: var(--dot, #a78bfa); box-shadow: 0 0 8px var(--dot, #a78bfa); }
+@keyframes flowDash { to { stroke-dashoffset: -150; } }
+
+/* ---------- Atendimento showcase ---------- */
+.showcase { display: grid; gap: 2rem; align-items: start; }
+@media (min-width: 960px) { .showcase { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 3.5rem; } }
+.waPhone { position: relative; width: min(100%, 360px); margin: 0 auto; overflow: hidden; border: 10px solid #15131f; border-radius: 40px; background: #0b141a; box-shadow: 0 40px 90px -30px rgb(52 211 153 / .35), 0 0 0 1px rgb(255 255 255 / .08); }
+.waTop { display: flex; align-items: center; gap: .6rem; padding: .8rem .9rem; background: #1f2c34; color: white; font-size: .8rem; }
+.waTop b { display: block; font-size: .85rem; }
+.waTop small { color: rgb(255 255 255 / .55); font-size: .68rem; }
+.waAvatar { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 50%; background: linear-gradient(135deg, #8b5cf6, #22d3ee); font-size: .7rem; font-weight: 700; }
+.waBody { display: flex; height: 470px; flex-direction: column; justify-content: flex-end; gap: .45rem; overflow: hidden; padding: .9rem .75rem; background: radial-gradient(circle at 20% 10%, rgb(52 211 153 / .06), transparent 50%), #0b141a; }
+.waMsg { max-width: 82%; border-radius: 12px; padding: .5rem .65rem; color: #e9edef; font-size: .78rem; line-height: 1.4; white-space: pre-line; animation: rise .45s both; }
+.waIn { align-self: flex-end; border-bottom-right-radius: 3px; background: #005c4b; }
+.waOut { align-self: flex-start; border-bottom-left-radius: 3px; background: #202c33; }
+.waButtons { display: grid; gap: .3rem; margin-top: .45rem; }
+.waButtons span { border-top: 1px solid rgb(255 255 255 / .08); padding-top: .35rem; color: #53bdeb; font-size: .74rem; text-align: center; }
+.waEvent { align-self: center; max-width: 92%; border: 1px solid rgb(250 204 21 / .3); border-radius: 10px; padding: .4rem .6rem; background: rgb(250 204 21 / .07); color: #fde68a; font-size: .68rem; text-align: center; animation: rise .45s both; }
+.waTyping { align-self: flex-start; display: inline-flex; gap: 3px; border-radius: 12px; padding: .55rem .7rem; background: #202c33; }
+.waTyping i { width: 5px; height: 5px; border-radius: 50%; background: #8696a0; animation: typing 1.2s infinite; }
+.waTyping i:nth-child(2) { animation-delay: .15s; }
+.waTyping i:nth-child(3) { animation-delay: .3s; }
+
+.flowBoard { position: relative; border: 1px solid rgb(255 255 255 / .08); border-radius: 24px; padding: 1.25rem; background: radial-gradient(circle at 80% 0%, rgb(56 189 248 / .1), transparent 55%), rgb(255 255 255 / .02); }
+.flowSteps { display: grid; gap: .6rem; }
+.flowStep { position: relative; display: flex; align-items: center; gap: .8rem; border: 1px solid rgb(255 255 255 / .08); border-radius: 16px; padding: .75rem .9rem; background: rgb(14 12 26 / .8); transition: border-color .35s, box-shadow .35s, transform .35s, opacity .35s; opacity: .55; }
+.flowStep + .flowStep::before { position: absolute; top: -.65rem; left: 1.95rem; width: 2px; height: .65rem; background: rgb(255 255 255 / .12); content: ""; }
+.flowStepIcon { display: grid; width: 2.2rem; height: 2.2rem; flex-shrink: 0; place-items: center; border-radius: 11px; background: color-mix(in oklab, var(--tone) 18%, transparent); color: var(--tone); }
+.flowStepIcon svg { width: 1rem; height: 1rem; }
+.flowStep h3 { color: white; font-size: .9rem; font-weight: 600; }
+.flowStep p { color: rgb(255 255 255 / .5); font-size: .76rem; line-height: 1.35; }
+.flowStepActive { opacity: 1; border-color: var(--tone); box-shadow: 0 0 0 1px var(--tone), 0 12px 36px -14px var(--tone); transform: translateX(6px); }
+.flowStepDone { opacity: .85; }
+.flowLegend { margin-top: 1rem; color: rgb(255 255 255 / .4); font-size: .75rem; }
+
+.useCases { display: grid; gap: 1rem; }
+@media (min-width: 700px) { .useCases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .useCases { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.useCase { border: 1px solid rgb(255 255 255 / .08); border-radius: 20px; padding: 1.2rem; background: rgb(255 255 255 / .02); transition: border-color .3s, transform .3s; }
+.useCase:hover { border-color: rgb(125 211 252 / .4); transform: translateY(-3px); }
+.useCase svg { width: 1.3rem; height: 1.3rem; color: #7dd3fc; }
+.useCase h3 { margin-top: .8rem; color: white; font-size: 1rem; font-weight: 600; }
+.useCase p { margin-top: .35rem; color: rgb(255 255 255 / .5); font-size: .85rem; line-height: 1.5; }
+
+/* ---------- Everything Kiara does ---------- */
+.features { display: grid; gap: 1rem; }
+@media (min-width: 700px) { .features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .features { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.featureGroup { border: 1px solid rgb(255 255 255 / .08); border-radius: 22px; padding: 1.3rem; background: linear-gradient(180deg, rgb(255 255 255 / .03), transparent); }
+.featureGroup header { display: flex; align-items: center; gap: .6rem; }
+.featureGroup header span { display: grid; width: 2.2rem; height: 2.2rem; place-items: center; border-radius: 12px; background: color-mix(in oklab, var(--tone) 16%, transparent); color: var(--tone); }
+.featureGroup header svg { width: 1.05rem; height: 1.05rem; }
+.featureGroup h3 { color: white; font-size: 1.05rem; font-weight: 600; }
+.featureGroup ul { display: grid; gap: .5rem; margin-top: 1rem; }
+.featureGroup li { display: flex; gap: .55rem; color: rgb(255 255 255 / .62); font-size: .86rem; line-height: 1.45; }
+.featureGroup li svg { width: .95rem; height: .95rem; flex-shrink: 0; margin-top: .2rem; color: var(--tone); }
+
+@media (prefers-reduced-motion: reduce) { .flowMini .flowPulse { animation: none; } .flowStep { transition: none; } }
+.timeBadge { min-width: 2.7rem; flex-shrink: 0; border-radius: 8px; padding: .2rem .35rem; background: rgb(124 77 255 / .22); font-size: .6rem; font-weight: 700; text-align: center; }
