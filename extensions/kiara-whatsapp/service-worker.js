@@ -1,4 +1,4 @@
-const allowedKiaraOrigins = new Set(["https://kiaralead.vercel.app"])
+const allowedKiaraOrigins = new Set(["https://kiaraleads.com.br", "https://www.kiaraleads.com.br", "https://kiaralead.vercel.app"])
 const bridgeBase = "http://127.0.0.1:17843/v1"
 let analysisInProgress = false
 let commandInProgress = false

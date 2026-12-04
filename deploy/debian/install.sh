@@ -100,5 +100,5 @@ cat <<EOF
 
 Endereço da Kiara: $ADDRESS
 Na Vercel, defina NEXT_PUBLIC_KIARA_CHAT_URL=$ADDRESS e publique o site de novo.
-Teste: curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS -H 'Origin: https://kiaralead.vercel.app' $ADDRESS/api/status  (esperado: 204)
+Teste: curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS -H 'Origin: https://kiaraleads.com.br' $ADDRESS/api/status  (esperado: 204)
 EOF
