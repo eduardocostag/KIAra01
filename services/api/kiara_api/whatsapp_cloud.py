@@ -142,9 +142,10 @@ def _owner_or_admin(context: RequestContext) -> None:
 
 
 class WhatsAppCloudService:
-    def __init__(self, integrations: IntegrationRepository | None, graph_call=graph):
+    def __init__(self, integrations: IntegrationRepository | None, graph_call=graph, on_inbound=None):
         self.integrations = integrations
         self.graph = graph_call
+        self.on_inbound = on_inbound  # (organization_id, thread_ids) -> answers Atendimento flows right away
 
     def _repository(self) -> IntegrationRepository:
         if self.integrations is None:
@@ -298,6 +299,29 @@ def send_text(credentials: dict[str, str], phone: str, text: str) -> str:
     return identifier
 
 
+def send_menu(credentials: dict[str, str], phone: str, body: str, options: list[str]) -> str:
+    """A question with tappable answers: up to 3 short options as buttons, otherwise a list (up to 10).
+    The customer's tap arrives back as the option's text, so the flow reads it like a typed answer."""
+    labels = [str(label).strip() for label in options if str(label).strip()][:10]
+    if len(labels) <= 3 and all(len(label) <= 20 for label in labels):
+        action: dict[str, Any] = {"buttons": [{"type": "reply", "reply": {"id": f"opt{index}", "title": label}}
+                                              for index, label in enumerate(labels, 1)]}
+        kind = "button"
+    else:
+        action = {"button": "Ver opções", "sections": [{"title": "Opções", "rows": [
+            {"id": f"opt{index}", "title": label[:24]} for index, label in enumerate(labels, 1)]}]}
+        kind = "list"
+    result = graph("POST", f"{credentials['phone_number_id']}/messages", version=platform_settings()["graph_version"],
+                   token=credentials["access_token"], body={"messaging_product": "whatsapp", "recipient_type": "individual", "to": phone,
+                                                            "type": "interactive", "interactive": {"type": kind, "body": {"text": body[:1024] or "Escolha uma opção:"},
+                                                                                                   "action": action}})
+    messages = result.get("messages")
+    identifier = messages[0].get("id") if isinstance(messages, list) and messages and isinstance(messages[0], dict) else None
+    if not isinstance(identifier, str) or not identifier:
+        raise RuntimeError("Recibo da Meta ausente.")
+    return identifier
+
+
 def cloud_messages(payload: dict[str, Any], phone_number_id: str) -> list[dict[str, Any]]:
     """Meta webhook payload -> inbox messages. Rejects events addressed to another number."""
     if payload.get("object") != "whatsapp_business_account" or not isinstance(payload.get("entry"), list):
@@ -317,6 +341,12 @@ def cloud_messages(payload: dict[str, Any], phone_number_id: str) -> list[dict[s
                     continue
                 if kind == "text":
                     text = str((message.get("text") or {}).get("body") or "")
+                elif kind == "interactive":  # a tap on a menu button or list row: read as the option's text
+                    interactive = message.get("interactive") if isinstance(message.get("interactive"), dict) else {}
+                    reply = interactive.get("button_reply") or interactive.get("list_reply") or {}
+                    text = str(reply.get("title") or "") if isinstance(reply, dict) else ""
+                elif kind == "button":  # quick reply of a template message
+                    text = str((message.get("button") or {}).get("text") or "")
                 else:
                     media = message.get(kind) if isinstance(message.get(kind), dict) else {}
                     text = str(media.get("caption") or "") or _MEDIA_LABELS.get(kind, "[mensagem]")
@@ -375,11 +405,18 @@ def create_whatsapp_cloud_router(service: WhatsAppCloudService) -> APIRouter:
             messages = cloud_messages(json.loads(raw), credentials["phone_number_id"])
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
             raise ApiError(401, "webhook_invalid", "Evento inválido.") from None
-        accepted = 0
+        accepted, threads = 0, []
         async with repository._postgres._transaction(organization_id) as connection:
             for message in messages:
                 result = await ingest_message(connection, organization_id, **message)
                 accepted += int(result["inserted"])
+                if result["inserted"]:
+                    threads.append(result["thread_id"])
+        if threads and service.on_inbound is not None:
+            try:  # Meta waits ~20 s; whatever does not fit is answered by the worker within a minute
+                await service.on_inbound(organization_id, threads)
+            except Exception:  # noqa: BLE001 - the message is stored; never make Meta resend it
+                pass
         return {"accepted": accepted}
 
     return router

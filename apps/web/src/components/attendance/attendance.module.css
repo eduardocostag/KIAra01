@@ -1,0 +1,58 @@
+.canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background-color: var(--background);
+  background-image: radial-gradient(circle, color-mix(in oklab, var(--foreground) 14%, transparent) 1px, transparent 1.4px);
+  user-select: none;
+}
+.canvas.panning { cursor: grabbing; }
+.world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.edges { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.edge { fill: none; stroke: color-mix(in oklab, var(--foreground) 30%, transparent); stroke-width: 2; pointer-events: stroke; cursor: pointer; transition: stroke .2s; }
+.edge:hover, .edgeSelected { stroke: var(--destructive); }
+.edgeDraft { fill: none; stroke: var(--primary); stroke-width: 2; stroke-dasharray: 5 5; }
+
+.node {
+  position: absolute;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--card) 94%, transparent);
+  box-shadow: 0 10px 30px -18px rgb(0 0 0 / .6);
+  cursor: grab;
+  transition: box-shadow .2s, border-color .2s;
+}
+.node::before { position: absolute; inset: 0 0 auto; height: 3px; border-radius: 16px 16px 0 0; background: var(--accent-color); content: ""; }
+.node:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.selected { border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color), 0 14px 40px -16px color-mix(in oklab, var(--accent-color) 70%, transparent); }
+.live { border-color: #34d399; box-shadow: 0 0 0 2px rgb(52 211 153 / .55), 0 0 32px rgb(52 211 153 / .35); }
+.head { display: flex; gap: .65rem; align-items: center; height: 62px; padding: 0 .85rem; }
+.icon { display: grid; width: 2.1rem; height: 2.1rem; flex-shrink: 0; place-items: center; border-radius: 10px; background: color-mix(in oklab, var(--accent-color) 18%, transparent); color: var(--accent-color); }
+.icon svg { width: 1rem; height: 1rem; }
+.title { overflow: hidden; font-size: .84rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.subtitle { overflow: hidden; color: var(--muted-foreground); font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
+.rows { border-top: 1px solid var(--border); padding: 4px 0; }
+.row { position: relative; display: flex; align-items: center; justify-content: flex-end; height: 26px; padding: 0 1.1rem 0 .85rem; font-size: .72rem; color: var(--muted-foreground); }
+.row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ok { color: rgb(52 211 153); }
+.warn { color: rgb(245 165 36); }
+.muted { color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); }
+
+.port {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-color);
+  border-radius: 50%;
+  background: var(--card);
+  transform: translateY(-50%);
+  cursor: crosshair;
+}
+.port:hover, .portLinked { background: var(--accent-color); }
+.portIn { left: -8px; top: 31px; }
+.portOut { right: -8px; }
+.edgeDelete { position: absolute; display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--card); color: var(--muted-foreground); transform: translate(-50%, -50%); cursor: pointer; }
+.edgeDelete:hover { color: var(--destructive); }

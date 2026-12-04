@@ -266,8 +266,9 @@ def followup_due(config: dict[str, Any], done: int, last_at: datetime, now: date
 
 
 class SdrService:
-    def __init__(self, postgres: PostgresRepository | None, inbox=None, whatsapp=None, ask: Ask = default_ask):
+    def __init__(self, postgres: PostgresRepository | None, inbox=None, whatsapp=None, ask: Ask = default_ask, attendance=None):
         self.postgres, self.inbox, self.whatsapp, self.ask = postgres, inbox, whatsapp, ask
+        self.attendance = attendance  # Kiara Atendimento: while a flow is active it answers, the SDR only syncs and sends
 
     # ---- data
 
@@ -409,6 +410,14 @@ class SdrService:
             async with await self.postgres._connect() as connection, connection.transaction():
                 rows = await (await connection.execute(
                     "SELECT organization_id FROM whatsapp_web_config WHERE config->>'sdr_mode' IN ('approval','auto') LIMIT 20")).fetchall()
+                if not rows:  # no SDR on: the workspace whose linked number runs an Atendimento flow still needs the sync
+                    try:
+                        async with connection.transaction():
+                            rows = await (await connection.execute(
+                                """SELECT w.organization_id FROM whatsapp_web_config w JOIN attendance_watch a
+                                   ON a.organization_id=w.organization_id WHERE a.enabled LIMIT 20""")).fetchall()
+                    except Exception:  # noqa: BLE001 - before migration 0039
+                        rows = []
         except Exception:  # noqa: BLE001 - discovery is best effort; KIARA_SDR_ORGANIZATION_ID still works
             return []
         return [str(row["organization_id"]) for row in rows]
@@ -428,6 +437,11 @@ class SdrService:
             profile = await self._profile(connection, org)
             config["ai_context"] = (str(config.get("ai_context") or "") + profile.pop("knowledge", "")).strip()
         await self._daily_summary(organization_id, org, profile, summary)
+        if self.attendance is not None and await self.attendance.active(organization_id):
+            summary["mode"] = "attendance"
+            summary["attendance"] = await self.attendance.process_organization(organization_id, budget=TICK_DEADLINE_SECONDS * 0.6)
+            await self._send_approved(organization_id, org, config, summary, started)
+            return summary
         mode = config.get("sdr_mode", "off")
         summary["mode"] = mode
         if mode not in {"approval", "auto"}:

@@ -175,7 +175,7 @@ export function AppShell({
   const currentLabel = useCurrentLabel(modulePrefix);
 
   // Conversation and automation modules render their own full-height shell (ImmersiveShell).
-  if (isWhatsApp || isChat || modulePrefix === "/app/automation") {
+  if (isWhatsApp || isChat || modulePrefix === "/app/automation" || modulePrefix === "/app/atendimento") {
     return <div className="kiara-workspace min-h-dvh bg-background text-foreground">{children}</div>;
   }
 

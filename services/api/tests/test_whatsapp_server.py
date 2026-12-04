@@ -188,8 +188,8 @@ def test_status_failure_does_not_leak(monkeypatch):
 class GuardConnection:
     """Answers the three anti-ban queries of guard_reply."""
 
-    def __init__(self, inbound=True, sent_today=0, last=None, blast_contacts=0):
-        self.inbound, self.sent_today, self.last, self.blast = inbound, sent_today, last, blast_contacts
+    def __init__(self, inbound=True, sent_today=0, last=None, blast_contacts=0, newest=None):
+        self.inbound, self.sent_today, self.last, self.blast, self.newest = inbound, sent_today, last, blast_contacts, newest
 
     async def execute(self, sql, params=None):
         class Cursor:
@@ -198,6 +198,8 @@ class GuardConnection:
 
             async def fetchone(self):
                 return self.row
+        if "SELECT direction, sent_at" in sql:
+            return Cursor(self.newest)
         if "direction='inbound'" in sql:
             return Cursor({"?column?": 1} if self.inbound else None)
         if "count(*) AS total" in sql:
@@ -222,6 +224,31 @@ def test_no_cold_messages_no_blasts_and_a_daily_ceiling():
     expect_error("whatsapp_cold_message_blocked", GuardConnection(inbound=False))
     expect_error("whatsapp_bulk_blocked", GuardConnection(blast_contacts=3))
     expect_error("whatsapp_daily_limit", GuardConnection(sent_today=whatsapp_server.REPLY_DAILY_LIMIT))
+
+
+def test_service_answers_to_who_just_wrote_are_not_a_blast_but_keep_the_other_rules():
+    from datetime import UTC, datetime, timedelta
+
+    def answer(connection):
+        return asyncio.run(whatsapp_server.guard_reply(connection, "6f1c2c1e-1111-4222-8333-944444444444", "thread-uuid",
+                                                       "1. Suporte\n2. Financeiro", answering=True))
+
+    fresh = {"direction": "inbound", "sent_at": datetime.now(UTC) - timedelta(minutes=2)}
+    assert answer(GuardConnection(blast_contacts=40, newest=fresh)) == 0
+    for newest in ({"direction": "inbound", "sent_at": datetime.now(UTC) - timedelta(hours=2)},
+                   {"direction": "outbound", "sent_at": datetime.now(UTC)}, None):
+        try:
+            answer(GuardConnection(blast_contacts=3, newest=newest))
+        except ApiError as error:
+            assert error.code == "whatsapp_bulk_blocked"
+        else:
+            raise AssertionError("an old or one-sided conversation is still protected by the same-text rule")
+    try:
+        answer(GuardConnection(sent_today=whatsapp_server.REPLY_DAILY_LIMIT, newest=fresh))
+    except ApiError as error:
+        assert error.code == "whatsapp_daily_limit"
+    else:
+        raise AssertionError("the daily ceiling applies to service answers too")
 
 
 def test_sends_are_spaced_like_a_person():

@@ -18,6 +18,8 @@ import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
 import { TeamWorkspace, PlanWorkspace } from "@/components/app-shell/team-plan"
 import { ResultsPanel } from "@/components/app-shell/results-panel"
 import { AutomationWorkspace } from "@/components/automation/automation-workspace"
+import { AttendanceHome } from "@/components/attendance/attendance-home"
+import { FlowEditor } from "@/components/attendance/flow-editor"
 import { HunterClient } from "@/app/(app)/app/(leads-module)/hunter/hunter-client"
 import { previewConversations, previewEntries } from "./leads-fixtures"
 import { ApprovalCenter, type ActionRequest } from "@/components/approvals/approval-center"
@@ -69,6 +71,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "welcome") return <div className="min-h-dvh"><WelcomeTour userId={`preview-${view ?? "x"}`} modules={view === "client" ? ["leads"] : ["leads", "chat"]} /></div>
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
+  if (workspace === "attendance-home") return <AttendanceHome hasWhatsApp={view !== "no-whatsapp"} />
+  if (workspace === "attendance-flow" && view) return <FlowEditor flowId={view} hasWhatsApp />
   if (workspace === "fx") return <FxPreview view={view} />
   if (workspace === "approvals") return <AppShell><ApprovalCenter preview={previewApprovals} /></AppShell>
   if (workspace === "lead-company") return <div className="kiara-lead-detail p-6"><LeadCompanyPanel leadId="preview" initialCompany={{ cnpj: "11222333000181", cnpj_formatted: "11.222.333/0001-81", legal_name: "CLINICA SORRISO ODONTOLOGIA LTDA", trade_name: "Clínica Sorriso", status: "ATIVA", active: true, opened_at: "2015-03-10", size: "DEMAIS", legal_nature: "Sociedade Empresária Limitada", main_activity: "Atividade odontológica", capital: 50000, city: "PORTO ALEGRE", state: "RS", simples: true, mei: false, partners: [{ name: "ANA SOUZA", role: "Sócio-Administrador" }], source: "brasilapi", cnpj_source: "website", fetched_at: "2026-11-13T12:00:00Z" }} initialFit={{ score: 82, grade: "A", label: "Prioridade alta", has_company_data: true, reasons: [{ points: 18, text: "WhatsApp público encontrado" }, { points: 16, text: "Sem site próprio: oportunidade clara" }, { points: 14, text: "230 avaliações no Google: negócio movimentado" }, { points: 10, text: "Empresa com 11 anos: negócio estabelecido" }, { points: 8, text: "Nota 4.8 no Google: clientes satisfeitos" }, { points: 8, text: "CNPJ ativo na Receita Federal" }] }} /></div>

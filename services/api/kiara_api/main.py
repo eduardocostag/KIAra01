@@ -66,6 +66,7 @@ from .team import TeamService, create_team_router
 from .usage import UsageService, create_usage_router
 from .social import SocialRepository, create_social_router
 from .automation import AutomationRepository, create_automation_router
+from .attendance import AttendanceService, create_attendance_router
 from .lead_company import LeadCompanyRepository, create_lead_company_router
 from .unified_inbox import UnifiedInboxRepository, create_unified_inbox_router
 from .whatsapp_web import WhatsAppWebRepository, create_whatsapp_web_router
@@ -445,13 +446,19 @@ def create_app(
     app.include_router(create_db_admin_router(PostgresRepository(config.database_url) if config.database_url else None))
     app.include_router(create_admin_users_router(growth_db))
     app.include_router(create_whatsapp_server_router(WhatsAppServerService(PostgresRepository(config.database_url) if config.database_url else None)))
+    attendance = AttendanceService(
+        PostgresRepository(config.database_url) if config.database_url else None,
+        UnifiedInboxRepository(PostgresRepository(config.database_url), IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key) if config.integration_encryption_key else None)
+        if config.database_url else None)
+    app.include_router(create_attendance_router(attendance))
     app.include_router(create_whatsapp_cloud_router(WhatsAppCloudService(
         IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
-        if config.database_url and config.integration_encryption_key else None)))
+        if config.database_url and config.integration_encryption_key else None, on_inbound=attendance.handle_threads)))
     app.include_router(create_instagram_content_router())
     app.include_router(create_whatsapp_web_router(WhatsAppWebRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     app.include_router(create_social_router(SocialRepository(PostgresRepository(config.database_url) if config.database_url else None)))
-    app.include_router(create_automation_router(AutomationRepository(PostgresRepository(config.database_url) if config.database_url else None)))
+    app.include_router(create_automation_router(AutomationRepository(PostgresRepository(config.database_url) if config.database_url else None),
+                                                also_tick=attendance.tick))
     if config.database_url:
         app.include_router(create_unified_inbox_router(UnifiedInboxRepository(PostgresRepository(config.database_url), IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key) if config.integration_encryption_key else None)))
         app.include_router(create_hunter_router(HunterRepository(PostgresRepository(config.database_url)), usage=usage_service, learning=learning_service))
@@ -466,7 +473,7 @@ def create_app(
         app.include_router(create_sdr_router(SdrService(
             PostgresRepository(config.database_url),
             UnifiedInboxRepository(PostgresRepository(config.database_url), IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key) if config.integration_encryption_key else None),
-            WhatsAppServerService(PostgresRepository(config.database_url)))))
+            WhatsAppServerService(PostgresRepository(config.database_url)), attendance=attendance)))
         if config.integration_encryption_key:
             integration_repository = IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
             app.include_router(create_integration_router(integration_repository))

@@ -168,7 +168,11 @@ class UnifiedInboxRepository:
                 raise ApiError(404, "thread_not_found", "Conversa não encontrada.")
         return {"read": True}
 
-    async def reply(self, organization_id: str, thread_id: str, payload: InboxReply, *, by_kiara: bool = False):
+    async def reply(self, organization_id: str, thread_id: str, payload: InboxReply, *, by_kiara: bool = False,
+                    menu: dict | None = None, answering: bool = False):
+        """Send one message. menu ({body, options}) shows the options as buttons or a list on the official WhatsApp
+        (payload.text keeps the numbered version for the QR Code number and the history). answering marks an
+        automatic answer to someone who has just written, which the anti-blast rule does not count."""
         if not payload.text.strip():
             raise ApiError(422, "empty_message", "Escreva a mensagem.")
         org, thread_uuid = _uuid("organization", organization_id), _uuid("thread", thread_id)
@@ -193,7 +197,7 @@ class UnifiedInboxRepository:
             if thread["channel"] == "whatsapp" and not cloud:
                 from .whatsapp_server import guard_reply, server_sending_available
                 if server_sending_available():
-                    server_wait = await guard_reply(connection, organization_id, thread_uuid, payload.text)
+                    server_wait = await guard_reply(connection, organization_id, thread_uuid, payload.text, answering=answering)
             previous = await (await connection.execute(
                 "SELECT id,status,body,thread_id FROM commercial_outbox WHERE organization_id=%s AND request_key=%s",
                 (org, payload.idempotency_key),
@@ -229,8 +233,10 @@ class UnifiedInboxRepository:
                 if not credentials:
                     status = "failed"
                 elif thread["channel"] == "whatsapp":
-                    from .whatsapp_cloud import send_text
-                    receipt = await asyncio.to_thread(send_text, credentials, normalize_phone(thread["provider_thread_id"]), payload.text)
+                    from .whatsapp_cloud import send_menu, send_text
+                    phone = normalize_phone(thread["provider_thread_id"])
+                    receipt = (await asyncio.to_thread(send_menu, credentials, phone, menu["body"], menu["options"])
+                               if menu and menu.get("options") else await asyncio.to_thread(send_text, credentials, phone, payload.text))
                 elif thread["channel"] == "chatwoot":
                     from .chatwoot import _runtime_client
                     result = await _runtime_client(credentials).send_message(int(thread["provider_thread_id"]), payload.text)

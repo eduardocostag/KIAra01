@@ -5,13 +5,14 @@
  *
  * Shared by the proxy, server pages and the admin screen, so nothing here may import server-only code.
  */
-export type ModuleKey = "leads" | "whatsapp" | "chat" | "automation"
+export type ModuleKey = "leads" | "whatsapp" | "attendance" | "chat" | "automation"
 
 export type ModuleInfo = { key: ModuleKey; label: string; description: string; href: string }
 
 export const MODULES: readonly ModuleInfo[] = [
   { key: "leads", label: "KIARA Leads", description: "Pesquisa, CRM e Pipeline.", href: "/app/leads" },
   { key: "whatsapp", label: "KIARA WhatsApp", description: "Conexão, análise e automação.", href: "/app/whatsapp" },
+  { key: "attendance", label: "KIARA Atendimento", description: "Fluxos no WhatsApp: menus, coleta de dados, IA e filas N1/N2.", href: "/app/atendimento" },
   { key: "chat", label: "KIARA Chat", description: "Conversa, voz e criação com IA.", href: "/app/chat" },
   { key: "automation", label: "KIARA Automation", description: "Rotinas do CRM: resumo do dia, abordagens e follow-ups.", href: "/app/automation" },
 ]
@@ -57,12 +58,13 @@ export function moduleForPage(pathname: string): ModuleKey | null {
   const under = (path: string) => pathname === `/app/${path}` || pathname.startsWith(`/app/${path}/`)
   if (under("chat")) return "chat"
   if (under("automation")) return "automation"
+  if (under("atendimento")) return "attendance"
   if (under("whatsapp") || under("inbox")) return "whatsapp"
   return LEADS_PAGES.some(under) ? "leads" : null
 }
 
 const API_MODULES: readonly (readonly [string, ModuleKey])[] = [
-  ["/v1/chat", "chat"], ["/v1/whatsapp-web", "whatsapp"], ["/v1/automation", "automation"],
+  ["/v1/chat", "chat"], ["/v1/whatsapp-web", "whatsapp"], ["/v1/automation", "automation"], ["/v1/attendance", "attendance"],
 ]
 
 /** The module a backend route belongs to (the site's proxy only forwards it to accounts with that module). */

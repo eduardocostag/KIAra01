@@ -361,8 +361,11 @@ def server_sending_available() -> bool:
     return bool(gateway_configuration()[0])
 
 
-async def guard_reply(connection, organization_id: str, thread_uuid, text: str) -> float:
-    """Anti-ban rules checked before anything is queued. Returns how long to wait before sending."""
+async def guard_reply(connection, organization_id: str, thread_uuid, text: str, *, answering: bool = False) -> float:
+    """Anti-ban rules checked before anything is queued. Returns how long to wait before sending.
+    answering: an automatic service answer (Atendimento flow) to a customer whose message is the newest in the
+    conversation and arrived in the last 30 minutes. A menu repeated to people who wrote first is not a blast,
+    so only then the same-text rule is skipped; the daily ceiling and the spacing still apply."""
     from .adapters.postgres import _uuid
     org = _uuid("organization", organization_id)
     inbound = await (await connection.execute(
@@ -377,7 +380,13 @@ async def guard_reply(connection, organization_id: str, thread_uuid, text: str) 
              AND o.updated_at > now() - interval '24 hours'""", (org,))).fetchone()
     if sent and sent["total"] >= REPLY_DAILY_LIMIT:
         raise ApiError(429, "whatsapp_daily_limit", "Limite diário de segurança do seu número atingido. Continue amanhã.")
-    blast = await (await connection.execute(
+    if answering:
+        newest = await (await connection.execute(
+            """SELECT direction, sent_at FROM messages WHERE organization_id=%s AND thread_id=%s
+               ORDER BY sent_at DESC, id DESC LIMIT 1""", (org, thread_uuid))).fetchone()
+        answering = bool(newest and newest["direction"] == "inbound"
+                         and (datetime.now(UTC) - newest["sent_at"]).total_seconds() < 1800)
+    blast = None if answering else await (await connection.execute(
         """SELECT count(DISTINCT thread_id) AS contacts FROM commercial_outbox
            WHERE organization_id=%s AND body=%s AND thread_id<>%s AND created_at > now() - interval '60 minutes'""",
         (org, text, thread_uuid))).fetchone()

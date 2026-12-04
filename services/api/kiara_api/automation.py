@@ -795,7 +795,7 @@ def _editor(context: RequestContext) -> RequestContext:
     return context
 
 
-def create_automation_router(repository: AutomationRepository) -> APIRouter:
+def create_automation_router(repository: AutomationRepository, also_tick=None) -> APIRouter:
     router = APIRouter(tags=["automation"])
 
     @router.get("/v1/automation/flows")
@@ -824,7 +824,13 @@ def create_automation_router(repository: AutomationRepository) -> APIRouter:
         supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
         if not expected or not supplied or not hmac.compare_digest(supplied, expected):
             raise ApiError(401, "worker_unauthorized", "Worker não autorizado.")
-        return await repository.tick(request.state.correlation_id)
+        result = await repository.tick(request.state.correlation_id)
+        if also_tick is not None:  # Kiara Atendimento: missed messages and "no answer" timeouts
+            try:
+                result["attendance"] = await also_tick()
+            except Exception:  # noqa: BLE001 - automation results are already done
+                result["attendance"] = {"error": True}
+        return result
 
     @router.get("/v1/approvals")
     async def approvals(context: Member, status: Annotated[Literal["pending", "history"], Query()] = "pending") -> dict[str, Any]:
