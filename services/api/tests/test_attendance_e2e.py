@@ -151,20 +151,43 @@ class FakeOpenWA:
         return {"connected": True}
 
 
+def official_line(monkeypatch, postgres, org):
+    """The official number: Meta's Graph API is replaced by a recorder (text, buttons, list or template)."""
+    sent: list[dict] = []
+
+    def graph(method, path, *, version, token=None, params=None, body=None, **_):
+        body = body or {}
+        item = {"to": body.get("to"), "type": body.get("type")}
+        if body.get("type") == "text":
+            item["text"] = body["text"]["body"]
+        elif body.get("type") == "interactive":
+            interactive = body["interactive"]
+            item["text"] = interactive["body"]["text"]
+            item["options"] = ([b["reply"]["title"] for b in interactive["action"]["buttons"]] if interactive["type"] == "button"
+                               else [r["title"] for r in interactive["action"]["sections"][0]["rows"]])
+        elif body.get("type") == "template":
+            item["template"] = body["template"]["name"]
+            item["text"] = body["template"].get("components", [{}])[0].get("parameters", [{}])[0].get("text", "")
+        sent.append(item)
+        return {"messages": [{"id": f"wamid.{uuid4()}"}]}
+
+    monkeypatch.setattr(whatsapp_cloud, "graph", graph)
+    monkeypatch.setattr(whatsapp_cloud, "platform_settings", lambda: {"graph_version": "v21.0", "app_secret": "", "public_url": "", "app_id": "", "config_id": ""})
+    vault = IntegrationRepository(postgres, Fernet.generate_key().decode())
+    run(vault.save(org, "whatsapp_cloud", {"access_token": "test-token", "waba_id": "999", "phone_number_id": "123",
+                                           "app_secret": "segredo-teste", "verify_token": "v", "mode": "manual"}))
+    return vault, sent
+
+
 @pytest.fixture()
-def qr(monkeypatch):
+def worker(monkeypatch):
+    """Official number answered by the worker tick (messages the webhook stored but had no time to answer)."""
     postgres = PostgresRepository(URL)
     org = workspace()
     phone_line = FakeOpenWA(postgres)
-
-    async def send_reply(thread, text, outbox_id, wait):
-        phone_line.sent.append({"to": thread["provider_thread_id"], "text": text, "wait": wait})
-        return f"true_{outbox_id}"
-
-    monkeypatch.setattr(whatsapp_server, "server_sending_available", lambda: True)
-    monkeypatch.setattr(whatsapp_server, "send_reply", send_reply)
-    monkeypatch.setattr(whatsapp_server, "SEND_GAP_SECONDS", (0.0, 0.0))
-    inbox = UnifiedInboxRepository(postgres, None)
+    vault, sent = official_line(monkeypatch, postgres, org)
+    phone_line.sent = sent
+    inbox = UnifiedInboxRepository(postgres, vault)
     service = AttendanceService(postgres, inbox, ask=None)
 
     from kiara_api.sdr import SdrService
@@ -183,25 +206,27 @@ def qr(monkeypatch):
     with psycopg.connect(OWNER_URL, autocommit=True) as db:
         db.execute("INSERT INTO whatsapp_web_config(organization_id,config) VALUES(%s,%s) ON CONFLICT DO NOTHING",
                    (org, json.dumps({"sdr_mode": "auto", "sdr_since": (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
-                                     "contact_hours": {"start": "00:00", "end": "23:59"}, "daily_limit": 50, "enabled": True})))
+                                     "contact_start": "00:00", "contact_end": "23:59", "daily_limit": 50, "enabled": True})))
     return sdr, service, org, phone_line, postgres, drafted
 
 
-def test_qr_number_runs_the_flow_in_the_tick_with_numbered_menus(qr):
-    sdr, service, org, line, postgres, drafted = qr
+def test_worker_tick_runs_the_flow_on_the_official_number(worker):
+    sdr, service, org, line, postgres, drafted = worker
     enable(service, org, support_flow()["definition"])
     line.say("5551999990001", "boa tarde", "Rafael Lima")
     summary = run(sdr.tick(org))
     assert summary["mode"] == "attendance" and summary["attendance"]["handled"] == 1
-    assert line.sent[-1]["text"].startswith("Olá, Rafael! Protocolo") and line.sent[-1]["text"].endswith("3. Falar com atendente")
+    assert line.sent[-1]["text"].startswith("Olá, Rafael! Protocolo") and line.sent[-1]["options"][-1] == "Falar com atendente"
+    merged = rows(postgres, org, "SELECT coalesce(sum(amount),0) AS n FROM whatsapp_cost_events WHERE kind='merged'")[0]["n"]
+    assert merged == 1  # greeting + question went as one message: one less message for Meta to bill
     line.say("5551999990001", "3")
     run(sdr.tick(org))
     assert line.sent[-1]["text"] == "Já chamo um atendente."
     assert drafted == []  # with a flow that answers every message, the SDR never drafts on top
 
 
-def test_menu_to_many_customers_is_not_treated_as_a_blast(qr):
-    sdr, service, org, line, _postgres, _drafted = qr
+def test_menu_to_many_customers_is_not_treated_as_a_blast(worker):
+    sdr, service, org, line, _postgres, _drafted = worker
     enable(service, org, {"nodes": [node("s", "start"), node("m", "menu", text="Escolha:", options=[{"id": "a", "label": "Vendas"}, {"id": "b", "label": "Suporte"}])],
                           "edges": [edge("s", "m")]})
     for index in range(6):
@@ -210,8 +235,8 @@ def test_menu_to_many_customers_is_not_treated_as_a_blast(qr):
     assert len(line.sent) == 6 and len({item["to"] for item in line.sent}) == 6  # the same menu to 6 people who wrote first
 
 
-def test_keyword_flow_leaves_the_other_conversations_to_the_sdr(qr):
-    sdr, service, org, line, postgres, drafted = qr
+def test_keyword_flow_leaves_the_other_conversations_to_the_sdr(worker):
+    sdr, service, org, line, postgres, drafted = worker
     clinic = {"nodes": [node("s", "start", match="keywords", keywords="consulta, agendar"),
                         node("d", "collect", question="Para qual dia? (dd/mm)", kind="date", variable="dia")], "edges": [edge("s", "d")]}
     enable(service, org, clinic, "Agendamento")
@@ -225,8 +250,8 @@ def test_keyword_flow_leaves_the_other_conversations_to_the_sdr(qr):
     assert owns_all is False and str(patient) in flow_threads
 
 
-def test_operator_takeover_silences_the_flow_and_giving_back_restarts_it(qr):
-    sdr, service, org, line, postgres, _drafted = qr
+def test_operator_takeover_silences_the_flow_and_giving_back_restarts_it(worker):
+    sdr, service, org, line, postgres, _drafted = worker
     enable(service, org, support_flow()["definition"])
     line.say("5551999990030", "oi", "Bruna")
     run(sdr.tick(org))
@@ -243,8 +268,8 @@ def test_operator_takeover_silences_the_flow_and_giving_back_restarts_it(qr):
     assert line.sent[-1]["text"].startswith("Olá, Bruna! Protocolo")  # starts fresh
 
 
-def test_stop_request_blocks_the_contact_at_once(qr):
-    sdr, service, org, line, postgres, _drafted = qr
+def test_stop_request_blocks_the_contact_at_once(worker):
+    sdr, service, org, line, postgres, _drafted = worker
     enable(service, org, support_flow()["definition"])
     line.say("5551999990040", "não quero mais receber mensagens, me tira da lista", "Carlos")
     run(sdr.tick(org))
@@ -253,10 +278,12 @@ def test_stop_request_blocks_the_contact_at_once(qr):
     assert blocked == {"status": "blocked", "consent_status": "opted_out"}
 
 
-def test_worker_tick_handles_timeouts_for_every_workspace(qr):
-    _sdr, service, org, line, postgres, _drafted = qr
+def test_worker_tick_handles_timeouts_for_every_workspace(worker):
+    _sdr, service, org, line, postgres, _drafted = worker
     enable(service, org, support_flow()["definition"])
     other = workspace()
+    run(service.inbox.integrations.save(other, "whatsapp_cloud", {
+        "access_token": "t", "waba_id": "9", "phone_number_id": "8", "app_secret": "s", "verify_token": "v"}))
     enable(service, other, support_flow()["definition"])
     line.say("5551999990050", "oi", "Lia")
     run(_sdr.tick(org))
@@ -265,3 +292,75 @@ def test_worker_tick_handles_timeouts_for_every_workspace(qr):
     assert totals["organizations"] >= 2 and totals["timeouts"] >= 1
     assert line.sent[-1]["text"] == "Encerrei por falta de resposta. É só chamar de novo."
     assert rows(postgres, other, "SELECT count(*) AS total FROM attendance_sessions")[0]["total"] == 0  # nothing leaked across workspaces
+
+
+# ---------------------------------------------------------------- QR Code: no automation; official costs and the 24 h window
+
+def test_flows_cannot_be_turned_on_without_the_official_api():
+    postgres = PostgresRepository(URL)
+    org = workspace()
+    service = AttendanceService(postgres, UnifiedInboxRepository(postgres, None), ask=None)
+    from kiara_api.http.errors import ApiError
+    with pytest.raises(ApiError) as error:
+        enable(service, org, support_flow()["definition"])
+    assert error.value.code == "whatsapp_official_required"
+    assert run(service.active(org)) is False
+
+
+def _old_conversation(postgres, org, phone, hours):
+    async def store():
+        async with postgres._transaction(org) as connection:
+            return await ingest_message(connection, org, channel="whatsapp", identity=phone, external_id=str(uuid4()), text="Vou pensar",
+                                        occurred_at=datetime.now(UTC) - timedelta(hours=hours), direction="inbound", name="Marina Alves")
+    return str(run(store())["thread_id"])
+
+
+def test_after_24_hours_only_an_approved_template_goes_out(monkeypatch):
+    from kiara_api.http.errors import ApiError
+    from kiara_api.unified_inbox import InboxReply
+    postgres = PostgresRepository(URL)
+    org = workspace()
+    vault, sent = official_line(monkeypatch, postgres, org)
+    inbox = UnifiedInboxRepository(postgres, vault)
+    thread = _old_conversation(postgres, org, "5551999990060", 30)
+    with pytest.raises(ApiError) as error:  # an operator's free text would be refused by Meta: explained before trying
+        run(inbox.reply(org, thread, InboxReply(text="Oi Marina!", idempotency_key=f"op-{uuid4()}")))
+    assert error.value.code == "whatsapp_window_closed" and sent == []
+    with pytest.raises(ApiError):  # Kiara without a chosen template does not send either
+        run(inbox.reply(org, thread, InboxReply(text="Oi Marina!", idempotency_key=f"k-{uuid4()}"), by_kiara=True))
+    import psycopg
+    template = {"name": "kiara_retomada", "language": "pt_BR", "category": "marketing", "body": "Oi {{1}}! Ainda posso ajudar?", "params": 1}
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        db.execute("INSERT INTO whatsapp_web_config(organization_id,config) VALUES(%s,%s)", (org, json.dumps({"reengage_template": template})))
+    result = run(inbox.reply(org, thread, InboxReply(text="Oi Marina!", idempotency_key=f"k-{uuid4()}"), by_kiara=True))
+    assert result["status"] == "sent" and result["template"] == "kiara_retomada"
+    assert sent[-1] == {"to": "5551999990060", "type": "template", "template": "kiara_retomada", "text": "Marina"}
+    last = rows(postgres, org, "SELECT body FROM messages WHERE thread_id=%s AND direction='outbound'", thread)[-1]["body"]
+    assert last == "Oi Marina! Ainda posso ajudar?"  # the inbox shows what the customer received
+    assert rows(postgres, org, "SELECT count(*) AS n FROM whatsapp_cost_events WHERE kind='template'")[0]["n"] == 1
+    fresh = _old_conversation(postgres, org, "5551999990061", 2)  # inside the window: free text, no template
+    run(inbox.reply(org, fresh, InboxReply(text="Oi! Tudo certo?", idempotency_key=f"op-{uuid4()}")))
+    assert sent[-1]["type"] == "text"
+
+
+def test_meta_pricing_from_the_webhook_feeds_the_cost_panel(cloud):
+    client, _service, org, _sent, postgres = cloud
+
+    def status(identifier, category, kind, billable):
+        return {"id": identifier, "status": "delivered", "recipient_id": "5511988887777", "timestamp": "1",
+                "pricing": {"billable": billable, "pricing_model": "PMP", "category": category, "type": kind}}
+    statuses = [status("wamid.a", "service", "free_customer_service", False), status("wamid.b", "service", "free_customer_service", False),
+                status("wamid.c", "marketing", "regular", True), status("wamid.d", "utility", "free_entry_point", False)]
+    payload = {"object": "whatsapp_business_account", "entry": [{"changes": [{"field": "messages", "value": {
+        "metadata": {"phone_number_id": "123"}, "statuses": statuses}}]}]}
+    for _ in range(2):  # Meta repeats the pricing on sent/delivered/read: counted once
+        raw = json.dumps(payload).encode()
+        signature = "sha256=" + hmac.new(b"segredo-teste", raw, hashlib.sha256).hexdigest()
+        assert client.post(f"/v1/channels/whatsapp-cloud/{org}/webhook", content=raw,
+                           headers={"x-hub-signature-256": signature, "content-type": "application/json"}).status_code == 200
+    from kiara_api.whatsapp_costs import WhatsAppCostService
+    costs = run(WhatsAppCostService(postgres).costs(owner(org)))
+    assert costs["paid"] == 1 and costs["free_service"] == 2 and costs["free_entry_point"] == 1
+    assert costs["cost"] == 0.32 and costs["saved"] > 0 and costs["free_service_left"] == 998
+    other = workspace()
+    assert run(WhatsAppCostService(postgres).costs(owner(other)))["paid"] == 0  # never another workspace's numbers

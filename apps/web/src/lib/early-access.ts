@@ -9,7 +9,7 @@ export const EARLY_ACCESS: Record<EarlyAccessModule, { name: string; href: strin
     name: "KIARA WhatsApp", href: "/app/whatsapp", accent: "#34d399",
     headline: "A Kiara vai atender no seu WhatsApp.",
     pitch: "Ela lê cada conversa, entende o cliente e responde por você, do jeito que você aprovar.",
-    teasers: ["Conexão por código QR", "Respostas que você aprova", "CRM atualizado sozinho"],
+    teasers: ["WhatsApp oficial da Meta", "Respostas que você aprova", "CRM atualizado sozinho"],
   },
   chat: {
     name: "KIARA Chat", href: "/app/chat", accent: "#c4a1ff",

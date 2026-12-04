@@ -8,7 +8,10 @@ export type WhatsAppConfig = {
   contact_start: string; contact_end: string; contacts: WhatsAppContact[]
   /** Kiara SDR on the always-on server: off, approval (pilot: a human approves each message) or auto. */
   sdr_mode?: "off" | "approval" | "auto"; sdr_since?: string
+  /** Official WhatsApp costs: follow up while Meta's 24 h window is free; the approved template used to re-engage after it. */
+  window_followups?: boolean; reengage_template?: MetaTemplate | null
 }
+export type MetaTemplate = { name: string; language: string; category: string; body: string; params: number }
 export type WhatsAppActivity = { id: string; phone: string; kind: string; text: string; occurred_at: string; status: string }
 export type WhatsAppEvents = { items: WhatsAppActivity[]; last_heartbeat_at: string | null; online: boolean }
 export type WhatsAppAnalysisJob = { id: string; status: "queued" | "running" | "completed" | "failed"; result?: { imported?: number; duplicates?: number; scanned?: number; skipped?: number; error?: string | null } | null }

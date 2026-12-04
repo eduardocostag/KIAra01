@@ -3,6 +3,8 @@ import { WhatsAppInbox, WhatsAppSectionShell } from "@/components/app-shell/what
 import { AppShell } from "@/components/app-shell/app-shell"
 import { InboxHub } from "@/components/app-shell/inbox-hub"
 import { notFound } from "next/navigation"
+import { WhatsAppCostsPanel } from "@/components/app-shell/whatsapp-costs"
+import { WhatsAppOfficialPanel } from "@/components/app-shell/whatsapp-official"
 import { ComingSoon } from "@/components/early-access/coming-soon"
 import { LaunchBadge } from "@/components/early-access/launch-badge"
 import { ChatWorkspace } from "@/components/chat/chat-workspace"
@@ -90,6 +92,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
     return <WhatsAppSectionShell title="Configurar atendimento" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
   }
   if (workspace === "simulador") return <SdrSimulator />
+  if (workspace === "wa-official") return <div className="mx-auto w-full max-w-lg p-6"><WhatsAppOfficialPanel /></div>
+  if (workspace === "wa-costs") return <div className="mx-auto w-full max-w-4xl p-6"><WhatsAppCostsPanel /></div>
   if (workspace === "presencial") return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-4xl space-y-6"><header className="mx-auto max-w-xl"><h1 className="text-3xl font-medium tracking-tight">Contato presencial</h1><p className="mt-1 text-sm text-muted-foreground">Conheceu alguém numa feira, visita ou reunião? Fotografe o cartão: a Kiara salva o contato e prepara a mensagem no WhatsApp.</p></header><PresencialCapture /></div></AppShell>
   if (workspace === "whatsapp") return <WhatsAppInbox conversations={view === "empty" ? [] : previewConversations} canSend isAdmin={view !== "client"} />
   if (workspace === "automation") return <WhatsAppSectionShell title="Automação"><WhatsAppWebWorkspace entries={previewEntries} /></WhatsAppSectionShell>

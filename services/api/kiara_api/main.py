@@ -34,6 +34,7 @@ from .chat import create_chat_router
 from .server_gateway import create_server_gateway_router
 from .whatsapp_server import WhatsAppServerService, create_whatsapp_server_router
 from .whatsapp_cloud import WhatsAppCloudService, create_whatsapp_cloud_router
+from .whatsapp_costs import WhatsAppCostService, create_whatsapp_costs_router
 from .sdr import SdrService, create_sdr_router
 from .db_admin import create_db_admin_router
 from .admin_users import create_admin_users_router
@@ -454,6 +455,10 @@ def create_app(
     app.include_router(create_whatsapp_cloud_router(WhatsAppCloudService(
         IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
         if config.database_url and config.integration_encryption_key else None, on_inbound=attendance.handle_threads)))
+    app.include_router(create_whatsapp_costs_router(WhatsAppCostService(
+        PostgresRepository(config.database_url) if config.database_url else None,
+        IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
+        if config.database_url and config.integration_encryption_key else None)))
     app.include_router(create_instagram_content_router())
     app.include_router(create_whatsapp_web_router(WhatsAppWebRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     app.include_router(create_social_router(SocialRepository(PostgresRepository(config.database_url) if config.database_url else None)))

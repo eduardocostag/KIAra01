@@ -32,6 +32,7 @@ from .http.context import RequestContext
 from .http.dependencies import system_administrator_context
 from .http.errors import ApiError
 from .memory import merge_contact_memory
+from .whatsapp_costs import record, render, window, window_followup_due
 
 BRASILIA = timezone(timedelta(hours=-3))
 REPLY_WINDOW_HOURS = 6          # never answer a message older than this (no replies to old history)
@@ -437,6 +438,12 @@ class SdrService:
             profile = await self._profile(connection, org)
             config["ai_context"] = (str(config.get("ai_context") or "") + profile.pop("knowledge", "")).strip()
         await self._daily_summary(organization_id, org, profile, summary)
+        cloud = await self._cloud(organization_id)
+        if not cloud:
+            # Automatic answers only through Meta's official API: on a QR Code number they risk a ban.
+            summary["mode"] = "official_required"
+            return summary
+        config["reengage_template"] = config.get("reengage_template") if isinstance(config.get("reengage_template"), dict) else None
         flow_threads: set[str] = set()
         if self.attendance is not None and await self.attendance.active(organization_id):
             summary["attendance"] = await self.attendance.process_organization(organization_id, budget=TICK_DEADLINE_SECONDS * 0.4)
@@ -482,17 +489,36 @@ class SdrService:
                     continue
                 last_inbound, last_at = thread["last_inbound"], thread["last_at"]
                 followup = 0
+                economy = ""
                 if thread["last_direction"] == "inbound" and last_inbound and last_inbound > since and now - last_inbound < timedelta(hours=REPLY_WINDOW_HOURS):
                     kind = "reply"
                 elif (config.get("followup_enabled") and thread["last_direction"] == "outbound" and last_inbound
                       and last_at and last_at > since):
                     done = await self._followups_since(connection, org, thread["id"], last_inbound)
-                    if not followup_due(config, done, last_at, now):
+                    open_window = window(last_inbound, now)["open"]
+                    if open_window and config.get("window_followups", True) and done == 0 and window_followup_due(last_inbound, last_at, now):
+                        economy = "window"  # still free: follow up before Meta's 24 h window closes
+                    elif not followup_due(config, done, last_at, now):
                         continue
+                    elif open_window:
+                        economy = ""
+                    elif config.get("reengage_template") and not await self._template_since(connection, org, thread["id"], last_inbound):
+                        economy = "template"  # window closed: one approved template per silence, never more
+                    else:
+                        continue  # window closed and no template chosen: Meta would refuse a free-form message
                     kind, followup = "followup", done + 1
                 else:
                     continue
                 messages = await self._messages(connection, org, thread["id"])
+                if kind == "followup" and economy == "template":
+                    template = config["reengage_template"]
+                    name = thread["display_name"] or "Cliente"
+                    await self._request(connection, org, kind="whatsapp.reply", node=f"sdr:template:{thread['id']}", approved=auto,
+                                        title=f"Retomar conversa com {name} (modelo aprovado)"[:200],
+                                        payload={"to": name, "text": render(template, name) or template["name"], "economy": "template",
+                                                 "motivo": "A janela grátis de 24 h fechou: a Meta só aceita um modelo aprovado (cobrado)."})
+                    summary["followups"] += 1
+                    continue
                 try:
                     draft = parse_json(await self.ask(reply_prompt(config.get("ai_context", ""), thread["display_name"],
                                                                    transcript(messages, thread["display_name"]), followup,
@@ -517,12 +543,29 @@ class SdrService:
                 name = thread["display_name"] or "Cliente"
                 await self._request(connection, org, kind="whatsapp.reply", node=f"sdr:{kind}:{thread['id']}", approved=auto,
                                     title=(f"Follow-up {followup} de {FOLLOWUP_MAX} para {name}" if followup else f"Responder {name}")[:200],
-                                    payload={"to": name, "text": text,
-                                             "motivo": f"Follow-up {followup} de {FOLLOWUP_MAX}" if followup else "Resposta ao cliente",
+                                    payload={"to": name, "text": text, **({"economy": "window"} if followup and economy == "window" else {}),
+                                             "motivo": (f"Follow-up {followup} de {FOLLOWUP_MAX}" + (" (antes de a janela grátis da Meta fechar)" if economy == "window" else "")) if followup else "Resposta ao cliente",
                                              "resumo": ((thread["attributes"] or {}).get("sdr") or {}).get("summary", "")[:600]})
                 summary["followups" if followup else "drafted"] += 1
         await self._send_approved(organization_id, org, config, summary, started)
         return summary
+
+    async def _cloud(self, organization_id: str) -> bool:
+        """Whether this workspace's official WhatsApp (Meta Cloud API) is connected."""
+        integrations = getattr(self.inbox, "integrations", None)
+        if integrations is None:
+            return False
+        try:
+            return bool(await integrations.credentials_for(organization_id, "whatsapp_cloud"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def _template_since(self, connection, org, thread_id, since) -> bool:
+        row = await (await connection.execute(
+            """SELECT 1 FROM action_requests WHERE organization_id=%s AND source='kiara' AND node_id=%s
+               AND status NOT IN ('rejected','failed') AND created_at > %s LIMIT 1""",
+            (org, f"sdr:template:{thread_id}", since))).fetchone()
+        return bool(row)
 
     async def _opt_out(self, connection, org, thread) -> bool:
         """The customer's last message asks to stop: obey at once (no AI, no reply), drop anything waiting, tell the owner."""
@@ -597,32 +640,19 @@ class SdrService:
         # 24h attendance: outside contact hours only answers to people who wrote go out; follow-ups wait.
         if self.inbox is None or (outside and not config.get("answer_anytime")):
             return
-        if self.whatsapp is not None:
-            try:
-                if not (await self.whatsapp.status()).get("connected"):
-                    return  # nothing leaves while the number is offline; approvals wait
-            except ApiError:
-                return
+        if not await self._cloud(organization_id):
+            return  # automatic sends only through Meta's official API; approvals wait
         from .unified_inbox import InboxReply
         async with self.postgres._transaction(organization_id) as connection:
             if await self._paused(connection, org):
                 summary["paused"] = True
                 return  # approvals wait; sending resumes by itself when the pause ends
-            reason = await self._unhealthy(connection, org)
-            if reason:
-                await self._request(connection, org, kind="notice", node=PAUSE_NODE, approved=False,
-                                    title="A Kiara pausou os envios automáticos para proteger seu número",
-                                    payload={"text": f"{reason} Para evitar um bloqueio, os envios automáticos ficam pausados por "
-                                                     f"{PAUSE_HOURS} horas e voltam sozinhos. Confira se o WhatsApp do número está "
-                                                     "conectado e funcionando no celular. As respostas continuam esperando aqui."})
-                summary["paused"] = True
-                return
             today = datetime.now(BRASILIA).replace(hour=0, minute=0, second=0, microsecond=0)
             sent = await (await connection.execute(
                 """SELECT count(*) AS total FROM action_requests WHERE organization_id=%s AND source='kiara'
                    AND kind='whatsapp.reply' AND status='done' AND updated_at >= %s""", (org, today))).fetchone()
             since = datetime.fromisoformat(config["sdr_since"]) if config.get("sdr_since") else None
-            limit = warmup_limit(since, int(config.get("daily_limit") or 50))  # new automation on a number starts slow
+            limit = int(config.get("daily_limit") or 50)  # official API: no warm-up needed, only the client's own cap
             budget = max(0, limit - int(sent["total"] if sent else 0))
             rows = await (await connection.execute(
                 """SELECT id,node_id,payload FROM action_requests WHERE organization_id=%s AND source='kiara'
@@ -634,6 +664,7 @@ class SdrService:
                 break
             thread_id = str(row["node_id"] or "").rsplit(":", 1)[-1]
             text = str((row["payload"] or {}).get("text") or "").strip()
+            economy = str((row["payload"] or {}).get("economy") or "")
             outcome, note = "failed", ""
             try:
                 result = await self.inbox.reply(organization_id, thread_id, InboxReply(text=text, idempotency_key=f"sdr-{row['id']}"), by_kiara=True)
@@ -641,6 +672,9 @@ class SdrService:
                 if status in {"sending", "queued"}:
                     continue  # in flight or waiting for the number; checked again next tick
                 outcome = "done" if status == "sent" else "failed"
+                if outcome == "done" and economy == "window":
+                    async with self.postgres._transaction(organization_id) as connection:
+                        await record(connection, org, "window_followup")
                 note = "" if status == "sent" else ("Envio incerto: confira a conversa antes de repetir." if status == "unknown" else "O WhatsApp não aceitou o envio.")
             except ApiError as error:
                 note = error.message[:300]

@@ -58,12 +58,13 @@ const control = [
 const segments = ["agências", "clínicas", "suporte técnico", "imobiliárias", "escolas", "representantes", "lojas", "consultorias"]
 
 const questions = [
-  ["Preciso instalar alguma coisa?", "Não. A Kiara funciona no navegador do computador e do celular. O WhatsApp conecta por QR Code ou pela API oficial da Meta."],
+  ["Preciso instalar alguma coisa?", "Não. A Kiara funciona no navegador do computador e do celular. O WhatsApp conecta pela API oficial da Meta, com um passo a passo que leva direto a cada tela da Meta."],
   ["De onde vêm os dados dos leads?", "De fontes públicas: Google Maps, sites das empresas, redes sociais e Receita Federal. Cada lead mostra de onde veio cada informação."],
   ["Como funciona o Presencial?", "Você fotografa o cartão de visita ou o crachá. A Kiara lê os dados, encontra a empresa, salva no CRM e escreve a primeira mensagem. Você revisa e envia do seu WhatsApp."],
   ["A Kiara envia mensagens sozinha?", "A primeira mensagem sai sempre do seu WhatsApp, com a sua revisão. Depois que o cliente responde, a Kiara só responde sozinha se você ativar, dentro dos horários e limites que definir."],
   ["Como funciona o atendimento automático?", "Você monta um fluxo com blocos (menu, coleta de dados, IA, transferência), testa num simulador e ativa. Quando um cliente chama, a Kiara segue o fluxo, dá um protocolo e, se precisar de uma pessoa, passa para a fila certa com os dados já coletados."],
-  ["Os menus aparecem como botões?", "No WhatsApp oficial (API da Meta), sim: botões ou lista para tocar. No WhatsApp conectado por QR Code, as opções aparecem numeradas e o cliente responde com o número ou o nome."],
+  ["Os menus aparecem como botões?", "Sim: no WhatsApp oficial (API da Meta), até 3 opções viram botões e mais que isso vira uma lista para tocar."],
+  ["Quanto custa a Meta?", "A Meta cobra direto de você, por mensagem, e dá 1.000 respostas grátis por mês. A Kiara responde dentro da janela grátis de 24 horas, junta mensagens, faz o follow-up antes de a janela fechar e evita modelos de marketing, que são cerca de 9 vezes mais caros. Em Custos da Meta você vê a economia do mês."],
   ["A IA pode inventar uma resposta?", "Ela responde só com o que você cadastrou sobre a sua empresa. Quando a resposta não está lá, ou o cliente pede uma pessoa, ela transfere para a sua equipe em vez de inventar."],
 ]
 

@@ -43,11 +43,18 @@ def run(coroutine):
 
 @pytest.fixture()
 def world(monkeypatch):
-    monkeypatch.setattr("kiara_api.whatsapp_server.gateway_configuration", lambda: ("", ""))  # replies stay queued
+    from cryptography.fernet import Fernet
+    from kiara_api import whatsapp_cloud
+    from kiara_api.integrations import IntegrationRepository
+    # Official number with Meta replaced by a recorder: the outbox keeps every text Kiara sent.
+    monkeypatch.setattr(whatsapp_cloud, "graph", lambda *args, **kwargs: {"messages": [{"id": f"wamid.{uuid4()}"}]})
+    monkeypatch.setattr(whatsapp_cloud, "platform_settings", lambda: {"graph_version": "v21.0", "app_secret": "", "public_url": "", "app_id": "", "config_id": ""})
     postgres = PostgresRepository(URL)
     org = workspace()
+    vault = IntegrationRepository(postgres, Fernet.generate_key().decode())
+    run(vault.save(org, "whatsapp_cloud", {"access_token": "test-token", "waba_id": "999", "phone_number_id": "123", "app_secret": "s", "verify_token": "v"}))
     context = RequestContext(user_id=str(uuid4()), organization_id=org, membership_id="m", role="owner", correlation_id="c")
-    service = AttendanceService(postgres, UnifiedInboxRepository(postgres), ask=None)
+    service = AttendanceService(postgres, UnifiedInboxRepository(postgres, vault), ask=None)
     run(service.save_flow(context, None, FlowSave(name="Suporte", definition=FlowDefinition.model_validate(support_flow()["definition"]), enabled=True)))
     return postgres, service, org, context
 

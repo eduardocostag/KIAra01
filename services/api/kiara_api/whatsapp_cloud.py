@@ -40,7 +40,9 @@ from .http.errors import ApiError
 from .admins import is_system_admin
 from .integrations import IntegrationRepository
 from .server_gateway import _opener
+from .adapters.postgres import _uuid
 from .unified_inbox import ingest_message
+from .whatsapp_costs import record, status_events
 
 PROVIDER = "whatsapp_cloud"
 GRAPH_HOST = "https://graph.facebook.com"
@@ -402,11 +404,17 @@ def create_whatsapp_cloud_router(service: WhatsAppCloudService) -> APIRouter:
         if not secret or not hmac.compare_digest(request.headers.get("x-hub-signature-256", ""), expected):
             raise ApiError(401, "webhook_invalid", "Evento não autenticado.")
         try:
-            messages = cloud_messages(json.loads(raw), credentials["phone_number_id"])
+            payload = json.loads(raw)
+            messages = cloud_messages(payload, credentials["phone_number_id"])
+            statuses = status_events(payload, credentials["phone_number_id"])
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
             raise ApiError(401, "webhook_invalid", "Evento inválido.") from None
         accepted, threads = 0, []
         async with repository._postgres._transaction(organization_id) as connection:
+            if statuses:  # what Meta charged (or not) for each of the client's messages
+                org = _uuid("organization", organization_id)
+                for event in statuses:
+                    await record(connection, org, "message", **event)
             for message in messages:
                 result = await ingest_message(connection, organization_id, **message)
                 accepted += int(result["inserted"])

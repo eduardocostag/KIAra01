@@ -52,12 +52,13 @@ export const guides: Record<string, ModuleGuide> = {
   },
   whatsapp: {
     id: "whatsapp", module: "KIARA WhatsApp", title: "Como funciona o KIARA WhatsApp",
-    intro: "Conecte o seu WhatsApp e a Kiara organiza as conversas, entende cada cliente e pode responder por você, sempre protegendo o seu número.",
+    intro: "Conecte o WhatsApp oficial da Meta e a Kiara organiza as conversas, entende cada cliente e responde por você, gastando o mínimo com a Meta.",
     steps: [
       {
-        icon: "Cable", title: "1. Conectar o número", text: "Use o QR Code (como no WhatsApp Web) ou a API oficial da Meta, se você tiver.",
-        points: ["Abra Conexão no menu e escaneie o QR Code pelo celular.",
-          "A Kiara só escreve para quem já conversou com você, uma mensagem por vez, com pausas de pessoa: nada de disparo em massa."],
+        icon: "Cable", title: "1. Conectar o WhatsApp oficial", text: "Pela API oficial da Meta, na sua própria conta: sem risco de bloqueio.",
+        points: ["Abra Conexão: cada passo tem um botão que leva direto à página certa da Meta (app, número, pagamento e token).",
+          "No fim, cole 4 dados e a Kiara liga o recebimento das mensagens e ativa o número sozinha.",
+          "A Meta cobra direto de você, por mensagem. Em Custos da Meta você vê quanto pagou e quanto a Kiara economizou."],
       },
       {
         icon: "SlidersHorizontal", title: "2. Configurar atendimento", text: "Diga o seu ramo, serviços, preços, horários e quando chamar uma pessoa.",
@@ -94,7 +95,7 @@ export const guides: Record<string, ModuleGuide> = {
       },
       {
         icon: "Blocks", title: "2. Os blocos", text: "Cada bloco faz uma coisa na conversa.",
-        points: ["Menu: opções que viram botões no WhatsApp oficial ou lista numerada no QR Code.",
+        points: ["Menu: opções que viram botões ou lista para tocar no WhatsApp oficial.",
           "Coletar dado: pede nome, e-mail, telefone, CPF, data… e confere antes de seguir.",
           "IA responde: conversa usando o conhecimento da sua empresa e chama a equipe quando não souber.",
           "Transferir: manda para a fila certa (N1, N2, Financeiro, Recepção) com os dados já coletados."],

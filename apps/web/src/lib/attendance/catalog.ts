@@ -76,7 +76,7 @@ export const blockKinds: BlockKind[] = [
   },
   {
     type: "menu", category: "messages", label: "Menu", icon: "ListOrdered",
-    description: "Pergunta com opções. No WhatsApp oficial vira botões ou lista; no QR Code, lista numerada.",
+    description: "Pergunta com opções: no WhatsApp oficial vira botões (até 3) ou lista.",
     fields: [
       { key: "text", label: "Pergunta", type: "textarea", placeholder: "Como posso ajudar?", variables: true },
       { key: "options", label: "Opções (cada uma vira uma saída)", type: "options", hint: "Até 10 opções, com até 24 letras cada." },

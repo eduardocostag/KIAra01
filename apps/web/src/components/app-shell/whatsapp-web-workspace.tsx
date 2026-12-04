@@ -217,7 +217,7 @@ export function WhatsAppWebWorkspace({ entries }: { entries: PipelineEntry[] }) 
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h1 className="text-2xl font-medium tracking-tight">Kiara no WhatsApp</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Defina o que a Kiara faz no seu WhatsApp conectado por QR Code: entender as conversas, atualizar o funil, responder, fazer follow-up e passar para você na hora certa.</p>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Defina o que a Kiara faz no seu WhatsApp oficial da Meta: entender as conversas, atualizar o funil, responder, fazer follow-up e passar para você na hora certa.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1"><span className={cn("size-1.5 rounded-full", online ? "bg-emerald-400" : "bg-muted-foreground")} aria-hidden="true" />{events ? online ? "Executor conectado" : "Executor desconectado" : "Verificando…"}</span>

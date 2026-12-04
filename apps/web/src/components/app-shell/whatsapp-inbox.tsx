@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowUp, Bot, Cable, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, RefreshCw, Search, SlidersHorizontal, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
+import { ArrowLeft, ArrowUp, Bot, Cable, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, SlidersHorizontal, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { ConversationConstellation } from "@/components/app-shell/conversation-constellation"
 import { WhatsAppConnectionPanel, WhatsAppWebConnectionPanel, syncWhatsAppConversations } from "@/components/app-shell/whatsapp-gateway-workspace"
@@ -54,35 +54,35 @@ function WhatsAppFooter({ onConnection, isAdmin = false }: { onConnection: () =>
     <button type="button" onClick={onConnection} className={footerLink}><Cable className="size-4" aria-hidden="true" />Conexão</button>
     <Link href="/app/whatsapp/atendimento" className={footerLink}><SlidersHorizontal className="size-4" aria-hidden="true" />Configurar atendimento</Link>
     <Link href="/app/whatsapp/automacao" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Automação</Link>
+    <Link href="/app/whatsapp/custos" className={footerLink}><PiggyBank className="size-4" aria-hidden="true" />Custos da Meta</Link>
     {isAdmin ? <Link href="/app/whatsapp/simulador" className={footerLink}><FlaskConical className="size-4" aria-hidden="true" />Simulador</Link> : null}
   </>
 }
 
-function ConnectionDialog({ open, onOpenChange, onConnected }: { open: boolean; onOpenChange: (open: boolean) => void; onConnected?: () => void }) {
+/** The official API (Meta) is the way in: automatic answers through a QR Code number risk a ban.
+ *  The QR Code stays only for system administrators (internal tests, reading only). */
+function ConnectionDialog({ open, onOpenChange, onConnected, isAdmin = false }: { open: boolean; onOpenChange: (open: boolean) => void; onConnected?: () => void; isAdmin?: boolean }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-      <DialogHeader><DialogTitle>Conectar WhatsApp</DialogTitle><DialogDescription>Escolha como a Kiara acessa o seu WhatsApp.</DialogDescription></DialogHeader>
-      {open ? <Tabs defaultValue="qr" className="gap-4">
+      <DialogHeader><DialogTitle>Conectar WhatsApp oficial</DialogTitle><DialogDescription>A Kiara atende pela API oficial da Meta: sem risco de bloqueio do número.</DialogDescription></DialogHeader>
+      {open ? isAdmin ? <Tabs defaultValue="official" className="gap-4">
         <TabsList className="w-full">
-          <TabsTrigger value="qr">Kiara (QR Code)</TabsTrigger>
-          <TabsTrigger value="official">API da Meta (opcional)</TabsTrigger>
+          <TabsTrigger value="official">API oficial da Meta</TabsTrigger>
+          <TabsTrigger value="qr">QR Code (admin)</TabsTrigger>
         </TabsList>
+        <TabsContent value="official" className="space-y-4"><WhatsAppOfficialPanel onConnected={onConnected} /></TabsContent>
         <TabsContent value="qr" className="space-y-5">
+          <p className="rounded-lg border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-amber-200">Só para testes internos. Pelo QR Code a Kiara apenas lê as conversas: fluxos e respostas automáticas funcionam somente na API oficial.</p>
           <WhatsAppConnectionPanel onConnected={onConnected} />
-          <p className="text-xs text-muted-foreground">Proteção do seu número: a Kiara só envia para quem já conversou com você, uma mensagem por vez, com pausas e &quot;digitando…&quot; como uma pessoa, sem disparos em massa.</p>
-          <details className="border-t pt-4"><summary className="cursor-pointer text-sm text-muted-foreground">Outra forma: extensão do Chrome (opcional)</summary><div className="mt-3"><WhatsAppWebConnectionPanel /></div></details>
+          <details className="border-t pt-4"><summary className="cursor-pointer text-sm text-muted-foreground">Extensão do Chrome</summary><div className="mt-3"><WhatsAppWebConnectionPanel /></div></details>
         </TabsContent>
-        <TabsContent value="official" className="space-y-4">
-          <p className="text-xs text-muted-foreground">Opcional: se preferir, conecte sua própria conta da API oficial da Meta. Os custos das mensagens ficam direto com você.</p>
-          <WhatsAppOfficialPanel />
-        </TabsContent>
-      </Tabs> : null}
+      </Tabs> : <WhatsAppOfficialPanel onConnected={onConnected} /> : null}
     </DialogContent>
   </Dialog>
 }
 
 /** Conversation-first WhatsApp workspace: list on the left, thread in the center, composer at the bottom. */
-export function WhatsAppInbox({ conversations, canSend = false, initialId = "", loadError = "", isAdmin = false }: { conversations: readonly InboxConversationDTO[]; canSend?: boolean; initialId?: string; loadError?: string; isAdmin?: boolean }) {
+export function WhatsAppInbox({ conversations, canSend = false, initialId = "", loadError = "", isAdmin = false, official = false }: { conversations: readonly InboxConversationDTO[]; canSend?: boolean; initialId?: string; loadError?: string; isAdmin?: boolean; official?: boolean }) {
   const router = useRouter()
   const [selected, setSelected] = useState(initialId || [...conversations].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))[0]?.id || "")
   const [query, setQuery] = useState("")
@@ -124,6 +124,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
     } finally { syncing.current = false }
   }, [router])
   useEffect(() => {
+    if (official) return  // official number: Meta delivers every message to Kiara by webhook, nothing to pull
     const controller = new AbortController()
     // Initial pull from the WhatsApp server session (an external system).
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -133,7 +134,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
     const schedule = () => { timer = setTimeout(() => { if (document.visibilityState === "visible") void syncNow(controller.signal); schedule() }, 75_000 + Math.random() * 60_000) }
     schedule()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [syncNow])
+  }, [syncNow, official])
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }) }, [activeId, active?.messages.length])
   useEffect(() => {
     if (!activeId || !activeUnread || document.visibilityState !== "visible") return
@@ -263,10 +264,10 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
     </> : <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
       <span className="mb-4 grid size-12 place-items-center rounded-full border bg-card text-emerald-400"><MessageCircle className="size-5" aria-hidden="true" /></span>
       <h1 className="text-2xl font-medium tracking-tight">{sync.running ? "Buscando suas conversas…" : "Nenhuma conversa ainda"}</h1>
-      <p className="mt-2 max-w-sm text-sm text-muted-foreground" role="status">{sync.running ? "A Kiara está trazendo as conversas recentes do seu WhatsApp." : sync.message || "Conecte o WhatsApp pelo QR Code. A Kiara traz as conversas recentes e passa a identificar, entender e organizar seus contatos."}</p>
-      <div className="mt-6 flex flex-wrap justify-center gap-2"><Button type="button" onClick={() => setConnectionOpen(true)}><Cable />Conectar WhatsApp</Button><Button type="button" variant="outline" onClick={() => void syncNow()} disabled={sync.running}>{sync.running ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}Buscar conversas</Button></div>
+      <p className="mt-2 max-w-sm text-sm text-muted-foreground" role="status">{official ? "Seu WhatsApp oficial está conectado. Assim que um cliente escrever, a conversa aparece aqui e a Kiara já atende." : sync.running ? "A Kiara está trazendo as conversas recentes do seu WhatsApp." : sync.message || "Conecte o WhatsApp oficial da Meta. A Kiara recebe cada mensagem na hora, entende, responde e organiza seus contatos."}</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">{official ? null : <Button type="button" onClick={() => setConnectionOpen(true)}><Cable />Conectar WhatsApp oficial</Button>}{isAdmin && !official ? <Button type="button" variant="outline" onClick={() => void syncNow()} disabled={sync.running}>{sync.running ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}Buscar conversas (QR)</Button> : null}</div>
     </div>}
-    <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} onConnected={() => void syncNow()} />
+    <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} isAdmin={isAdmin} onConnected={() => router.refresh()} />
     <Dialog open={skyOpen} onOpenChange={setSkyOpen}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader><DialogTitle>Constelação de conversas</DialogTitle><DialogDescription>Cada estrela é uma conversa. Clique para abrir.</DialogDescription></DialogHeader>
@@ -287,6 +288,6 @@ export function WhatsAppSectionShell({ title, children, isAdmin = false }: { tit
     topBar={<span className="truncate font-medium">{title}</span>}
   >
     <div className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto w-full max-w-4xl p-4 sm:p-6">{children}</div></div>
-    <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} />
+    <ConnectionDialog open={connectionOpen} onOpenChange={setConnectionOpen} isAdmin={isAdmin} />
   </ImmersiveShell>
 }

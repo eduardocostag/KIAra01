@@ -181,7 +181,7 @@ class UnifiedInboxRepository:
         async with self.postgres._transaction(organization_id) as connection:
             await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (f"{organization_id}:outbox:{payload.idempotency_key}",))
             thread = await (await connection.execute(
-                "SELECT t.*,c.consent_status FROM conversation_threads t JOIN consumers c ON c.organization_id=t.organization_id AND c.id=t.consumer_id WHERE t.organization_id=%s AND t.id=%s FOR UPDATE OF t",
+                "SELECT t.*,c.consent_status,c.display_name AS contact_name FROM conversation_threads t JOIN consumers c ON c.organization_id=t.organization_id AND c.id=t.consumer_id WHERE t.organization_id=%s AND t.id=%s FOR UPDATE OF t",
                 (org, thread_uuid),
             )).fetchone()
             if not thread:
@@ -194,6 +194,15 @@ class UnifiedInboxRepository:
                 # With the official WhatsApp (Meta Cloud API) connected, replies go straight through Meta:
                 # no unofficial executor, no ban risk for answering a customer inside the 24 h service window.
                 cloud = await self.integrations.credentials_for(organization_id, "whatsapp_cloud")
+            template = None  # Meta's 24 h window closed: only an approved template can reach the customer
+            if thread["channel"] == "whatsapp" and cloud:
+                from .whatsapp_costs import last_inbound, window
+                if not window(await last_inbound(connection, org, thread_uuid))["open"]:
+                    template = await self._reengage_template(connection, org) if by_kiara else None
+                    if not template:
+                        raise ApiError(409, "whatsapp_window_closed",
+                                       "Já passaram 24 horas desde a última mensagem desse contato. Pela regra da Meta, agora só dá para "
+                                       "escrever com um modelo aprovado: escolha um em WhatsApp → Custos da Meta.")
             if thread["channel"] == "whatsapp" and not cloud:
                 from .whatsapp_server import guard_reply, server_sending_available
                 if server_sending_available():
@@ -235,8 +244,12 @@ class UnifiedInboxRepository:
                 elif thread["channel"] == "whatsapp":
                     from .whatsapp_cloud import send_menu, send_text
                     phone = normalize_phone(thread["provider_thread_id"])
-                    receipt = (await asyncio.to_thread(send_menu, credentials, phone, menu["body"], menu["options"])
-                               if menu and menu.get("options") else await asyncio.to_thread(send_text, credentials, phone, payload.text))
+                    if template:
+                        from .whatsapp_costs import send_template
+                        receipt = await asyncio.to_thread(send_template, credentials, phone, template, thread["contact_name"] or "")
+                    else:
+                        receipt = (await asyncio.to_thread(send_menu, credentials, phone, menu["body"], menu["options"])
+                                   if menu and menu.get("options") else await asyncio.to_thread(send_text, credentials, phone, payload.text))
                 elif thread["channel"] == "chatwoot":
                     from .chatwoot import _runtime_client
                     result = await _runtime_client(credentials).send_message(int(thread["provider_thread_id"]), payload.text)
@@ -250,8 +263,21 @@ class UnifiedInboxRepository:
         async with self.postgres._transaction(organization_id) as connection:
             await connection.execute("UPDATE commercial_outbox SET status=%s,provider_message_id=%s,lease_until=NULL,updated_at=now() WHERE organization_id=%s AND id=%s", (status, receipt, org, row["id"]))
             if status == "sent":
-                await ingest_message(connection, organization_id, channel=thread["channel"], identity=thread["provider_thread_id"], external_id=receipt, text=payload.text, occurred_at=datetime.now(UTC), direction="outbound", metadata=thread.get("metadata") or {})
-        return {"id": str(row["id"]), "status": status}
+                text = payload.text
+                if template:
+                    from .whatsapp_costs import record, render
+                    text = render(template, thread["contact_name"] or "") or payload.text
+                    await record(connection, org, "template", message_id=receipt, category=str(template.get("category") or ""))
+                await ingest_message(connection, organization_id, channel=thread["channel"], identity=thread["provider_thread_id"], external_id=receipt, text=text, occurred_at=datetime.now(UTC), direction="outbound", metadata=thread.get("metadata") or {})
+        return {"id": str(row["id"]), "status": status, **({"template": template["name"]} if template else {})}
+
+    @staticmethod
+    async def _reengage_template(connection, org) -> dict | None:
+        """The approved template the client picked for re-engaging after the window (WhatsApp → Custos da Meta)."""
+        row = await (await connection.execute(
+            "SELECT config->'reengage_template' AS template FROM whatsapp_web_config WHERE organization_id=%s", (org,))).fetchone()
+        template = row["template"] if row else None
+        return template if isinstance(template, dict) and template.get("name") and template.get("language") else None
 
     @staticmethod
     def _instagram_send(credentials, thread, text):

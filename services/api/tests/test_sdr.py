@@ -73,9 +73,18 @@ class FakeDB:
         return Cursor([])
 
 
+class Integrations:
+    def __init__(self, official=True):
+        self.official = official
+
+    async def credentials_for(self, organization_id, provider):
+        return {"phone_number_id": "1", "access_token": "x"} if self.official and provider == "whatsapp_cloud" else None
+
+
 class Inbox:
-    def __init__(self):
+    def __init__(self, official=True):
         self.sent = []
+        self.integrations = Integrations(official)
 
     async def reply(self, organization_id, thread_id, payload, *, by_kiara=False):
         self.sent.append((thread_id, payload.text, by_kiara))
@@ -161,15 +170,42 @@ def test_handoff_stops_the_ai_and_warns_the_attendant():
     assert "UPDATE conversation_threads SET" in db.updates
 
 
-def test_follow_up_after_silence_then_gives_up_after_two():
-    t = thread(last_direction="outbound", last_inbound=NOW - timedelta(hours=40), last_at=NOW - timedelta(hours=30))
-    rows = messages_for(t, ("inbound", "Vou pensar", NOW - timedelta(hours=40)), ("outbound", "Combinado!", NOW - timedelta(hours=30)))
+def test_follow_up_uses_the_free_window_then_one_template_then_gives_up():
     since = (NOW - timedelta(days=3)).isoformat()  # the quiet conversation happened while the SDR was on
+    # 1. Still inside Meta's 24 h window, close to the end: free-form follow-up now instead of a paid template later.
+    t = thread(last_direction="outbound", last_inbound=NOW - timedelta(hours=22), last_at=NOW - timedelta(hours=21))
+    rows = messages_for(t, ("inbound", "Vou pensar", NOW - timedelta(hours=22)), ("outbound", "Combinado!", NOW - timedelta(hours=21)))
     db = FakeDB(config("approval", sdr_since=since), [t], rows)
     summary, _ = run(db, model(reply="Oi Maria, conseguiu pensar sobre a limpeza de pele?"))
-    assert summary["followups"] == 1 and db.requests[-1]["payload"]["motivo"] == "Follow-up 1 de 2"
-    db = FakeDB(config("approval", sdr_since=since), [t], rows, followups_done=2)
+    assert summary["followups"] == 1 and db.requests[-1]["payload"]["economy"] == "window"
+    assert "janela grátis" in db.requests[-1]["payload"]["motivo"]
+    db = FakeDB(config("approval", sdr_since=since, window_followups=False), [t], rows)  # client turned the saving off
     assert run(db, model())[0]["followups"] == 0
+    # 2. Window closed, no approved template chosen: Meta would refuse a free-form message, so nothing is drafted.
+    t = thread(last_direction="outbound", last_inbound=NOW - timedelta(hours=40), last_at=NOW - timedelta(hours=30))
+    rows = messages_for(t, ("inbound", "Vou pensar", NOW - timedelta(hours=40)), ("outbound", "Combinado!", NOW - timedelta(hours=30)))
+    db = FakeDB(config("approval", sdr_since=since), [t], rows)
+    assert run(db, model())[0]["followups"] == 0 and db.requests == []
+    # 3. Window closed with a template: one re-engagement with the template text, no AI draft.
+    template = {"name": "kiara_retomada", "language": "pt_BR", "category": "marketing", "body": "Oi {{1}}! Ainda posso ajudar?", "params": 1}
+    db = FakeDB(config("approval", sdr_since=since, reengage_template=template), [t], rows)
+
+    async def never(conversation):
+        if "analista comercial" in conversation[0]["content"]:
+            return await model()(conversation)
+        raise AssertionError("a template follow-up needs no AI draft")
+    summary, _ = run(db, never)
+    request = db.requests[-1]
+    assert summary["followups"] == 1 and request["node"] == f"sdr:template:{t['id']}" and request["payload"]["text"] == "Oi Maria! Ainda posso ajudar?"
+    db = FakeDB(config("approval", sdr_since=since, reengage_template=template), [t], rows, followups_done=2)
+    assert run(db, model())[0]["followups"] == 0
+
+
+def test_without_the_official_api_nothing_is_automated():
+    t = thread()
+    db = FakeDB(config("auto"), [t], messages_for(t, ("inbound", "Oi, quanto custa?", NOW - timedelta(minutes=5))))
+    summary, inbox = run(db, model(), inbox=Inbox(official=False))
+    assert summary["mode"] == "official_required" and summary["drafted"] == 0 and inbox.sent == [] and db.requests == []
 
 
 def test_an_explicit_stop_is_obeyed_before_any_ai():
@@ -191,17 +227,13 @@ def test_first_replies_carry_no_links():
     assert db.requests[0]["payload"]["text"] == "Oi Maria! Veja os valores em e me diga."
 
 
-def test_failed_sends_pause_the_automation_and_tell_the_owner():
+def test_a_manual_pause_still_holds_the_official_sends():
     t = thread()
     rows = messages_for(t, ("inbound", "Quanto custa?", NOW - timedelta(minutes=5)))
-    db = FakeDB(config("auto"), [t], rows, outbox=(4, 6))
-    summary, inbox = run(db, model())
-    assert summary["paused"] is True and inbox.sent == []
-    assert any(r["kind"] == "notice" and r["node"] == sdr.PAUSE_NODE for r in db.requests)
     db = FakeDB(config("auto"), [t], rows, paused=True)  # while the pause lasts, nothing leaves
     summary, inbox = run(db, model())
-    assert summary["paused"] is True and inbox.sent == [] and not any(r["node"] == sdr.PAUSE_NODE for r in db.requests)
-    db = FakeDB(config("auto"), [t], rows, outbox=(2, 40))  # a couple of failures in many sends is normal
+    assert summary["paused"] is True and inbox.sent == []
+    db = FakeDB(config("auto"), [t], rows, outbox=(4, 6))  # QR Code ban signals do not stop the official API
     assert run(db, model())[0]["sent"] == 1
 
 

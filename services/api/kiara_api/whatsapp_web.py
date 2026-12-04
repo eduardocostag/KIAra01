@@ -37,6 +37,16 @@ class Contact(BaseModel):
     handoff: bool = False
 
 
+class ReengageTemplate(BaseModel):
+    """An approved Meta template picked by the client; Kiara fills {{1}} with the contact's first name."""
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
+    language: str = Field(pattern=r"^[a-z]{2,3}(_[A-Z]{2})?$")
+    category: str = Field(default="", max_length=40)
+    body: str = Field(default="", max_length=1024)
+    params: int = Field(default=0, ge=0, le=1)
+
+
 class WhatsAppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pilot_mode: bool = True
@@ -58,6 +68,10 @@ class WhatsAppConfig(BaseModel):
     # center; "auto" = sends by itself in conversations with AI on. Both use the anti-ban sending rules.
     sdr_mode: Literal["off", "approval", "auto"] = "off"
     sdr_since: str = Field(default="", max_length=40)  # set by the server when the SDR is turned on
+    # Official WhatsApp costs (whatsapp_costs.py): follow up while Meta's 24 h window is still free, and the approved
+    # template (if any) used once to re-engage someone after the window closed.
+    window_followups: bool = True
+    reengage_template: ReengageTemplate | None = None
 
     @model_validator(mode="after")
     def validate_contacts(self):

@@ -23,7 +23,7 @@ const SCRIPT: Line[] = [
 
 const BLOCKS: { icon: LucideIcon; title: string; text: string; tone: string }[] = [
   { icon: Zap, title: "Início", text: "Qualquer mensagem, ou só com palavras-chave", tone: "#f5a524" },
-  { icon: ListOrdered, title: "Menu", text: "Botões no WhatsApp oficial, lista numerada no QR Code", tone: "#34d399" },
+  { icon: ListOrdered, title: "Menu", text: "Botões ou lista para tocar no WhatsApp oficial", tone: "#34d399" },
   { icon: TextCursorInput, title: "Coletar dado", text: "Nome, e-mail, telefone, CPF, CNPJ ou data, com validação", tone: "#2dd4bf" },
   { icon: Sparkles, title: "IA responde", text: "Usa o conhecimento da empresa e não inventa preço nem prazo", tone: "#a78bfa" },
   { icon: Headset, title: "Transferir para a fila", text: "N1, N2, Financeiro, Recepção… com os dados já coletados", tone: "#38bdf8" },

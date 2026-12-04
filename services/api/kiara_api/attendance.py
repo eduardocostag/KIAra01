@@ -174,6 +174,10 @@ class AttendanceService:
             found = engine.problems(definition)
             if found:
                 raise ApiError(422, "flow_incomplete", " ".join(found[:3]))
+            if not await self.official(context.organization_id):
+                raise ApiError(409, "whatsapp_official_required",
+                               "Para ligar um fluxo, conecte o WhatsApp oficial da Meta (WhatsApp → Conexão). "
+                               "Respostas automáticas pelo QR Code podem bloquear o número.")
         org = _uuid("organization", context.organization_id)
         async with self._db()._transaction(context.organization_id) as connection:
             if flow_id is None:
@@ -302,7 +306,17 @@ class AttendanceService:
                                                       (_uuid("organization", organization_id),))).fetchone()
         except Exception:  # noqa: BLE001 - before migration 0039 there are no flows
             return False
-        return bool(row)
+        return bool(row) and await self.official(organization_id)
+
+    async def official(self, organization_id: str) -> bool:
+        """Flows answer only through Meta's official API: automatic answers on a QR Code number risk a ban."""
+        integrations = getattr(self.inbox, "integrations", None)
+        if integrations is None:
+            return False
+        try:
+            return bool(await integrations.credentials_for(organization_id, "whatsapp_cloud"))
+        except Exception:  # noqa: BLE001
+            return False
 
     async def sdr_scope(self, organization_id: str) -> tuple[bool, set[str]]:
         """What the SDR must leave to the flows: (all conversations?, the conversations a flow is handling now).
@@ -531,10 +545,16 @@ class AttendanceService:
             menu = {"body": ((before + "\n\n") if before else "") + menu["body"], "options": menu["options"]}
         key = f"att-{thread['id']}-{int(time.time() * 1000)}"
         try:
-            await self.inbox.reply(organization_id, str(thread["id"]), InboxReply(text=text, idempotency_key=key[:160]),
-                                   by_kiara=True, menu=menu, answering=True)
+            result = await self.inbox.reply(organization_id, str(thread["id"]), InboxReply(text=text, idempotency_key=key[:160]),
+                                            by_kiara=True, menu=menu, answering=True)
         except ApiError as error:
             logger.warning("attendance.send_refused %s", error.code)
+            return
+        merged = sum(1 for item in sends if item.get("text")) - 1
+        if merged > 0 and result.get("status") == "sent" and self.postgres is not None:
+            from .whatsapp_costs import record
+            async with self.postgres._transaction(organization_id) as connection:  # each bubble saved is a message Meta does not bill
+                await record(connection, _uuid("organization", organization_id), "merged", amount=merged)
 
 
 def _flow_uuid(value: Any):

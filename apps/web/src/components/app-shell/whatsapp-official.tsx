@@ -53,13 +53,23 @@ const qualityLabels: Record<string, { label: string; tone: string }> = {
   RED: { label: "Qualidade baixa", tone: "text-destructive" },
 }
 
-const GUIDE: { title: string; text: string; href?: string }[] = [
-  { title: "Crie o app na Meta", text: "Em Meta for Developers, clique em Criar app, escolha o tipo Empresa e ligue ao portfólio da sua empresa. Depois adicione o produto WhatsApp.", href: "https://developers.facebook.com/apps" },
-  { title: "Cadastre o seu número", text: "No app, abra WhatsApp → Configuração da API, adicione e confirme o número. Ali aparecem o Identificador do número de telefone e o Identificador da conta do WhatsApp Business." },
-  { title: "Gere o token permanente", text: "Em Configurações do negócio → Usuários do sistema, crie um usuário Admin, dê acesso ao app e à conta do WhatsApp e clique em Gerar token com validade Nunca e as permissões whatsapp_business_management e whatsapp_business_messaging.", href: "https://business.facebook.com/settings/system-users" },
-  { title: "Copie a chave secreta", text: "No app, em Configurações do app → Básico, clique em Mostrar na Chave secreta do aplicativo." },
-  { title: "Cadastre o pagamento", text: "No WhatsApp Manager, adicione seu cartão. A Meta cobra as conversas direto de você.", href: "https://business.facebook.com/wa/manage/home/" },
+type GuideStep = { title: string; text: string; href: (appId: string) => string; action: string; needsApp?: boolean }
+/** Each step opens the exact Meta page; with the App ID the links go straight into the client's own app. */
+const GUIDE: GuideStep[] = [
+  { title: "Crie o app na Meta", action: "Criar app na Meta", href: () => "https://developers.facebook.com/apps/creation/",
+    text: "Escolha o caso de uso \"Conectar-se com clientes pelo WhatsApp\" e ligue ao portfólio da sua empresa. Ao terminar, cole abaixo o ID do app (aparece no topo da página do app)." },
+  { title: "Adicione o seu número", action: "Abrir configuração da API", needsApp: true,
+    href: (appId) => appId ? `https://developers.facebook.com/apps/${appId}/whatsapp-business/wa-dev-console/` : "https://developers.facebook.com/apps",
+    text: "Em Configuração da API, clique em Adicionar número de telefone e confirme pelo código SMS. Use um número dedicado ao atendimento: ele sai do aplicativo do WhatsApp no celular. Copie o Identificador do número e o Identificador da conta do WhatsApp Business." },
+  { title: "Cadastre a forma de pagamento", action: "Abrir pagamentos na Meta", href: () => "https://business.facebook.com/billing_hub/payment_settings/",
+    text: "Adicione o cartão da sua empresa para o WhatsApp. A Meta cobra direto de você, só pelo que for usado; as primeiras 1.000 respostas do mês são grátis. Sem cartão, a Meta entrega só as mensagens gratuitas." },
+  { title: "Gere o token permanente", action: "Abrir usuários do sistema", href: () => "https://business.facebook.com/settings/system-users",
+    text: "Crie um usuário do sistema Admin, clique em Atribuir ativos e dê controle total do app e da conta do WhatsApp. Depois clique em Gerar token: validade Nunca, permissões whatsapp_business_management e whatsapp_business_messaging." },
+  { title: "Copie a chave secreta do app", action: "Abrir configurações do app", needsApp: true,
+    href: (appId) => appId ? `https://developers.facebook.com/apps/${appId}/settings/basic/` : "https://developers.facebook.com/apps",
+    text: "Em Configurações do app → Básico, clique em Mostrar na Chave secreta do aplicativo. Ela confirma que as mensagens que chegam são mesmo da Meta." },
 ]
+const WIZARD_KEY = "kiara-wa-official-wizard:v1"
 
 function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
@@ -74,19 +84,36 @@ function CopyField({ label, value }: { label: string; value: string }) {
   </div>
 }
 
-/** The client's own Meta app: they do everything at Meta and paste 4 values; Kiara only syncs. */
+/** The client's own Meta app, step by step: each step opens the right Meta page; at the end 4 values are pasted
+ *  and Kiara checks them with Meta, subscribes the webhook and activates the number by itself. */
 function ManualConnect({ onConnected, disabled }: { onConnected: () => Promise<void>; disabled: boolean }) {
   const [form, setForm] = useState<ManualForm>(EMPTY_FORM)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
+  const [progress, setProgress] = useState<{ done: number[]; appId: string }>(() => {
+    if (typeof window === "undefined") return { done: [], appId: "" }
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(WIZARD_KEY) ?? "null")
+      return { done: Array.isArray(saved?.done) ? saved.done.filter((item: unknown) => typeof item === "number") : [], appId: typeof saved?.appId === "string" ? saved.appId : "" }
+    } catch { return { done: [], appId: "" } }
+  })
+  const appId = /^\d{5,30}$/.test(progress.appId) ? progress.appId : ""
+  function remember(next: { done: number[]; appId: string }) {
+    setProgress(next)
+    try { window.localStorage.setItem(WIZARD_KEY, JSON.stringify(next)) } catch { /* private mode */ }
+  }
+  function toggle(index: number) {
+    remember({ ...progress, done: progress.done.includes(index) ? progress.done.filter((item) => item !== index) : [...progress.done, index] })
+  }
   const fields: { key: keyof ManualForm; label: string; hint: string; secret?: boolean; numeric?: boolean }[] = [
-    { key: "phone_number_id", label: "Identificador do número de telefone", hint: "Só números", numeric: true },
-    { key: "waba_id", label: "Identificador da conta do WhatsApp Business", hint: "Só números", numeric: true },
-    { key: "access_token", label: "Token permanente", hint: "Começa com EAA…", secret: true },
-    { key: "app_secret", label: "Chave secreta do aplicativo", hint: "32 letras e números", secret: true },
+    { key: "phone_number_id", label: "Identificador do número de telefone", hint: "Só números (passo 2)", numeric: true },
+    { key: "waba_id", label: "Identificador da conta do WhatsApp Business", hint: "Só números (passo 2)", numeric: true },
+    { key: "access_token", label: "Token permanente", hint: "Começa com EAA… (passo 4)", secret: true },
+    { key: "app_secret", label: "Chave secreta do aplicativo", hint: "32 letras e números (passo 5)", secret: true },
   ]
   const ready = /^\d{5,30}$/.test(form.phone_number_id.trim()) && /^\d{5,30}$/.test(form.waba_id.trim())
     && form.access_token.trim().length >= 40 && /^[0-9a-fA-F]{32}$/.test(form.app_secret.trim())
+  const current = GUIDE.findIndex((_, index) => !progress.done.includes(index))
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -95,21 +122,48 @@ function ManualConnect({ onConnected, disabled }: { onConnected: () => Promise<v
     try {
       await officialRequest("connect-manual", Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()])))
       setForm(EMPTY_FORM)
+      try { window.localStorage.removeItem(WIZARD_KEY) } catch { /* private mode */ }
       await onConnected()
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível conectar.") }
     finally { setSending(false) }
   }
 
   return <div className="space-y-4">
-    <ol className="space-y-3">
-      {GUIDE.map((step, index) => <li key={step.title} className="flex gap-3 text-sm">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">{index + 1}</span>
-        <div className="min-w-0"><p className="font-medium">{step.title}</p><p className="text-muted-foreground">{step.text}</p>
-          {step.href ? <a href={step.href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">Abrir na Meta<ExternalLink className="size-3" /></a> : null}</div>
-      </li>)}
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <p className="font-medium">Passo a passo na Meta <span className="font-normal text-muted-foreground">· cerca de 15 minutos</span></p>
+      <span className="shrink-0 text-xs text-muted-foreground">{progress.done.length} de {GUIDE.length}</span>
+    </div>
+    <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(progress.done.length / GUIDE.length) * 100}%` }} /></div>
+    <ol className="space-y-2">
+      {GUIDE.map((step, index) => {
+        const done = progress.done.includes(index)
+        const open = index === current
+        return <li key={step.title} className={cn("rounded-xl border p-3 text-sm transition-colors", open && "border-primary/40 bg-primary/5", done && "opacity-70")}>
+          <div className="flex items-start gap-3">
+            <button type="button" onClick={() => toggle(index)} aria-pressed={done} aria-label={done ? `Desmarcar ${step.title}` : `Marcar ${step.title} como feito`}
+              className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold", done ? "border-emerald-500 bg-emerald-500 text-white" : "border-primary/40 text-primary")}>
+              {done ? <Check className="size-3.5" /> : index + 1}</button>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{step.title}</p>
+              {open || !done ? <p className="mt-0.5 text-muted-foreground">{step.text}</p> : null}
+              {!done ? <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button asChild size="sm" variant={open ? "default" : "outline"}><a href={step.href(appId)} target="_blank" rel="noopener noreferrer">{step.action}<ExternalLink /></a></Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => toggle(index)}>Já fiz</Button>
+                {step.needsApp && !appId ? <span className="text-xs text-muted-foreground">Cole o ID do app no passo 1 para abrir direto no seu app.</span> : null}
+              </div> : null}
+              {index === 0 ? <div className="mt-3 max-w-xs space-y-1">
+                <Label htmlFor="wa-app-id" className="text-xs">ID do app (opcional)</Label>
+                <Input id="wa-app-id" value={progress.appId} inputMode="numeric" placeholder="Ex.: 1234567890" autoComplete="off"
+                  onChange={(event) => remember({ ...progress, appId: event.target.value.replace(/\D/g, "").slice(0, 30) })} />
+              </div> : null}
+            </div>
+          </div>
+        </li>
+      })}
     </ol>
     <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border p-4">
-      <p className="text-sm font-medium">Cole aqui os dados da sua conta</p>
+      <p className="text-sm font-medium">Cole os 4 dados e pronto</p>
+      <p className="text-xs text-muted-foreground">A Kiara confere tudo com a Meta, liga o recebimento das mensagens e ativa o número sozinha.</p>
       {fields.map((field) => <div key={field.key} className="space-y-1">
         <Label htmlFor={`wa-${field.key}`}>{field.label}</Label>
         <Input id={`wa-${field.key}`} value={form[field.key]} placeholder={field.hint} autoComplete="off" spellCheck={false}
@@ -125,7 +179,7 @@ function ManualConnect({ onConnected, disabled }: { onConnected: () => Promise<v
 }
 
 /** Official WhatsApp (Meta Cloud API): the client's own Meta app (default) or, when Kiara's app exists, Meta's signup window. */
-export function WhatsAppOfficialPanel() {
+export function WhatsAppOfficialPanel({ onConnected }: { onConnected?: () => void } = {}) {
   const [status, setStatus] = useState<OfficialStatus | null>(null)
   const [busy, setBusy] = useState<"" | "checking" | "connecting" | "disconnecting">("checking")
   const [error, setError] = useState("")
@@ -181,6 +235,7 @@ export function WhatsAppOfficialPanel() {
       if (!account?.phone_number_id) throw new Error("Escolha ou cadastre um número de telefone na janela da Meta para usar a API oficial.")
       await officialRequest("connect", { code, waba_id: account.waba_id, phone_number_id: account.phone_number_id })
       await refresh()
+      onConnected?.()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível conectar.")
     } finally { setBusy("") }
@@ -207,8 +262,12 @@ export function WhatsAppOfficialPanel() {
       {status.registered === false ? <p className="flex items-start gap-2 text-sm text-amber-400"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />O número ainda não foi ativado para envio. Confira o número no WhatsApp Manager e reconecte.</p> : null}
       <div className="rounded-xl border p-4 text-sm">
         <p className="flex items-center gap-2 font-medium"><CreditCard className="size-4 text-primary" aria-hidden="true" />Forma de pagamento</p>
-        <p className="mt-1 text-muted-foreground">Para enviar mensagens, cadastre seu cartão na Meta. A cobrança das conversas é feita pela Meta direto para você.</p>
-        <Button asChild variant="outline" size="sm" className="mt-3"><a href={status.manager_url} target="_blank" rel="noopener noreferrer">Abrir WhatsApp Manager<ExternalLink /></a></Button>
+        <p className="mt-1 text-muted-foreground">As primeiras 1.000 respostas do mês são grátis. Para passar disso e para os modelos de reengajamento, mantenha um cartão na Meta: ela cobra direto de você.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm"><a href="https://business.facebook.com/billing_hub/payment_settings/" target="_blank" rel="noopener noreferrer">Pagamentos na Meta<ExternalLink /></a></Button>
+          <Button asChild variant="outline" size="sm"><a href={status.manager_url} target="_blank" rel="noopener noreferrer">WhatsApp Manager<ExternalLink /></a></Button>
+          <Button asChild variant="ghost" size="sm"><a href="/app/whatsapp/custos">Ver custos e economia</a></Button>
+        </div>
       </div>
       {status.webhook_url && status.verify_token ? <details className="rounded-xl border p-4 text-sm">
         <summary className="cursor-pointer font-medium">Se as mensagens não chegarem na Kiara</summary>
@@ -220,12 +279,12 @@ export function WhatsAppOfficialPanel() {
         : <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirmDisconnect(true)} disabled={Boolean(busy)}>{busy === "disconnecting" ? <LoaderCircle className="animate-spin" /> : <Unplug />}Desconectar</Button>}
     </div> : <div className="space-y-4">
       <ul className="space-y-2 text-sm text-muted-foreground">
-        <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden="true" />Conexão direta com a plataforma oficial da Meta, na sua própria conta.</li>
-        <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden="true" />Você cria tudo na sua própria conta da Meta. A Kiara só lê e responde as conversas.</li>
+        <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden="true" />API oficial da Meta, na sua própria conta: sem risco de bloqueio por automação.</li>
+        <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden="true" />A Kiara recebe cada mensagem na hora, entende, responde, faz follow-up e organiza seus leads no CRM.</li>
+        <li className="flex gap-2"><CreditCard className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />A Meta cobra direto de você, por mensagem. A Kiara trabalha para gastar o mínimo: responde dentro da janela grátis, junta mensagens e evita modelos pagos.</li>
         <li className="flex gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />O número usado na API oficial sai do aplicativo do WhatsApp no celular. Use um número dedicado ao atendimento.</li>
-        <li className="flex gap-2"><CreditCard className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />Os custos das mensagens ficam com você, cobrados pela Meta no seu cartão, pela tabela oficial dela.</li>
       </ul>
-      {status ? <ManualConnect onConnected={refresh} disabled={Boolean(busy)} /> : null}
+      {status ? <ManualConnect onConnected={async () => { await refresh(); onConnected?.() }} disabled={Boolean(busy)} /> : null}
       {status?.platform_ready ? <details className="rounded-xl border p-4 text-sm">
         <summary className="cursor-pointer font-medium">Ou conecte pela janela da Meta</summary>
         <div className="mt-3 space-y-2"><Button type="button" size="lg" className="w-full bg-[#1877F2] text-white hover:bg-[#1877F2]/90" onClick={() => void connect()} disabled={Boolean(busy) || !status}>
