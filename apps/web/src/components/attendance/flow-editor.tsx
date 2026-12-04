@@ -133,7 +133,7 @@ export function FlowEditor({ flowId, hasWhatsApp }: { flowId: string; hasWhatsAp
     </> : <span className="text-sm text-muted-foreground">Fluxo de atendimento</span>}
   </>
 
-  return <ImmersiveShell label="KIARA Atendimento" sidebar={(close) => <AttendanceNav hasWhatsApp={hasWhatsApp} onNavigate={close} />} topBar={topBar}>
+  return <ImmersiveShell label="KIARA Automation" sidebar={(close) => <AttendanceNav hasWhatsApp={hasWhatsApp} onNavigate={close} />} topBar={topBar}>
     {loadError ? <p role="alert" className="m-6 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">{loadError}</p>
       : !flow ? <p className="m-6 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Abrindo o fluxo…</p>
         : <div ref={areaRef} className="relative flex min-h-0 flex-1">

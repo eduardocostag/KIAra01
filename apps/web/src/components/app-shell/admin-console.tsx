@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import {
   Activity, AlertTriangle, Ban, CheckCircle2, CircleHelp, ExternalLink, Eye, EyeOff, FileClock,
-  Check, Headset, Inbox, KeyRound, LayoutGrid, LoaderCircle, LockOpen, LogOut, Mail, MessageCircle, MoreHorizontal, RefreshCw, Search, ServerCog, ShieldCheck, Trash2, UserPlus, UsersRound, Workflow, XCircle,
+  Check, Inbox, KeyRound, LayoutGrid, LoaderCircle, LockOpen, LogOut, Mail, MessageCircle, MoreHorizontal, RefreshCw, Search, ServerCog, ShieldCheck, Trash2, UserPlus, UsersRound, Workflow, XCircle,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -234,7 +234,7 @@ export function AdminConsole({ initialSnapshot, mailerFindResult }: { initialSna
   </div>
 }
 
-const MODULE_ICONS: Record<ModuleKey, typeof Search> = { leads: Search, whatsapp: MessageCircle, chat: Inbox, automation: Workflow, attendance: Headset }
+const MODULE_ICONS: Record<ModuleKey, typeof Search> = { leads: Search, whatsapp: MessageCircle, chat: Inbox, automation: Workflow }
 
 /** Turns each module on or off for an account; works with any number of modules. */
 function ModulePicker({ value, onChange }: { value: ModuleKey[]; onChange: (modules: ModuleKey[]) => void }) {

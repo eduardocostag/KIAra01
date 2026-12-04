@@ -14,6 +14,7 @@ import { runWorkflow, type Step, type StepStatus } from "@/lib/automation/runner
 import { deleteServerFlow, listServerFlows, listServerRuns, runOnServer, runStatusLabels, saveServerFlow, triggerLabels, type ServerRun } from "@/lib/automation/server"
 import { chatRequest, parseChatReply, type ChatTransport } from "@/lib/chat-client"
 import { cn } from "@/lib/utils"
+import { AttendanceNav } from "@/components/attendance/attendance-nav"
 import { FlowCanvas, NODE_DRAG_TYPE, NODE_HEIGHT, NODE_WIDTH, NodeIcon, type View } from "./flow-canvas"
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
@@ -52,7 +53,7 @@ function isNarrow() {
   return typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
 }
 
-export function AutomationWorkspace({ userId = "preview" }: { userId?: string }) {
+export function AutomationWorkspace({ userId = "preview", hasWhatsApp = true }: { userId?: string; hasWhatsApp?: boolean }) {
   const storageKey = `kiara-automation:${userId}`
   const [flows, setFlows] = useState<Workflow[]>([])
   const [activeId, setActiveId] = useState("")
@@ -279,6 +280,8 @@ export function AutomationWorkspace({ userId = "preview" }: { userId?: string })
   const errors = steps.filter((step) => step.status === "error").length
 
   const sidebar = (close: () => void) => <div className="space-y-5">
+    <AttendanceNav hasWhatsApp={hasWhatsApp} onNavigate={close} />
+    <p className="border-t border-sidebar-border px-2 pt-4 text-[10px] font-semibold uppercase tracking-[.16em] text-sidebar-foreground/45">Rotinas do CRM</p>
     <Button type="button" variant="ghost" className="w-full justify-start gap-2 px-2" onClick={() => { open(emptyWorkflow()); close() }}><Plus />Novo fluxo</Button>
     <div>
       <p className="flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-sidebar-foreground/50"><LayoutTemplate className="size-3.5" />Modelos prontos</p>
@@ -293,7 +296,7 @@ export function AutomationWorkspace({ userId = "preview" }: { userId?: string })
     </div> : null}
   </div>
 
-  return <ImmersiveShell label="Fluxos da Kiara Automation" sidebar={sidebar}
+  return <ImmersiveShell label="KIARA Automation" sidebar={sidebar}
     topBar={flow ? <>
       <WorkflowIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
       <input value={flow.name} onChange={(event) => update({ ...flow, name: event.target.value.slice(0, 80) })} aria-label="Nome do fluxo" className="min-w-0 flex-1 truncate bg-transparent text-sm font-medium outline-none" />

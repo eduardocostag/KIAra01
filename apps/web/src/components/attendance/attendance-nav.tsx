@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSyncExternalStore } from "react"
-import { Activity, Cable, Clock3, Headset, Inbox, Workflow } from "lucide-react"
+import { Activity, Cable, Clock3, Inbox, ListChecks, MessagesSquare, Workflow } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 function subscribe(listener: () => void) {
@@ -11,19 +11,20 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener("hashchange", listener)
 }
 
-/** Sidebar of KIARA Atendimento. The inbox and the WhatsApp connection live in KIARA WhatsApp. */
+/** Sidebar of KIARA Automation: WhatsApp service flows and CRM routines. The inbox and the connection live in KIARA WhatsApp. */
 export function AttendanceNav({ hasWhatsApp, onNavigate }: { hasWhatsApp: boolean; onNavigate?: () => void }) {
   const pathname = usePathname()
   const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "")
   const home = pathname === "/app/atendimento"
   const items = [
-    { href: "/app/atendimento", label: "Fluxos", icon: Workflow, active: (home && (!hash || hash === "#fluxos")) || pathname.startsWith("/app/atendimento/") },
+    { href: "/app/atendimento", label: "Fluxos de atendimento", icon: MessagesSquare, active: (home && (!hash || hash === "#fluxos")) || pathname.startsWith("/app/atendimento/") },
     { href: "/app/atendimento#atendimentos", label: "Atendimentos", icon: Activity, active: home && hash === "#atendimentos" },
     { href: "/app/atendimento#filas", label: "Filas e horários", icon: Clock3, active: home && hash === "#filas" },
+    { href: "/app/automation", label: "Rotinas do CRM", icon: ListChecks, active: pathname === "/app/automation" || pathname.startsWith("/app/automation/") },
   ]
   const link = "flex min-h-11 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors"
-  return <nav aria-label="Navegação do Atendimento" className="space-y-1">
-    <div className="mb-4 flex items-center gap-2 rounded-xl border border-sky-400/20 bg-sky-400/5 px-3 py-3 text-sm font-semibold text-sky-200"><Headset className="size-4" aria-hidden="true" />KIARA Atendimento</div>
+  return <nav aria-label="Navegação do KIARA Automation" className="space-y-1">
+    <div className="mb-4 flex items-center gap-2 rounded-xl border border-sky-400/20 bg-sky-400/5 px-3 py-3 text-sm font-semibold text-sky-200"><Workflow className="size-4" aria-hidden="true" />KIARA Automation</div>
     {items.map(({ href, label, icon: Icon, active }) => <Link key={href} href={href} onClick={onNavigate} aria-current={active ? "page" : undefined}
       className={cn(link, active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/65 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground")}>
       <Icon className="size-[18px]" aria-hidden="true" />{label}

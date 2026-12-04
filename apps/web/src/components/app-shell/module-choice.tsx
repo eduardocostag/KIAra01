@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, Headset, Inbox, LayoutGrid, LockKeyhole, MessageCircle, Search, Workflow } from "lucide-react";
+import { ArrowRight, Inbox, LayoutGrid, LockKeyhole, MessageCircle, Search, Workflow } from "lucide-react";
 import { WelcomeTourLink } from "@/components/app-shell/welcome-tour";
 import { type ModuleInfo } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
-const ICONS: Record<string, typeof Search> = { leads: Search, whatsapp: MessageCircle, chat: Inbox, automation: Workflow, attendance: Headset };
+const ICONS: Record<string, typeof Search> = { leads: Search, whatsapp: MessageCircle, chat: Inbox, automation: Workflow };
 
 /** The layout follows how many modules the account has: one centred card, two or three side by side, four in a row
  *  on wide screens; five or more wrap in rows of two (tablet) and three or four (desktop) with the last row centred. */
