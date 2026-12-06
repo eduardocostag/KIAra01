@@ -154,10 +154,10 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
       <fieldset className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">Publicar sozinha em</legend>
         <div className="flex flex-wrap gap-1.5">{(["instagram", "facebook"] as PublishTarget[]).map((target) => {
           const on = form.publish_targets.includes(target)
-          return <button key={target} type="button" aria-pressed={on} disabled={!linked[target]} onClick={() => set("publish_targets", on ? form.publish_targets.filter((item) => item !== target) : [...form.publish_targets, target])}
+          return <button key={target} type="button" aria-pressed={on} onClick={() => set("publish_targets", on ? form.publish_targets.filter((item) => item !== target) : [...form.publish_targets, target])}
             className={cn("rounded-full border px-2.5 py-1 text-xs disabled:opacity-40", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>{TARGET_LABEL[target]}</button>
         })}</div>
-        {!linked.instagram && !linked.facebook ? <p className="text-xs text-muted-foreground">Ligue as contas na aba Redes sociais para a Kiara publicar.</p> : null}</fieldset>
+        {form.publish_targets.some((target) => !linked[target]) ? <p className="text-xs text-muted-foreground">Contas não ligadas à Meta ficam em postagem assistida: no horário o post aparece como Pronto para postar e sai do celular em um toque.</p> : null}</fieldset>
       <div className="space-y-1.5"><Label htmlFor="ap-time">Horário das publicações</Label>
         <Input id="ap-time" type="time" value={form.publish_time} onChange={(event) => set("publish_time", event.target.value || "18:00")} /></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ap-focus">Foco fixo (opcional)</Label>

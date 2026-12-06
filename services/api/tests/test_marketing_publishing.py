@@ -127,10 +127,59 @@ def test_check_publishing_rules():
     when = datetime.now(UTC) + timedelta(days=1)
     good = DeliverableInput(client_id=uuid4(), title="Post", media=[IMG], publish_at=when, publish_targets=["instagram"], publish_enabled=True)
     check_publishing(good, {"ig_user_id": "999", "fb_page_id": ""})
-    for data, client in [(good, {"ig_user_id": "", "fb_page_id": ""}),
-                         (good.model_copy(update={"media": []}), {"ig_user_id": "999"}),
+    # Accounts without the Meta API can still be scheduled: they become "pronto para postar" (assisted).
+    check_publishing(good, {"ig_user_id": "", "fb_page_id": ""})
+    check_publishing(good.model_copy(update={"publish_targets": ["facebook"]}), {"ig_user_id": "999", "fb_page_id": ""})
+    for data, client in [(good.model_copy(update={"media": []}), {"ig_user_id": "999"}),
                          (good.model_copy(update={"publish_targets": []}), {"ig_user_id": "999"}),
-                         (good.model_copy(update={"kind": "stories", "media": [IMG, IMG]}), {"ig_user_id": "999"}),
-                         (good.model_copy(update={"publish_targets": ["facebook"]}), {"ig_user_id": "999", "fb_page_id": ""})]:
+                         (good.model_copy(update={"kind": "stories", "media": [IMG, IMG]}), {"ig_user_id": "999"})]:
         with pytest.raises(ApiError):
             check_publishing(data, client)
+
+
+def test_link_target_only_keeps_real_network_links():
+    from kiara_api.marketing import link_target
+    assert link_target("https://www.instagram.com/p/abc/") == {"instagram"}
+    assert link_target("https://m.facebook.com/story.php?id=1") == {"facebook"}
+    assert link_target("https://evil.example/instagram.com") == set()
+
+
+class _Rows:
+    def __init__(self, row): self.row = row
+    async def fetchone(self): return self.row
+
+
+class _Connection:
+    def __init__(self, row): self.row = row
+    async def execute(self, *_args): return _Rows(self.row)
+
+
+class _Postgres:
+    def __init__(self, row): self.row = row
+    def _transaction(self, _org):
+        connection = _Connection(self.row)
+
+        class _Context:
+            async def __aenter__(self): return connection
+            async def __aexit__(self, *_exc): return False
+        return _Context()
+
+
+class _Vault:
+    def __init__(self, credentials): self.credentials = credentials
+    async def credentials_for(self, *_args): return self.credentials
+
+
+@pytest.mark.parametrize("credentials,ig_user_id", [(None, "999"), ({"access_token": "t"}, "")])
+def test_post_without_meta_api_becomes_ready_to_post(credentials, ig_user_id):
+    import asyncio
+    from uuid import uuid4
+    item = {"publish_status": "scheduled", "status": "approved", "require_approval": True, "publish_result": {},
+            "publish_targets": ["instagram"], "ig_user_id": ig_user_id, "fb_page_id": ""}
+    service = mp.PublishingService(_Postgres(item), _Vault(credentials))
+    calls = []
+
+    async def record(*args): calls.append(args)
+    service._set, service._drop_job = record, record
+    result = asyncio.run(service.run_one(str(uuid4()), uuid4()))
+    assert result == {"status": "ready"} and calls[0][2] == "ready"

@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { AssistedPost } from "@/components/marketing/assisted-post"
 import { DELIVERABLE_KIND, formatDate, isImageUrl, monthLabel, type DeliverableKind } from "@/lib/marketing"
 
 type PendingItem = { id: string; title: string; kind: DeliverableKind; channel: string; due_date: string | null; preview_url: string; caption: string
   media?: { url: string; type: "image" | "video" }[]; publish_at?: string | null; publish_targets?: string[] }
 type Answered = { id: string; deliverable_id: string; decision: "approved" | "changes"; comment: string; author: string; created_at: string; title: string; kind: DeliverableKind }
-export type ApprovalView = { agency: string; client: string; pending: PendingItem[]; answered: Answered[] }
+export type ApprovalView = { agency: string; client: string; pending: PendingItem[]; ready?: PendingItem[]; answered: Answered[] }
 
 /** What the agency's client sees from the approval link: each piece waiting, with approve or ask for changes. */
 export type PublishedReport = { id: string; month: string }
@@ -47,6 +48,21 @@ export function ApprovalPortal({ token, initial, reports = [] }: { token: string
           <span className="flex-1 font-medium">Relatório de {monthLabel(report.month)}</span>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
         </Link></li>)}</ul>
+    </section> : null}
+    {initial.ready?.length ? <section className="space-y-3">
+      <h2 className="text-lg font-semibold">Prontos para postar</h2>
+      <p className="text-sm text-muted-foreground">Chegou a hora destes posts. Pelo celular, toque em Compartilhar post, escolha o Instagram ou o Facebook, cole a legenda e publique.</p>
+      <ul className="space-y-4">{initial.ready.map((item) => <li key={item.id} className="space-y-3 rounded-2xl border p-4">
+        <p className="font-medium">{item.title}</p>
+        {item.media?.length ? <div className="grid grid-cols-3 gap-2">{item.media.slice(0, 6).map((entry) => entry.type === "video"
+          ? <video key={entry.url} src={entry.url} className="aspect-square w-full rounded-xl object-cover" muted playsInline preload="metadata" />
+          // eslint-disable-next-line @next/next/no-img-element -- public file in Storage
+          : <img key={entry.url} src={entry.url} alt="" className="aspect-square w-full rounded-xl object-cover" />)}</div> : null}
+        <AssistedPost compact item={item} onPublished={async (link) => {
+          const response = await fetch(`/api/public/aprovar/${token}/${item.id}/publicado`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link }) })
+          if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || "Não foi possível marcar agora.")
+        }} />
+      </li>)}</ul>
     </section> : null}
     <ul className="space-y-4">{pending.map((item) => <PendingCard key={item.id} token={token} item={item} author={author} onDone={done} />)}</ul>
     {answered.length ? <section className="space-y-2 pt-4">

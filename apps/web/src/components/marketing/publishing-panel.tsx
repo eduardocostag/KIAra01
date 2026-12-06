@@ -12,6 +12,7 @@ import {
   type AgencyClient, type Deliverable, type MediaItem, type PublishStatus, type PublishTarget,
 } from "@/lib/marketing"
 import { marketingCall } from "@/components/marketing/reports-workspace"
+import { AssistedPost } from "@/components/marketing/assisted-post"
 
 const MAX_BYTES = 50 * 1024 * 1024
 
@@ -107,8 +108,9 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
   const [error, setError] = useState("")
   const linked: Record<PublishTarget, string> = { instagram: client?.ig_username ? `@${client.ig_username}` : client?.ig_user_id ? "conta ligada" : "",
     facebook: client?.fb_page_name || (client?.fb_page_id ? "Página ligada" : "") }
-  const nothingLinked = !linked.instagram && !linked.facebook
   const status = existing?.publish_status ?? "none"
+  // Without the Meta API for a target the post is "pronto para postar" at its time: posted from the phone in one tap.
+  const assisted = form.publish_targets.some((target) => !linked[target])
 
   async function publishNow() {
     if (!existing) return
@@ -121,7 +123,7 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
   }
 
   return <fieldset className="space-y-3 rounded-2xl border p-3 sm:col-span-2">
-    <legend className="flex items-center gap-2 px-1 text-sm font-medium"><Send className="size-4 text-primary" aria-hidden="true" />Publicação automática</legend>
+    <legend className="flex items-center gap-2 px-1 text-sm font-medium"><Send className="size-4 text-primary" aria-hidden="true" />Publicação</legend>
     {status !== "none" ? <div className="flex flex-wrap items-center gap-2 text-xs">
       <PublishStatusPill status={status} />
       {status === "scheduled" && existing?.publish_at ? <span className="text-muted-foreground">para {formatDateTime(existing.publish_at)}</span> : null}
@@ -130,36 +132,39 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
         <ExternalLink className="size-3" />Ver no {TARGET_LABEL[target as PublishTarget]}</a> : null)}
     </div> : null}
     {existing?.publish_error && status === "failed" ? <p className="flex gap-2 rounded-xl bg-red-400/10 p-2 text-xs text-red-200"><TriangleAlert className="size-4 shrink-0" aria-hidden="true" />{existing.publish_error}</p> : null}
+    {existing && (status === "ready" || (status === "failed" && existing.media.length)) ? <AssistedPost item={existing} onPublished={async (link) => {
+      await marketingCall(`/deliverables/${existing.id}/published`, { method: "POST", body: JSON.stringify({ link }) }); onPublished()
+    }} /> : null}
     {status === "waiting_approval" ? <p className="rounded-xl bg-amber-400/10 p-2 text-xs text-amber-100">Chegou a hora, mas o cliente ainda não aprovou. Assim que ele aprovar no link, a Kiara publica na hora.</p> : null}
 
     <div className="space-y-1.5"><Label>Arquivos para publicar</Label>
       {client ? <MediaPicker clientId={client.id} kind={kind} media={form.media} onChange={(media) => onChange({ media })} /> : null}</div>
 
-    {nothingLinked ? <p className="rounded-xl bg-muted/40 p-2 text-xs text-muted-foreground">Para a Kiara postar sozinha, ligue o Instagram e a Página do Facebook deste cliente em
-      {" "}<Link href="/app/marketing/clientes" className="text-primary underline">Clientes → Automação</Link> (antes, conecte a Meta da agência em <Link href="/app/marketing/integracoes" className="text-primary underline">Integrações</Link>).</p>
-      : <>
+    <>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={form.publish_enabled}
           onChange={(event) => onChange({ publish_enabled: event.target.checked, publish_targets: event.target.checked && !form.publish_targets.length
-            ? (["instagram", "facebook"] as PublishTarget[]).filter((target) => linked[target] && !(kind === "stories" && target === "facebook")) : form.publish_targets })} />
-          Agendar a publicação (a Kiara posta sozinha no horário)</label>
+            ? (["instagram", "facebook"] as PublishTarget[]).filter((target) => (linked[target] || target === "instagram") && !(kind === "stories" && target === "facebook")) : form.publish_targets })} />
+          Agendar a publicação</label>
         {form.publish_enabled ? <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5"><Label htmlFor="pub-at">Dia e hora</Label>
             <Input id="pub-at" type="datetime-local" value={form.publish_at} onChange={(event) => onChange({ publish_at: event.target.value })} /></div>
           <fieldset className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">Onde</legend>
             <div className="flex flex-wrap gap-1.5">{(["instagram", "facebook"] as PublishTarget[]).map((target) => {
               const on = form.publish_targets.includes(target)
-              return <button key={target} type="button" aria-pressed={on} disabled={!linked[target]} title={linked[target] || "Não ligado neste cliente"}
+              return <button key={target} type="button" aria-pressed={on} title={linked[target] ? `A Kiara posta sozinha em ${linked[target]}` : "Postagem assistida: no horário fica pronto para você postar do celular"}
                 onClick={() => onChange({ publish_targets: on ? form.publish_targets.filter((item) => item !== target) : [...form.publish_targets, target] })}
                 className={cn("rounded-full border px-2.5 py-1 text-xs disabled:opacity-40", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>
-                {TARGET_LABEL[target]}{linked[target] ? ` · ${linked[target]}` : ""}</button>
+                {TARGET_LABEL[target]}{linked[target] ? ` · ${linked[target]}` : " · assistida"}</button>
             })}</div>
           </fieldset>
+          {assisted ? <p className="rounded-xl bg-muted/40 p-2 text-xs text-muted-foreground sm:col-span-2">Postagem assistida: no horário o post aparece como <b>Pronto para postar</b> (aqui e no link do cliente). Pelo celular, um toque salva a arte, copia a legenda e abre o Instagram. Para a Kiara postar sozinha, ligue as contas em
+            {" "}<Link href="/app/marketing/integracoes" className="text-primary underline">Integrações</Link> (opcional).</p> : null}
           <p className="text-xs text-muted-foreground sm:col-span-2">{client?.require_approval
             ? "Este cliente aprova antes: a peça só sai depois do OK no link de aprovação (deixe na etapa Aprovação do cliente)."
             : "Este cliente não precisa aprovar: sai no horário marcado."}</p>
         </div> : null}
-      </>}
-    {existing && !nothingLinked && existing.publish_targets.length && status !== "published" && status !== "publishing"
+      </>
+    {existing && existing.publish_targets.length && existing.publish_targets.every((target) => linked[target]) && status !== "published" && status !== "publishing"
       ? <Button type="button" size="sm" variant="outline" onClick={() => void publishNow()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Send />}Publicar agora (sem esperar)</Button> : null}
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
   </fieldset>

@@ -470,7 +470,7 @@ class PublishingService:
                 """SELECT d.*, c.fb_page_id, c.ig_user_id, c.require_approval FROM marketing_deliverables d
                    JOIN marketing_clients c ON c.organization_id=d.organization_id AND c.id=d.client_id
                    WHERE d.organization_id=%s AND d.id=%s""", (org, deliverable_id))).fetchone()
-        if not item or item["publish_status"] not in ("scheduled", "publishing", "waiting_approval"):
+        if not item or item["publish_status"] not in ("scheduled", "publishing", "waiting_approval", "ready"):
             await self._drop_job(org, deliverable_id)
             return {"status": "skipped"}
         if (not force and item["require_approval"] and item["status"] not in ("approved", "published")
@@ -479,11 +479,12 @@ class PublishingService:
             await self._drop_job(org, deliverable_id)  # the client's approval puts it back in the queue
             return {"status": "waiting_approval"}
         credentials = await self._credentials(organization_id)
-        if not credentials:
-            await self._set(organization_id, deliverable_id, "failed", item["publish_result"] or {},
-                            "A Meta da agência não está conectada (Marketing → Integrações).")
+        linked = {"instagram": bool(item["ig_user_id"]), "facebook": bool(item["fb_page_id"])}
+        if not credentials or not all(linked.get(target) for target in item["publish_targets"] or []):
+            # No Meta API for this client: the post is ready for someone to post from the phone in one tap.
+            await self._set(organization_id, deliverable_id, "ready", item["publish_result"] or {}, "")
             await self._drop_job(org, deliverable_id)
-            return {"status": "failed"}
+            return {"status": "ready"}
         status, result, error = await asyncio.to_thread(advance_post, self._client(credentials), dict(item), dict(item))
         await self._set(organization_id, deliverable_id, status, result, error)
         if status == "publishing":

@@ -12,7 +12,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^clients/${ID}/google-ads/campaigns$`)],
   POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`),
     new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/, /^social\/connect$/, /^media\/upload-url$/,
-    new RegExp(`^deliverables/${ID}/publish-now$`), /^ai\/connect$/, /^ads\/google\/setup$/, /^ads\/google\/callback$/,
+    new RegExp(`^deliverables/${ID}/publish-now$`), new RegExp(`^deliverables/${ID}/published$`), /^ai\/connect$/, /^ads\/google\/setup$/, /^ads\/google\/callback$/,
     new RegExp(`^clients/${ID}/google-ads/sync$`), new RegExp(`^clients/${ID}/google-ads/campaigns/[0-9]{1,20}/(status|budget)$`),
     new RegExp(`^clients/${ID}/autopilot/run$`), new RegExp(`^clients/${ID}/marketing-plan$`), /^caption$/],
   PUT: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^reports/${ID}$`),

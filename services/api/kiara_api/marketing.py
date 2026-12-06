@@ -219,15 +219,23 @@ def check_publishing(data: "DeliverableInput", client: dict[str, Any]) -> None:
     if data.publish_at is None:
         raise ApiError(422, "publish_at_missing", "Escolha o dia e a hora da publicação.")
     media = data.media or []
+    # Accounts not linked to the Meta API are fine: at the time the post becomes "pronto para postar" (assisted).
     if "instagram" in targets:
-        if not client.get("ig_user_id"):
-            raise ApiError(422, "instagram_not_linked", "Ligue o Instagram desse cliente em Clientes → Redes sociais.")
         if not media:
             raise ApiError(422, "instagram_needs_media", "O Instagram precisa de uma foto ou vídeo anexado.")
         if data.kind == "stories" and len(media) != 1:
             raise ApiError(422, "stories_one_media", "Stories levam um arquivo só (foto ou vídeo).")
-    if "facebook" in targets and not client.get("fb_page_id"):
-        raise ApiError(422, "facebook_not_linked", "Ligue a Página do Facebook desse cliente em Clientes → Redes sociais.")
+
+
+def link_target(link: str) -> set[str]:
+    """Which network a pasted post link belongs to (only real Instagram/Facebook links are kept)."""
+    host = re.sub(r"^https?://(www\.|m\.)?", "", link.strip().lower()).split("/", 1)[0]
+    return {"instagram"} if host == "instagram.com" else {"facebook"} if host in ("facebook.com", "fb.com", "fb.watch") else set()
+
+
+class PublishedInput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    link: str = Field(default="", max_length=500)
 
 
 def token_hash(token: str) -> str:
@@ -307,6 +315,9 @@ class MarketingRepository:
             pending = await (await connection.execute(
                 """SELECT * FROM marketing_deliverables WHERE organization_id=%s AND client_id=%s AND status='review'
                    ORDER BY due_date NULLS LAST, created_at LIMIT 100""", (org, client_id))).fetchall()
+            ready = await (await connection.execute(
+                """SELECT * FROM marketing_deliverables WHERE organization_id=%s AND client_id=%s AND publish_status='ready'
+                   ORDER BY publish_at NULLS LAST LIMIT 50""", (org, client_id))).fetchall()
             answered = await (await connection.execute(
                 """SELECT f.*, d.title, d.kind FROM marketing_feedback f JOIN marketing_deliverables d
                      ON d.organization_id=f.organization_id AND d.id=f.deliverable_id
@@ -316,6 +327,7 @@ class MarketingRepository:
             "agency": (profile or {}).get("business_name") or "",
             "client": client["name"],
             "pending": [_public_item(row) for row in pending],
+            "ready": [_public_item(row) for row in ready],
             "answered": [{**_feedback_row(row), "title": row["title"], "kind": row["kind"]} for row in answered],
         }
 
@@ -344,6 +356,38 @@ class MarketingRepository:
                 if scheduled:
                     await queue_publish(connection, org, item, scheduled["due"])
         return {"ok": True, "decision": decision}
+
+    async def mark_published(self, organization_id: str, deliverable_id: str, link: str = "", client_id: UUID | None = None) -> dict[str, Any]:
+        """Someone posted it by hand (assisted publishing): the calendar, the board and the reports count it as published."""
+        org, item = _uuid("organization", organization_id), _parse_id(deliverable_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                """SELECT publish_targets,publish_result FROM marketing_deliverables WHERE organization_id=%s AND id=%s
+                   AND (%s::uuid IS NULL OR client_id=%s::uuid) AND publish_status<>'publishing'""",
+                (org, item, client_id, client_id))).fetchone()
+            if not row:
+                raise ApiError(404, "deliverable_not_found", "Este post não foi encontrado ou está sendo publicado agora.")
+            result = dict(row["publish_result"] or {})
+            for target in row["publish_targets"] or []:
+                if (result.get(target) or {}).get("state") != "done":
+                    result[target] = {"state": "done", "permalink": link if link and target in link_target(link) else "", "manual": True}
+            row = await (await connection.execute(
+                """UPDATE marketing_deliverables SET publish_status='published',status='published',publish_error='',
+                     publish_result=%s,published_at=coalesce(published_at,now()),updated_at=now()
+                   WHERE organization_id=%s AND id=%s RETURNING *""", (Jsonb(result), org, item))).fetchone()
+            await queue_publish(connection, org, item, None)
+        return _deliverable_row(row)
+
+    async def public_mark_published(self, token: str, deliverable_id: str, link: str) -> dict[str, Any]:
+        organization_id, client_id = await self._resolve(token)
+        org = _uuid("organization", organization_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            client = await (await connection.execute(
+                "SELECT approval_token FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, client_id))).fetchone()
+        if not client or client["approval_token"] != token:
+            raise ApiError(404, "approval_link_not_found", "Este link de aprovação não existe ou foi desativado pela agência.")
+        await self.mark_published(organization_id, deliverable_id, link, client_id)
+        return {"ok": True}
 
     async def save_client(self, organization_id: str, client_id: str | None, data: ClientInput) -> dict[str, Any]:
         values = [getattr(data, column) for column in CLIENT_COLUMNS]
@@ -609,6 +653,11 @@ def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask 
         can_write(context)
         return {"deliverable": await repo().save_deliverable(context.organization_id, deliverable_id, body)}
 
+    @router.post("/deliverables/{deliverable_id}/published")
+    async def published(deliverable_id: str, body: PublishedInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return {"deliverable": await repo().mark_published(context.organization_id, deliverable_id, body.link)}
+
     @router.delete("/deliverables/{deliverable_id}")
     async def delete_deliverable(deliverable_id: str, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
         can_write(context)
@@ -637,5 +686,9 @@ def create_marketing_public_router(repository: MarketingRepository | None) -> AP
         if body.decision == "changes" and not body.comment:
             raise ApiError(422, "comment_required", "Conte o que precisa mudar para a agência ajustar.")
         return await repo().public_decide(token, deliverable_id, body.decision, body.comment, body.author)
+
+    @router.post("/approvals/{token}/deliverables/{deliverable_id}/published")
+    async def public_published(token: str, deliverable_id: str, body: PublishedInput) -> dict[str, Any]:
+        return await repo().public_mark_published(token, deliverable_id, body.link)
 
     return router

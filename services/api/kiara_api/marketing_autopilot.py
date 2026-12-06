@@ -510,9 +510,9 @@ class AutopilotService:
                       stored: dict[str, str]) -> None:
         """The art goes on the post, the post goes to the client's approval (or straight to approved) and on the schedule."""
         org = _uuid("organization", organization_id)
-        linked = {"instagram": bool(client.get("ig_user_id")), "facebook": bool(client.get("fb_page_id"))}
-        targets = sorted(target for target in config.publish_targets if linked[target]
-                         and not (item["kind"] == "stories" and target == "facebook"))  # a Page has no stories here
+        # Linked to the Meta API or not: unlinked accounts get the post "pronto para postar" at its time (assisted).
+        targets = sorted(target for target in config.publish_targets
+                         if not (item["kind"] == "stories" and target == "facebook"))  # a Page has no stories here
         hour, minute = (int(part) for part in config.publish_time.split(":"))
         publish_at = datetime.combine(item["due_date"], time(hour, minute), tzinfo=BRASILIA)
         schedule = bool(targets) and publish_at > self._now()

@@ -126,6 +126,7 @@ function Overview({ data, onNewClient, onOpen }: { data: MarketingData; onNewCli
   const late = deliverables.filter((item) => isLate(item, today))
   const week = deliverables.filter((item) => item.due_date && item.due_date >= today && item.due_date <= addDays(today, 7) && item.status !== "approved" && item.status !== "published")
   const review = deliverables.filter((item) => item.status === "review")
+  const ready = deliverables.filter((item) => item.publish_status === "ready")
   const horizon = addDays(today, 30)
   const renewals = clients.filter((client) => ["onboarding", "active", "at_risk"].includes(client.status) && client.renewal_date && client.renewal_date >= today && client.renewal_date <= horizon)
     .sort((a, b) => a.renewal_date!.localeCompare(b.renewal_date!))
@@ -138,6 +139,11 @@ function Overview({ data, onNewClient, onOpen }: { data: MarketingData; onNewCli
       <Metric icon={AlertTriangle} label="Entregas atrasadas" value={String(summary.late_deliverables)} hint={`${summary.due_this_week} vencem nos próximos 7 dias`} tone={summary.late_deliverables ? "bad" : undefined} />
       <Metric icon={UserRoundCheck} label="Aguardando o cliente aprovar" value={String(summary.waiting_approval)} hint={`${summary.renewals_next_30_days} renovação(ões) em 30 dias · ${summary.at_risk_clients} em risco`} tone={summary.at_risk_clients ? "warn" : undefined} />
     </div>
+    {ready.length ? <section className="rounded-2xl border border-fuchsia-400/30 bg-fuchsia-400/5 p-4">
+      <h2 className="text-sm font-semibold">Prontos para postar agora ({ready.length})</h2>
+      <p className="mt-1 text-xs text-muted-foreground">Chegou a hora destes posts. Abra pelo celular e toque em Compartilhar post: a arte vai para o Instagram ou Facebook e a legenda já fica copiada.</p>
+      <ul className="mt-2 space-y-1">{ready.map((item) => <DeliverableRow key={item.id} item={item} client={names.get(item.client_id)} today={today} onOpen={onOpen} />)}</ul>
+    </section> : null}
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Precisa de atenção" icon={AlertTriangle} empty="Nada atrasado e nenhum cliente em risco. Bom trabalho!">
         {[...late.map((item) => <DeliverableRow key={item.id} item={item} client={names.get(item.client_id)} today={today} onOpen={onOpen} />),

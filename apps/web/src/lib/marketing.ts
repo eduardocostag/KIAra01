@@ -27,13 +27,14 @@ export type Deliverable = {
 }
 export type MediaItem = { url: string; type: "image" | "video"; name?: string }
 export type PublishTarget = "instagram" | "facebook"
-export type PublishStatus = "none" | "scheduled" | "waiting_approval" | "publishing" | "published" | "failed"
+export type PublishStatus = "none" | "scheduled" | "waiting_approval" | "publishing" | "ready" | "published" | "failed"
 
 export const PUBLISH_STATUS: Record<PublishStatus, { label: string; tone: string }> = {
   none: { label: "Não agendado", tone: "border-white/15 bg-white/5 text-muted-foreground" },
   scheduled: { label: "Agendado", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
   waiting_approval: { label: "Esperando o cliente aprovar", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
   publishing: { label: "Publicando…", tone: "border-violet-400/30 bg-violet-400/10 text-violet-300" },
+  ready: { label: "Pronto para postar", tone: "border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-200" },
   published: { label: "Publicado", tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" },
   failed: { label: "Falhou", tone: "border-red-400/30 bg-red-400/10 text-red-300" },
 }
