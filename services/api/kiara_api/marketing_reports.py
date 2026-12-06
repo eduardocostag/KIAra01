@@ -33,6 +33,8 @@ KIND_LABELS = {"post": "Posts", "reels": "Reels / vídeos", "stories": "Stories"
 RESULT_LABELS = {"reach": "Alcance", "followers": "Novos seguidores", "engagement": "Engajamento", "leads": "Leads / mensagens",
                  "ad_spend": "Investimento em anúncios", "sales": "Vendas atribuídas"}
 Ask = Callable[[list[dict[str, str]]], Awaitable[str]]
+# (organization, client, first day, last day) -> the month's Google Ads numbers, or None (marketing_ads.AdsService.month_results)
+AdsResults = Callable[[str, UUID, date, date], Awaitable[dict[str, Any] | None]]
 
 
 async def default_ask(conversation: list[dict[str, str]]) -> str:
@@ -303,8 +305,41 @@ class ReportRepository:
         return {**report, "agency": info["agency"]}
 
 
+def merge_ads(results: Results, ads: dict[str, Any] | None) -> Results:
+    """Google Ads numbers fill what the agency left blank; what it typed always wins."""
+    if not ads or not (ads.get("cost_micros") or ads.get("clicks")):
+        return results
+    data = results.model_dump()
+    if not data["ad_spend"] and ads.get("cost_micros"):
+        data["ad_spend"] = str(ads["spend"])[:60]
+    conversions = f"{ads.get('conversions', 0):g}".replace(".", ",")
+    line = f"Google Ads no mês: {ads.get('clicks', 0)} cliques, {ads.get('impressions', 0)} impressões e {conversions} conversões."
+    if "Google Ads" not in data["other"]:
+        data["other"] = "\n".join(part for part in (data["other"], line) if part)[:1500]
+    return Results.model_validate(data)
+
+
+async def build_report(repository: "ReportRepository", organization_id: str, client_id: UUID, month: str, typed: Results | None,
+                       ask: Ask, today: date, ads_results: AdsResults | None = None) -> dict[str, Any]:
+    """Numbers of the month + results (typed now, typed before, Google Ads) + the AI text, saved as the month's draft."""
+    first, last = month_bounds(month)
+    data = await repository.month_data(organization_id, client_id)
+    metrics = compute_metrics(data["deliverables"], data["feedback"], first, last, today)
+    results = typed or await repository.stored_results(organization_id, client_id, first)
+    ads = await ads_results(organization_id, client_id, first, last) if ads_results else None
+    merged = merge_ads(results, ads)
+    if ads:
+        metrics = {**metrics, "ads": ads}
+    text = parse_report(await ask(report_prompt(data["client"], data["agency"], month_label(first), metrics, merged)))
+    if text is None:
+        raise ApiError(502, "report_unavailable", "A Kiara não conseguiu escrever o relatório agora. Tente de novo em instantes.")
+    keep = typed if typed is not None else (merged if merged != results else None)
+    return await repository.save_generated(organization_id, client_id, first, metrics, keep, text)
+
+
 def create_marketing_reports_router(repository: ReportRepository | None, *, ask: Ask = default_ask, usage=None,
-                                    today: Callable[[], date] | None = None) -> APIRouter:
+                                    today: Callable[[], date] | None = None, brain: Callable[[str], Ask] | None = None,
+                                    ads_results: AdsResults | None = None) -> APIRouter:
     router = APIRouter(prefix="/v1/marketing/reports", tags=["marketing"])
     now = today or (lambda: datetime.now(BRASILIA).date())
 
@@ -326,18 +361,13 @@ def create_marketing_reports_router(repository: ReportRepository | None, *, ask:
         """Builds (or rebuilds) the client's report for the month: fresh numbers and a new AI text. Results typed
         before are kept unless new ones come in the request."""
         can_write(context)
-        first, last = month_bounds(body.month)
+        first, _last = month_bounds(body.month)
         if first > now():
             raise ApiError(422, "future_month", "Esse mês ainda não começou.")
-        data = await repo().month_data(context.organization_id, body.client_id)
-        metrics = compute_metrics(data["deliverables"], data["feedback"], first, last, now())
-        results = body.results or await repo().stored_results(context.organization_id, body.client_id, first)
         if usage:
             await usage.consume(context, "ai_messages")
-        text = parse_report(await ask(report_prompt(data["client"], data["agency"], month_label(first), metrics, results)))
-        if text is None:
-            raise ApiError(502, "report_unavailable", "A Kiara não conseguiu escrever o relatório agora. Tente de novo em instantes.")
-        saved = await repo().save_generated(context.organization_id, body.client_id, first, metrics, body.results, text)
+        saved = await build_report(repo(), context.organization_id, body.client_id, body.month, body.results,
+                                   brain(context.organization_id) if brain else ask, now(), ads_results)
         return {"report": await repo().get(context.organization_id, saved["id"])}
 
     @router.get("/{report_id}")

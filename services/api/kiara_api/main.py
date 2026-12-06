@@ -65,6 +65,10 @@ from .presencial import PresencialService, create_presencial_router
 from .service_setup import ServiceSetupRepository, create_service_setup_router
 from .marketing import MarketingRepository, create_marketing_public_router, create_marketing_router
 from .marketing_reports import ReportRepository, add_public_report_routes, create_marketing_reports_router
+from .marketing_publishing import PublishingService, create_publishing_router
+from .marketing_ads import AdsService, create_ads_router
+from .marketing_ai import MarketingBrain, create_marketing_ai_router
+from .marketing_autopilot import AutopilotService, create_autopilot_router
 from .team import TeamService, create_team_router
 from .usage import UsageService, create_usage_router
 from .social import SocialRepository, create_social_router
@@ -464,8 +468,9 @@ def create_app(
     app.include_router(create_instagram_content_router())
     app.include_router(create_whatsapp_web_router(WhatsAppWebRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     app.include_router(create_social_router(SocialRepository(PostgresRepository(config.database_url) if config.database_url else None)))
+    minute_ticks = {"attendance": attendance.tick}  # KIARA Marketing joins below when the database is configured
     app.include_router(create_automation_router(AutomationRepository(PostgresRepository(config.database_url) if config.database_url else None),
-                                                also_tick=attendance.tick))
+                                                also_tick=minute_ticks))
     if config.database_url:
         app.include_router(create_unified_inbox_router(UnifiedInboxRepository(PostgresRepository(config.database_url), IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key) if config.integration_encryption_key else None)))
         app.include_router(create_hunter_router(HunterRepository(PostgresRepository(config.database_url)), usage=usage_service, learning=learning_service))
@@ -475,10 +480,25 @@ def create_app(
         app.include_router(create_outreach_router(OutreachAI(growth_db, usage=usage_service)))
         app.include_router(create_presencial_router(PresencialService(growth_db, usage=usage_service)))
         app.include_router(create_service_setup_router(ServiceSetupRepository(growth_db)))
+        marketing_vault = (IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
+                           if config.integration_encryption_key else None)
+        marketing_brain = MarketingBrain(marketing_vault)  # Muse when the agency connected it, Kiara's chain otherwise
         marketing_repository = MarketingRepository(growth_db)
-        app.include_router(create_marketing_router(marketing_repository, usage=usage_service))
+        app.include_router(create_marketing_router(marketing_repository, usage=usage_service, brain=marketing_brain.for_org))
         report_repository = ReportRepository(marketing_repository)
-        app.include_router(create_marketing_reports_router(report_repository, usage=usage_service))
+        ads_service = AdsService(growth_db, marketing_vault)
+        app.include_router(create_marketing_reports_router(report_repository, usage=usage_service, brain=marketing_brain.for_org,
+                                                           ads_results=ads_service.month_results))
+        publishing_service = PublishingService(growth_db, marketing_vault)
+        app.include_router(create_publishing_router(publishing_service))
+        app.include_router(create_ads_router(ads_service))
+        app.include_router(create_marketing_ai_router(marketing_brain))
+        autopilot_service = AutopilotService(growth_db, report_repository, brain=marketing_brain.for_org,
+                                             ads_results=ads_service.month_results)
+        app.include_router(create_autopilot_router(autopilot_service, usage=usage_service))
+        minute_ticks["marketing"] = publishing_service.tick
+        minute_ticks["marketing_autopilot"] = autopilot_service.tick
+        minute_ticks["marketing_ads"] = ads_service.tick
         marketing_public = create_marketing_public_router(marketing_repository)
         add_public_report_routes(marketing_public, report_repository)
         app.include_router(marketing_public)

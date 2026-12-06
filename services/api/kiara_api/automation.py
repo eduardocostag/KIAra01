@@ -825,11 +825,14 @@ def create_automation_router(repository: AutomationRepository, also_tick=None) -
         if not expected or not supplied or not hmac.compare_digest(supplied, expected):
             raise ApiError(401, "worker_unauthorized", "Worker não autorizado.")
         result = await repository.tick(request.state.correlation_id)
-        if also_tick is not None:  # Kiara Atendimento: missed messages and "no answer" timeouts
+        # Other modules that run on the same minute: Kiara Atendimento (missed messages, "no answer" timeouts) and
+        # KIARA Marketing (scheduled posts, autopilot). A dict is read at call time, so modules can join after startup.
+        ticks = also_tick if isinstance(also_tick, dict) else ({"attendance": also_tick} if also_tick is not None else {})
+        for name, run in list(ticks.items()):
             try:
-                result["attendance"] = await also_tick()
-            except Exception:  # noqa: BLE001 - automation results are already done
-                result["attendance"] = {"error": True}
+                result[name] = await run()
+            except Exception:  # noqa: BLE001 - one module's failure must not hide the others
+                result[name] = {"error": True}
         return result
 
     @router.get("/v1/approvals")

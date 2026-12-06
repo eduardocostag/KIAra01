@@ -21,6 +21,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .adapters.postgres import PostgresRepository, _iso, _uuid
@@ -28,6 +29,7 @@ from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
 from .marketing_calendar import commemorative_dates, month_bounds, parse_plan, plan_prompt, publishing_days
+from .marketing_publishing import queue_publish
 
 ClientStatus = Literal["onboarding", "active", "at_risk", "paused", "churned"]
 DeliverableKind = Literal["post", "reels", "stories", "campaign", "ads", "blog", "email", "report", "other"]
@@ -93,6 +95,13 @@ class ClientInput(BaseModel):
         return seen
 
 
+class MediaItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    url: str = Field(min_length=10, max_length=1000, pattern=r"^https://\S+$")
+    type: Literal["image", "video"] = "image"
+    name: str = Field(default="", max_length=200)
+
+
 class DeliverableInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -106,6 +115,11 @@ class DeliverableInput(BaseModel):
     notes: str = Field(default="", max_length=4000)
     preview_url: str = Field(default="", max_length=1000)
     caption: str = Field(default="", max_length=4000)
+    # Automatic publishing (marketing_publishing.py). None keeps what is stored, so a quick status change keeps the files.
+    media: list[MediaItem] | None = Field(default=None, max_length=10)
+    publish_at: datetime | None = None
+    publish_targets: list[Literal["instagram", "facebook"]] | None = None
+    publish_enabled: bool | None = None
 
     @field_validator("preview_url")
     @classmethod
@@ -162,6 +176,11 @@ def _client_row(row: dict[str, Any]) -> dict[str, Any]:
         "monthly_fee_cents": int(row["monthly_fee_cents"]), "status": row["status"], "services": list(row["services"] or []),
         "renewal_date": row["renewal_date"].isoformat() if row["renewal_date"] else None, "goals": row["goals"],
         "notes": row["notes"], "approval_token": row.get("approval_token"),
+        "fb_page_id": row.get("fb_page_id") or "", "fb_page_name": row.get("fb_page_name") or "",
+        "ig_user_id": row.get("ig_user_id") or "", "ig_username": row.get("ig_username") or "",
+        "google_ads_customer_id": row.get("google_ads_customer_id") or "", "google_ads_name": row.get("google_ads_name") or "",
+        "require_approval": bool(row.get("require_approval", True)), "autopilot": row.get("autopilot") or {},
+        "plan": row.get("plan") or {},
         "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
     }
 
@@ -172,6 +191,12 @@ def _deliverable_row(row: dict[str, Any]) -> dict[str, Any]:
         "channel": row["channel"], "due_date": row["due_date"].isoformat() if row["due_date"] else None,
         "status": row["status"], "owner": row["owner"], "notes": row["notes"],
         "preview_url": row.get("preview_url") or "", "caption": row.get("caption") or "",
+        "media": list(row.get("media") or []), "publish_at": _iso(row["publish_at"]) if row.get("publish_at") else None,
+        "publish_targets": list(row.get("publish_targets") or []), "publish_status": row.get("publish_status") or "none",
+        "publish_error": row.get("publish_error") or "",
+        "published_links": {target: (state or {}).get("permalink", "") for target, state in (row.get("publish_result") or {}).items()
+                            if isinstance(state, dict) and state.get("state") == "done"},
+        "published_at": _iso(row["published_at"]) if row.get("published_at") else None,
         "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
     }
 
@@ -184,6 +209,25 @@ DELIVERABLE_COLUMNS = ("client_id", "title", "kind", "channel", "due_date", "sta
 def _feedback_row(row: dict[str, Any]) -> dict[str, Any]:
     return {"id": str(row["id"]), "deliverable_id": str(row["deliverable_id"]), "decision": row["decision"],
             "comment": row["comment"], "author": row["author"], "created_at": _iso(row["created_at"])}
+
+
+def check_publishing(data: "DeliverableInput", client: dict[str, Any]) -> None:
+    """What must be true to schedule a post; said in the agency's words before it fails at publishing time."""
+    targets = set(data.publish_targets or [])
+    if not targets:
+        raise ApiError(422, "publish_targets_missing", "Escolha onde publicar: Instagram, Facebook ou os dois.")
+    if data.publish_at is None:
+        raise ApiError(422, "publish_at_missing", "Escolha o dia e a hora da publicação.")
+    media = data.media or []
+    if "instagram" in targets:
+        if not client.get("ig_user_id"):
+            raise ApiError(422, "instagram_not_linked", "Ligue o Instagram desse cliente em Clientes → Redes sociais.")
+        if not media:
+            raise ApiError(422, "instagram_needs_media", "O Instagram precisa de uma foto ou vídeo anexado.")
+        if data.kind == "stories" and len(media) != 1:
+            raise ApiError(422, "stories_one_media", "Stories levam um arquivo só (foto ou vídeo).")
+    if "facebook" in targets and not client.get("fb_page_id"):
+        raise ApiError(422, "facebook_not_linked", "Ligue a Página do Facebook desse cliente em Clientes → Redes sociais.")
 
 
 def token_hash(token: str) -> str:
@@ -292,6 +336,13 @@ class MarketingRepository:
             await connection.execute(
                 "INSERT INTO marketing_feedback(organization_id,deliverable_id,decision,comment,author) VALUES (%s,%s,%s,%s,%s)",
                 (org, item, decision, comment, author))
+            if decision == "approved":  # scheduled posts go out on time, or right away if the time already passed
+                scheduled = await (await connection.execute(
+                    """UPDATE marketing_deliverables SET publish_status='scheduled' WHERE organization_id=%s AND id=%s
+                       AND publish_status IN ('scheduled','waiting_approval') AND publish_at IS NOT NULL
+                       RETURNING greatest(publish_at, now()) AS due""", (org, item))).fetchone()
+                if scheduled:
+                    await queue_publish(connection, org, item, scheduled["due"])
         return {"ok": True, "decision": decision}
 
     async def save_client(self, organization_id: str, client_id: str | None, data: ClientInput) -> dict[str, Any]:
@@ -311,23 +362,54 @@ class MarketingRepository:
         return _client_row(row)
 
     async def save_deliverable(self, organization_id: str, deliverable_id: str | None, data: DeliverableInput) -> dict[str, Any]:
-        values = [getattr(data, column) for column in DELIVERABLE_COLUMNS]
+        columns = list(DELIVERABLE_COLUMNS)
+        values: list[Any] = [getattr(data, column) for column in DELIVERABLE_COLUMNS]
+        if data.media is not None:
+            columns.append("media")
+            values.append(Jsonb([item.model_dump() for item in data.media]))
+        if data.publish_targets is not None:
+            columns.append("publish_targets")
+            values.append(sorted(set(data.publish_targets)))
+        if data.publish_enabled is not None:
+            columns.append("publish_at")
+            values.append(data.publish_at if data.publish_enabled else None)
         org = _uuid("organization", organization_id)
         async with self._postgres._transaction(organization_id) as connection:
-            exists = await (await connection.execute(
-                "SELECT 1 FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, data.client_id))).fetchone()
-            if not exists:
+            client = await (await connection.execute(
+                "SELECT fb_page_id,ig_user_id FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, data.client_id))).fetchone()
+            if not client:
                 raise ApiError(422, "client_not_found", "Escolha um cliente da sua carteira.")
+            if data.publish_enabled:
+                check_publishing(data, client)
             if deliverable_id is None:
                 row = await (await connection.execute(
-                    f"INSERT INTO marketing_deliverables(organization_id,{','.join(DELIVERABLE_COLUMNS)}) "
-                    f"VALUES (%s,{','.join(['%s'] * len(DELIVERABLE_COLUMNS))}) RETURNING *", (org, *values))).fetchone()
+                    f"INSERT INTO marketing_deliverables(organization_id,{','.join(columns)}) "
+                    f"VALUES (%s,{','.join(['%s'] * len(columns))}) RETURNING *", (org, *values))).fetchone()
             else:
                 row = await (await connection.execute(
-                    f"UPDATE marketing_deliverables SET {','.join(f'{column}=%s' for column in DELIVERABLE_COLUMNS)},updated_at=now() "
+                    f"UPDATE marketing_deliverables SET {','.join(f'{column}=%s' for column in columns)},updated_at=now() "
                     "WHERE organization_id=%s AND id=%s RETURNING *", (*values, org, _parse_id(deliverable_id)))).fetchone()
-        if not row:
-            raise ApiError(404, "deliverable_not_found", "Entrega não encontrada.")
+            if not row:
+                raise ApiError(404, "deliverable_not_found", "Entrega não encontrada.")
+            if data.publish_enabled is not None and row["publish_status"] != "published":
+                if data.publish_enabled:
+                    row = await (await connection.execute(
+                        """UPDATE marketing_deliverables SET publish_status='scheduled',publish_error='',
+                           publish_result=CASE WHEN publish_status='failed' THEN '{}'::jsonb ELSE publish_result END
+                           WHERE organization_id=%s AND id=%s RETURNING *""", (org, row["id"]))).fetchone()
+                    await queue_publish(connection, org, row["id"], row["publish_at"])
+                else:
+                    row = await (await connection.execute(
+                        """UPDATE marketing_deliverables SET publish_status='none',publish_error='' WHERE organization_id=%s AND id=%s
+                           AND publish_status<>'publishing' RETURNING *""", (org, row["id"]))).fetchone() or row
+                    if row["publish_status"] == "none":
+                        await queue_publish(connection, org, row["id"], None)
+            if row["publish_status"] == "waiting_approval" and row["status"] == "approved" and row["publish_at"]:
+                # approved inside the agency (not on the link): the waiting post goes out now, or at its time
+                row = await (await connection.execute(
+                    """UPDATE marketing_deliverables SET publish_status='scheduled' WHERE organization_id=%s AND id=%s
+                       RETURNING *, greatest(publish_at, now()) AS due""", (org, row["id"]))).fetchone()
+                await queue_publish(connection, org, row["id"], row["due"])
         return _deliverable_row(row)
 
     async def plan_context(self, organization_id: str, client_id: str, first: date, last: date) -> dict[str, Any]:
@@ -381,7 +463,11 @@ def _public_item(row: dict[str, Any]) -> dict[str, Any]:
     """What the agency's client sees: never the internal notes or who made it."""
     return {"id": str(row["id"]), "title": row["title"], "kind": row["kind"], "channel": row["channel"],
             "due_date": row["due_date"].isoformat() if row["due_date"] else None,
-            "preview_url": row.get("preview_url") or "", "caption": row.get("caption") or ""}
+            "preview_url": row.get("preview_url") or "", "caption": row.get("caption") or "",
+            "media": [{"url": item.get("url"), "type": item.get("type", "image")} for item in (row.get("media") or [])
+                      if isinstance(item, dict) and item.get("url")],
+            "publish_at": _iso(row["publish_at"]) if row.get("publish_at") else None,
+            "publish_targets": list(row.get("publish_targets") or [])}
 
 
 class DecisionInput(BaseModel):
@@ -444,7 +530,7 @@ def _parse_id(value: str) -> UUID:
 
 
 def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask = default_ask, usage=None,
-                            today: Callable[[], date] | None = None) -> APIRouter:
+                            today: Callable[[], date] | None = None, brain: Callable[[str], Ask] | None = None) -> APIRouter:
     router = APIRouter(prefix="/v1/marketing", tags=["marketing"])
     now = today or (lambda: datetime.now(BRASILIA).date())
 
@@ -502,7 +588,7 @@ def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask 
         if usage:
             await usage.consume(context, "ai_messages", plan_cost(len(days)))
         conversation = plan_prompt(info["client"], info["agency"], days, body.channels, body.focus, commemorations, info["existing"])
-        posts = parse_plan(await ask(conversation), days, body.channels)
+        posts = parse_plan(await (brain(context.organization_id) if brain else ask)(conversation), days, body.channels)
         if not posts:
             raise ApiError(502, "plan_unavailable", "A Kiara não conseguiu montar o calendário agora. Tente de novo em instantes.")
         return {"month": body.month, "posts": posts,

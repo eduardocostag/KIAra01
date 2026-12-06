@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { DELIVERABLE_KIND, formatDate, isImageUrl, monthLabel, type DeliverableKind } from "@/lib/marketing"
 
-type PendingItem = { id: string; title: string; kind: DeliverableKind; channel: string; due_date: string | null; preview_url: string; caption: string }
+type PendingItem = { id: string; title: string; kind: DeliverableKind; channel: string; due_date: string | null; preview_url: string; caption: string
+  media?: { url: string; type: "image" | "video" }[]; publish_at?: string | null; publish_targets?: string[] }
 type Answered = { id: string; deliverable_id: string; decision: "approved" | "changes"; comment: string; author: string; created_at: string; title: string; kind: DeliverableKind }
 export type ApprovalView = { agency: string; client: string; pending: PendingItem[]; answered: Answered[] }
 
@@ -76,14 +77,19 @@ function PendingCard({ token, item, author, onDone }: { token: string; item: Pen
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível enviar.") } finally { setBusy(null) }
   }
 
+  const media = item.media ?? []
   return <li className="overflow-hidden rounded-3xl border bg-card/60">
-    {item.preview_url && isImageUrl(item.preview_url)
+    {media.length ? <div className={cn("grid gap-0.5 bg-black/40", media.length > 1 && "grid-cols-2")}>{media.map((file, index) => file.type === "video"
+      ? <video key={file.url} src={file.url} controls playsInline preload="metadata" className="max-h-[480px] w-full object-contain" aria-label={`Vídeo ${index + 1} de ${item.title}`} />
+      // eslint-disable-next-line @next/next/no-img-element -- the agency's file in Storage
+      : <img key={file.url} src={file.url} alt={`Arte ${index + 1} de ${item.title}`} className="max-h-[480px] w-full object-contain" />)}</div>
+    : item.preview_url && isImageUrl(item.preview_url)
       // eslint-disable-next-line @next/next/no-img-element -- the agency's own link, any host
       ? <a href={item.preview_url} target="_blank" rel="noreferrer noopener"><img src={item.preview_url} alt={`Prévia de ${item.title}`} referrerPolicy="no-referrer" className="max-h-[480px] w-full bg-black/40 object-contain" /></a> : null}
     <div className="space-y-3 p-5">
       <div>
         <h2 className="text-lg font-semibold">{item.title}</h2>
-        <p className="text-xs text-muted-foreground">{DELIVERABLE_KIND[item.kind]}{item.channel ? ` · ${item.channel}` : ""}{item.due_date ? ` · publicar em ${formatDate(item.due_date)}` : ""}</p>
+        <p className="text-xs text-muted-foreground">{DELIVERABLE_KIND[item.kind]}{item.channel ? ` · ${item.channel}` : ""}{item.publish_at ? ` · sai em ${new Date(item.publish_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${item.publish_targets?.length ? ` no ${item.publish_targets.map((target) => target === "instagram" ? "Instagram" : "Facebook").join(" e ")}` : ""} depois da sua aprovação` : item.due_date ? ` · publicar em ${formatDate(item.due_date)}` : ""}</p>
       </div>
       {item.preview_url ? <a href={item.preview_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><ExternalLink className="size-4" aria-hidden="true" />Ver a arte / arquivo</a> : null}
       {item.caption ? <div className="whitespace-pre-wrap rounded-2xl bg-muted/30 p-3 text-sm leading-6">{item.caption}</div> : null}

@@ -7,6 +7,7 @@ import { ApprovalPortal } from "@/components/marketing/approval-portal"
 import { MarketingWorkspace } from "@/components/marketing/marketing-workspace"
 import { ReportEditor } from "@/components/marketing/report-editor"
 import { ReportsWorkspace } from "@/components/marketing/reports-workspace"
+import { IntegrationsWorkspace } from "@/components/marketing/integrations-workspace"
 import { WhatsAppCostsPanel } from "@/components/app-shell/whatsapp-costs"
 import { WhatsAppOfficialPanel } from "@/components/app-shell/whatsapp-official"
 import { ComingSoon } from "@/components/early-access/coming-soon"
@@ -80,6 +81,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "automation-flow") return <AutomationWorkspace />
   // KIARA Marketing screens; the browser check intercepts /api/marketing with sample data.
   if (workspace === "marketing") return <AppShell previewModule="/app/marketing"><MarketingWorkspace view={view === "clients" || view === "deliverables" ? view : "overview"} /></AppShell>
+  if (workspace === "marketing-integrations") return <AppShell previewModule="/app/marketing"><IntegrationsWorkspace /></AppShell>
   if (workspace === "marketing-reports") return <AppShell previewModule="/app/marketing">{view ? <ReportEditor reportId={view} /> : <ReportsWorkspace />}</AppShell>
   if (workspace === "marketing-approval") return <main className="min-h-dvh bg-background px-4 pt-8 sm:px-8"><div className="mx-auto max-w-3xl"><ApprovalPortal token={"x".repeat(43)} reports={[{ id: "r1", month: "2026-11" }]} initial={{ agency: "Agência Norte", client: "Padaria Sol", pending: view === "empty" ? [] : [
     { id: "00000000-0000-4000-8000-000000000001", title: "Carrossel promoção de Natal", kind: "post", channel: "Instagram", due_date: "2026-12-12", preview_url: "https://placehold.co/1080x1080.png", caption: "Natal é na Padaria Sol 🎄\nPanetone artesanal com 20% de desconto até dia 24.\nEncomende pelo WhatsApp!" },

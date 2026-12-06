@@ -31,7 +31,8 @@ async def system_admin_context(context: Annotated[RequestContext, Depends(authen
     return context
 
 
-Provider = Literal["google", "instagram", "instagram_session", "hermes", "mailerfind", "postiz", "chatwoot", "whatsapp_cloud"]
+Provider = Literal["google", "instagram", "instagram_session", "hermes", "mailerfind", "postiz", "chatwoot", "whatsapp_cloud",
+                   "meta_publishing", "google_ads", "meta_ai"]
 ALLOWED_FIELDS = {
     "google": {"developer_token", "client_id", "client_secret", "refresh_token", "customer_id", "login_customer_id", "ga4_property_id"},
     "instagram": {"app_id", "app_secret", "access_token", "instagram_account_id", "page_id", "verify_token"},
@@ -43,7 +44,15 @@ ALLOWED_FIELDS = {
     # Official WhatsApp (Meta Cloud API), written only by whatsapp_cloud.py (Embedded Signup or the client's own Meta app).
     "whatsapp_cloud": {"access_token", "waba_id", "phone_number_id", "verify_token", "pin", "connected_at", "registered",
                        "display_phone_number", "verified_name", "quality_rating", "mode", "app_secret", "base_url"},
+    # KIARA Marketing, written only by marketing_publishing.py / marketing_ads.py: the agency's own Meta System User
+    # token (Facebook Pages + Instagram) and its own Google Cloud OAuth client with the refresh token Google gave it.
+    "meta_publishing": {"access_token", "app_secret", "connected_at", "name", "user_id"},
+    "google_ads": {"client_id", "client_secret", "refresh_token", "login_customer_id", "developer_token", "connected_at",
+                   "oauth_state", "email", "redirect_uri"},
+    # KIARA Marketing, written only by marketing_ai.py: the agency's own Meta Model API key (Muse) for the marketing texts.
+    "meta_ai": {"api_key", "model", "connected_at"},
 }
+MARKETING_PROVIDERS = {"meta_publishing", "google_ads", "meta_ai"}
 
 
 class IntegrationInput(BaseModel):
@@ -115,7 +124,7 @@ class IntegrationRepository:
             row = await (await connection.execute(
                 """SELECT encrypted_credentials FROM integration_credentials
                    WHERE provider=%s AND status!='disabled'
-                     AND (organization_id=%s OR (is_global=true AND provider NOT IN ('chatwoot','postiz')))
+                     AND (organization_id=%s OR (is_global=true AND provider NOT IN ('chatwoot','postiz','meta_publishing','google_ads','meta_ai')))
                    ORDER BY (organization_id=%s) DESC, is_global DESC LIMIT 1""",
                 (provider, _uuid("organization", organization_id), _uuid("organization", organization_id)),
             )).fetchone()
@@ -160,6 +169,9 @@ def _validate_credentials(provider: Provider, credentials: dict[str, str]) -> No
                     {"endpoint_url", "access_token", "client_id"} if provider == "mailerfind" else
                     {"endpoint_url", "api_access_token", "account_id"} if provider == "chatwoot" else
                     {"access_token", "waba_id", "phone_number_id", "verify_token"} if provider == "whatsapp_cloud" else
+                    {"access_token"} if provider == "meta_publishing" else
+                    {"client_id", "client_secret"} if provider == "google_ads" else
+                    {"api_key"} if provider == "meta_ai" else
                     {"endpoint_url", "api_key"})
         missing = required - set(credentials)
         if missing:
@@ -251,6 +263,8 @@ def create_integration_router(repository: IntegrationRepository) -> APIRouter:
             ensure_admin(context)
         if provider == "mailerfind":
             ensure_system_admin(context)
+        if provider in MARKETING_PROVIDERS:  # checked and stored only by KIARA Marketing's own connect flows
+            raise ApiError(422, "use_marketing_integrations", "Conecte essa conta em Marketing → Integrações.")
         return await repository.save(context.organization_id, provider, payload.credentials)
 
     @router.delete("/{provider}", status_code=204)

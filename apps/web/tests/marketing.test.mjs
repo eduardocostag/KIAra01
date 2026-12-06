@@ -55,3 +55,18 @@ test("monthly report defaults to last month until the month is nearly over", () 
   assert.equal(m.defaultReportMonth("2026-12-27"), "2026-12");
   assert.equal(m.RESULT_FIELDS.every((field) => field.key in m.EMPTY_RESULTS), true);
 });
+
+test("photos are padded into Instagram's proportions, never cropped", () => {
+  assert.deepEqual(m.paddedSize(1000, 1000, "post"), { width: 1000, height: 1000 });
+  assert.deepEqual(m.paddedSize(500, 1000, "post"), { width: 800, height: 1000 });
+  assert.deepEqual(m.paddedSize(2000, 500, "post"), { width: 2000, height: 1047 });
+  assert.deepEqual(m.paddedSize(1080, 1080, "stories"), { width: 1080, height: 1920 });
+});
+
+test("publish time goes from the date picker to ISO and back", () => {
+  const iso = m.fromLocalInput("2026-12-24T18:30");
+  assert.ok(iso.endsWith("Z"));
+  assert.equal(m.toLocalInput(iso), "2026-12-24T18:30");
+  assert.equal(m.fromLocalInput(""), null);
+  assert.equal(m.toLocalInput(null), "");
+});

@@ -8,17 +8,26 @@ export const maxDuration = 300
 // Only these KIARA Marketing routes pass through; the proxy checks the account has the module.
 const ID = "[0-9a-f-]{36}"
 const ALLOWED: Record<string, RegExp[]> = {
-  GET: [/^$/, /^reports$/, new RegExp(`^reports/${ID}$`)],
-  POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`), new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/],
-  PUT: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^reports/${ID}$`)],
-  DELETE: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^reports/${ID}$`)],
+  GET: [/^$/, /^reports$/, new RegExp(`^reports/${ID}$`), /^social$/, /^ai$/, /^ads\/google$/,
+    new RegExp(`^clients/${ID}/google-ads/campaigns$`)],
+  POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`),
+    new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/, /^social\/connect$/, /^media\/upload-url$/,
+    new RegExp(`^deliverables/${ID}/publish-now$`), /^ai\/connect$/, /^ads\/google\/setup$/, /^ads\/google\/callback$/,
+    new RegExp(`^clients/${ID}/google-ads/sync$`), new RegExp(`^clients/${ID}/google-ads/campaigns/[0-9]{1,20}/(status|budget)$`),
+    new RegExp(`^clients/${ID}/autopilot/run$`), new RegExp(`^clients/${ID}/marketing-plan$`), /^caption$/],
+  PUT: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^reports/${ID}$`),
+    new RegExp(`^clients/${ID}/channels$`), new RegExp(`^clients/${ID}/google-ads$`), new RegExp(`^clients/${ID}/autopilot$`),
+    new RegExp(`^clients/${ID}/marketing-plan$`)],
+  DELETE: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^clients/${ID}/approval-link$`),
+    new RegExp(`^reports/${ID}$`), /^social\/connect$/, /^ai\/connect$/, /^ads\/google$/],
 }
 
 async function forward(request: Request, { params }: Params, method: string) {
   const path = ((await params).path ?? []).join("/")
   if (!ALLOWED[method]?.some((pattern) => pattern.test(path))) return Response.json({ error: { message: "Rota não encontrada." } }, { status: 404 })
   let body: string | undefined
-  if ((method === "POST" || method === "PUT") && !path.endsWith("/approval-link")) {
+  const bodyless = path.endsWith("/approval-link") || path.endsWith("/publish-now") || path.endsWith("/google-ads/sync") || path.endsWith("/autopilot/run")
+  if ((method === "POST" || method === "PUT") && !bodyless) {
     try { body = JSON.stringify(await request.json()) } catch { return Response.json({ error: { message: "Dados inválidos." } }, { status: 400 }) }
   }
   return kiaraApi(path ? `/v1/marketing/${path}` : "/v1/marketing", { method, ...(body ? { body } : {}) })

@@ -26,6 +26,7 @@ import {
   BriefcaseBusiness,
   CalendarCheck,
   FileBarChart,
+  Plug,
 } from "lucide-react";
 import { KiaraBrand } from "@/components/brand/kiara-brand";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,7 @@ const navConfigs = {
     { href: "/app/marketing/clientes", label: "Clientes", icon: BriefcaseBusiness },
     { href: "/app/marketing/entregas", label: "Entregas", icon: CalendarCheck },
     { href: "/app/marketing/relatorios", label: "Relatórios", icon: FileBarChart },
+    { href: "/app/marketing/integracoes", label: "Integrações", icon: Plug },
   ],
   "/app/chat": [
     { href: "/app/chat", label: "Conversa", icon: MessageCircle },

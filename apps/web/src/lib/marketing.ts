@@ -8,12 +8,95 @@ export type AgencyClient = {
   monthly_fee_cents: number; status: ClientStatus; services: string[]; renewal_date: string | null; goals: string; notes: string
   /** Secret of the client's approval link; null when the agency has not created one. */
   approval_token: string | null
+  /** Accounts the posts go to (marketing_publishing.py) and the Google Ads account (marketing_ads.py). */
+  fb_page_id: string; fb_page_name: string; ig_user_id: string; ig_username: string
+  google_ads_customer_id: string; google_ads_name: string
+  /** Posts wait for the client's OK on the approval link before going out. */
+  require_approval: boolean
+  autopilot: Partial<AutopilotSettings> & AutopilotState
+  plan: Partial<MarketingPlan> & { generated_at?: string; updated_at?: string }
 }
 export type Deliverable = {
   id: string; client_id: string; title: string; kind: DeliverableKind; channel: string; due_date: string | null
   status: DeliverableStatus; owner: string; notes: string
   /** What the client reviews: a link to the art (Canva, Drive, image) and the text to publish. */
   preview_url: string; caption: string
+  /** Automatic publishing: files (public links), when and where; status filled by the worker. */
+  media: MediaItem[]; publish_at: string | null; publish_targets: PublishTarget[]; publish_status: PublishStatus
+  publish_error: string; published_links: Partial<Record<PublishTarget, string>>; published_at: string | null
+}
+export type MediaItem = { url: string; type: "image" | "video"; name?: string }
+export type PublishTarget = "instagram" | "facebook"
+export type PublishStatus = "none" | "scheduled" | "waiting_approval" | "publishing" | "published" | "failed"
+
+export const PUBLISH_STATUS: Record<PublishStatus, { label: string; tone: string }> = {
+  none: { label: "Não agendado", tone: "border-white/15 bg-white/5 text-muted-foreground" },
+  scheduled: { label: "Agendado", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
+  waiting_approval: { label: "Esperando o cliente aprovar", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
+  publishing: { label: "Publicando…", tone: "border-violet-400/30 bg-violet-400/10 text-violet-300" },
+  published: { label: "Publicado", tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" },
+  failed: { label: "Falhou", tone: "border-red-400/30 bg-red-400/10 text-red-300" },
+}
+export const TARGET_LABEL: Record<PublishTarget, string> = { instagram: "Instagram", facebook: "Facebook" }
+
+export type AutopilotSettings = {
+  enabled: boolean; posts_per_week: number; channels: string[]; focus: string; generate_art: boolean
+  publish_targets: PublishTarget[]; publish_time: string; plan_day: number; monthly_report: boolean
+}
+export type AutopilotState = { planned_month?: string; reported_month?: string; last_run_at?: string; last_result?: string; last_error?: string }
+export const DEFAULT_AUTOPILOT: AutopilotSettings = {
+  enabled: false, posts_per_week: 3, channels: ["Instagram"], focus: "", generate_art: true, publish_targets: [],
+  publish_time: "18:00", plan_day: 20, monthly_report: true,
+}
+export type MarketingPlan = {
+  summary: string; audience: string; positioning: string; pillars: { name: string; description: string }[]
+  channels: { name: string; role: string; frequency: string }[]; goals: string[]; kpis: string[]
+  ads_budget: string; ads_strategy: string; next_90_days: string[]
+}
+export type SocialAccount = { page_id: string; page_name: string; ig_user_id: string; ig_username: string; ig_picture: string }
+export type SocialStatus = { connected: boolean; vault: boolean; name?: string; connected_at?: string; accounts: SocialAccount[]; problem?: string }
+export type AdsAccount = { customer_id: string; name: string; currency: string }
+export type AdsStatus = {
+  vault: boolean; configured: boolean; connected: boolean; client_id: string; login_customer_id: string; has_developer_token: boolean
+  connected_at: string; accounts: AdsAccount[]; problem: string; api_version: string
+}
+export type AdsCampaign = {
+  campaign_id: string; name: string; status: string; channel: string; budget_id: string; daily_budget_cents: number
+  month: string; cost_cents: number; impressions: number; clicks: number; conversions: number; synced_at: string
+}
+export type AdsCampaigns = {
+  customer_id: string; name: string; campaigns: AdsCampaign[]; synced_at: string | null
+  totals: { cost_cents: number; clicks: number; impressions: number; conversions: number; daily_budget_cents: number }
+}
+export type AiStatus = { connected: boolean; vault: boolean; model: string; connected_at: string }
+
+/** "2026-12-07T21:00:00+00:00" → value for <input type="datetime-local"> in the browser's time zone. */
+export function toLocalInput(iso: string | null): string {
+  if (!iso) return ""
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+/** datetime-local value (browser time) → ISO with the offset, or null. */
+export function fromLocalInput(value: string): string | null {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+export function formatDateTime(iso: string | null): string {
+  if (!iso) return ""
+  return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+}
+
+/** Instagram takes JPEG between 4:5 and 1.91:1 (stories 9:16): the browser pads the picture before upload. */
+export function paddedSize(width: number, height: number, kind: string): { width: number; height: number } {
+  const [low, high] = kind === "stories" ? [0.5625, 0.5625] : [0.8, 1.91]
+  const ratio = width / height
+  if (ratio < low) return { width: Math.round(height * low), height }
+  if (ratio > high) return { width, height: Math.round(width / high) }
+  return { width, height }
 }
 export type Feedback = { id: string; deliverable_id: string; decision: "approved" | "changes"; comment: string; author: string; created_at: string }
 export type MarketingSummary = {

@@ -209,7 +209,7 @@ async def test_chatwoot_credentials_remain_encrypted_and_org_scoped():
     assert await repo.credentials_for("11111111-1111-1111-1111-111111111111", "chatwoot") is None
     sql, args = observations[0]
     assert args[0] == "chatwoot"
-    assert "provider NOT IN ('chatwoot','postiz')" in sql
+    assert "provider NOT IN ('chatwoot','postiz'," in sql
     encrypted = repo._cipher.encrypt(b'{"api_access_token":"synthetic"}').decode()
     assert "synthetic" not in encrypted
     assert repo.decrypt_for_provider(encrypted) == {"api_access_token": "synthetic"}

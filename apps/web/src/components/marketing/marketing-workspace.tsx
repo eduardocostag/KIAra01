@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
-  AlertTriangle, BriefcaseBusiness, CalendarClock, CalendarCheck, Check, CircleDollarSign, Clock3, Copy, ExternalLink, Link2,
+  AlertTriangle, Bot, BriefcaseBusiness, CalendarClock, CalendarCheck, Check, CircleDollarSign, Clock3, Copy, ExternalLink, Link2,
   ChevronLeft, ChevronRight, Columns3, LoaderCircle, MessageCircle, MessageSquareWarning, Pencil, Plus, RefreshCw, Search, Sparkles,
   Trash2, TrendingUp, UserRoundCheck, UsersRound, type LucideIcon,
 } from "lucide-react"
@@ -14,8 +14,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { CaptionButton, PublishingSection, PublishStatusPill, type PublishForm } from "@/components/marketing/publishing-panel"
+import { ClientAutomationDialog } from "@/components/marketing/client-automation"
 import {
-  addDays, approvalUrl, CHANNELS, CLIENT_STATUS, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, formatMoney, isLate, parseMoney,
+  addDays, approvalUrl, CHANNELS, CLIENT_STATUS, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, formatMoney, fromLocalInput, isLate, parseMoney, toLocalInput,
   monthGrid, monthLabel, SERVICE_SUGGESTIONS, shiftMonth, todayIso, whatsappLink,
   type AgencyClient, type ContentPlan, type PlanPost, type ClientStatus, type Deliverable, type DeliverableKind, type DeliverableStatus, type Feedback, type MarketingData,
 } from "@/lib/marketing"
@@ -42,6 +44,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
   const [deliverableForm, setDeliverableForm] = useState<Deliverable | { client_id?: string } | null>(null)
   const [linkFor, setLinkFor] = useState<string | null>(null)
   const [planOpen, setPlanOpen] = useState(false)
+  const [automationFor, setAutomationFor] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -78,13 +81,15 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
     {!data ? (loading ? <LoadingCards /> : null) : view === "overview"
       ? <Overview data={data} onNewClient={() => setClientForm("new")} onOpen={setDeliverableForm} />
       : view === "clients"
-        ? <Clients data={data} onEdit={setClientForm} onNew={() => setClientForm("new")} onNewDeliverable={(clientId) => setDeliverableForm({ client_id: clientId })} onLink={setLinkFor} />
+        ? <Clients data={data} onEdit={setClientForm} onNew={() => setClientForm("new")} onNewDeliverable={(clientId) => setDeliverableForm({ client_id: clientId })} onLink={setLinkFor} onAutomation={setAutomationFor} />
         : <Deliverables data={data} onEdit={setDeliverableForm} onStatus={quickStatus} onNewClient={() => setClientForm("new")} />}
     {clientForm ? <ClientDialog client={clientForm === "new" ? null : clientForm} onClose={() => setClientForm(null)} onSaved={() => { setClientForm(null); void load() }} /> : null}
     {planOpen && data ? <ContentPlanDialog clients={data.clients} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); void load() }} /> : null}
     {linkFor && data?.clients.some((client) => client.id === linkFor) ? <ApprovalLinkDialog client={data.clients.find((client) => client.id === linkFor)!}
       waiting={data.deliverables.filter((item) => item.client_id === linkFor && item.status === "review").length}
       onClose={() => setLinkFor(null)} onChanged={() => void load()} /> : null}
+    {automationFor && data?.clients.some((client) => client.id === automationFor) ? <ClientAutomationDialog client={data.clients.find((client) => client.id === automationFor)!}
+      onClose={() => setAutomationFor(null)} onChanged={() => void load()} /> : null}
     {deliverableForm && data ? <DeliverableDialog item={deliverableForm} clients={data.clients} feedback={data.feedback} onClose={() => setDeliverableForm(null)} onSaved={() => { setDeliverableForm(null); void load() }} /> : null}
   </div>
 }
@@ -188,7 +193,7 @@ function StatusPill({ status }: { status: ClientStatus }) {
   return <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", info.tone)}>{info.label}</span>
 }
 
-function Clients({ data, onEdit, onNew, onNewDeliverable, onLink }: { data: MarketingData; onEdit: (client: AgencyClient) => void; onNew: () => void; onNewDeliverable: (clientId: string) => void; onLink: (clientId: string) => void }) {
+function Clients({ data, onEdit, onNew, onNewDeliverable, onLink, onAutomation }: { data: MarketingData; onEdit: (client: AgencyClient) => void; onNew: () => void; onNewDeliverable: (clientId: string) => void; onLink: (clientId: string) => void; onAutomation: (clientId: string) => void }) {
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<ClientStatus | "all">("all")
   const open = useMemo(() => {
@@ -225,8 +230,15 @@ function Clients({ data, onEdit, onNew, onNewDeliverable, onLink }: { data: Mark
             <div><dt className="text-muted-foreground">Entregas abertas</dt><dd className={cn(late && "text-red-300")}>{open.get(client.id) ?? 0}{late ? ` · ${late} atrasada(s)` : ""}</dd></div>
             {client.contact_name || client.contact_phone ? <div className="col-span-2"><dt className="text-muted-foreground">Contato</dt><dd className="truncate">{[client.contact_name, client.contact_phone].filter(Boolean).join(" · ")}</dd></div> : null}
           </dl>
-          <div className="mt-auto flex gap-2 pt-4">
+          <div className="mt-3 flex flex-wrap gap-1 text-[11px]">
+            <span className={cn("rounded-md px-1.5 py-0.5", client.ig_user_id ? "bg-pink-400/10 text-pink-200" : "bg-muted/40 text-muted-foreground")}>{client.ig_username ? `@${client.ig_username}` : client.ig_user_id ? "Instagram ligado" : "Instagram não ligado"}</span>
+            <span className={cn("rounded-md px-1.5 py-0.5", client.fb_page_id ? "bg-sky-400/10 text-sky-200" : "bg-muted/40 text-muted-foreground")}>{client.fb_page_id ? "Facebook ligado" : "Facebook não ligado"}</span>
+            {client.google_ads_customer_id ? <span className="rounded-md bg-amber-400/10 px-1.5 py-0.5 text-amber-200">Google Ads</span> : null}
+            {client.autopilot?.enabled ? <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-primary">Piloto automático</span> : null}
+          </div>
+          <div className="mt-auto flex flex-wrap gap-2 pt-4">
             <Button size="sm" variant="outline" onClick={() => onEdit(client)}><Pencil />Editar</Button>
+            <Button size="sm" onClick={() => onAutomation(client.id)}><Bot />Automação</Button>
             <Button size="sm" variant="ghost" onClick={() => onNewDeliverable(client.id)}><Plus />Entrega</Button>
             <Button size="sm" variant="ghost" onClick={() => onLink(client.id)} className={cn(client.approval_token && "text-primary")}><Link2 />Aprovação</Button>
           </div>
@@ -277,6 +289,11 @@ function Deliverables({ data, onEdit, onStatus, onNewClient }: { data: Marketing
                 <span className="block text-sm font-medium">{item.title}</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">{names.get(item.client_id)} · {DELIVERABLE_KIND[item.kind]}{item.channel ? ` · ${item.channel}` : ""}</span>
                 <span className={cn("mt-1 block text-xs", late ? "text-red-300" : "text-muted-foreground")}>{late ? "Atrasada · " : ""}{formatDate(item.due_date)}{item.owner ? ` · ${item.owner}` : ""}</span>
+                {item.media?.length ? <span className="mt-1.5 flex gap-1">{item.media.slice(0, 4).map((media) => media.type === "image"
+                  // eslint-disable-next-line @next/next/no-img-element -- public file in Storage
+                  ? <img key={media.url} src={media.url} alt="" className="size-9 rounded-md object-cover" loading="lazy" />
+                  : <span key={media.url} className="grid size-9 place-items-center rounded-md bg-muted text-[10px]">vídeo</span>)}</span> : null}
+                <PublishStatusPill status={item.publish_status ?? "none"} className="mt-1.5" />
                 {latest.get(item.id)?.decision === "changes" && item.status !== "approved" && item.status !== "published"
                   ? <span className="mt-1.5 block rounded-lg bg-amber-400/10 px-2 py-1 text-xs text-amber-200"><MessageSquareWarning className="mr-1 inline size-3.5" aria-hidden="true" />Cliente pediu: {latest.get(item.id)!.comment}</span> : null}
               </button>
@@ -508,8 +525,14 @@ function DeliverableDialog({ item, clients, feedback, onClose, onSaved }: { item
     channel: existing?.channel ?? "Instagram", due_date: existing?.due_date ?? "", status: existing?.status ?? "todo" as DeliverableStatus,
     owner: existing?.owner ?? "", notes: existing?.notes ?? "", preview_url: existing?.preview_url ?? "", caption: existing?.caption ?? "",
   })
+  const [publish, setPublish] = useState<PublishForm>({
+    media: existing?.media ?? [], publish_targets: existing?.publish_targets ?? [],
+    publish_enabled: Boolean(existing?.publish_at) && existing?.publish_status !== "none",
+    publish_at: toLocalInput(existing?.publish_at ?? null) || (existing?.due_date ? `${existing.due_date}T18:00` : ""),
+  })
   const history = existing ? feedback.filter((entry) => entry.deliverable_id === existing.id) : []
-  const linked = clients.find((client) => client.id === form.client_id)?.approval_token
+  const selected = clients.find((client) => client.id === form.client_id)
+  const linked = selected?.approval_token
   const [busy, setBusy] = useState<"save" | "delete" | null>(null)
   const [error, setError] = useState("")
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((current) => ({ ...current, [key]: value }))
@@ -517,9 +540,14 @@ function DeliverableDialog({ item, clients, feedback, onClose, onSaved }: { item
   async function save(event: React.FormEvent) {
     event.preventDefault()
     if (!form.title.trim()) return setError("Informe o que será entregue.")
+    const publishAt = fromLocalInput(publish.publish_at)
+    if (publish.publish_enabled && !publishAt) return setError("Escolha o dia e a hora da publicação.")
     setBusy("save"); setError("")
     try {
-      await call(existing ? `/deliverables/${existing.id}` : "/deliverables", { method: existing ? "PUT" : "POST", body: JSON.stringify({ ...form, preview_url: form.preview_url.trim(), due_date: form.due_date || null }) })
+      await call(existing ? `/deliverables/${existing.id}` : "/deliverables", { method: existing ? "PUT" : "POST", body: JSON.stringify({
+        ...form, preview_url: form.preview_url.trim(), due_date: form.due_date || null,
+        media: publish.media, publish_targets: publish.publish_targets, publish_enabled: publish.publish_enabled, publish_at: publishAt,
+      }) })
       onSaved()
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível salvar.") } finally { setBusy(null) }
   }
@@ -550,7 +578,9 @@ function DeliverableDialog({ item, clients, feedback, onClose, onSaved }: { item
         </select></Field>
         <Field label="Responsável na agência" htmlFor="dl-owner" className="sm:col-span-2"><Input id="dl-owner" value={form.owner} onChange={(event) => set("owner", event.target.value)} maxLength={80} placeholder="Ex.: Ana (design)" /></Field>
         <Field label="Link da arte ou arquivo (o cliente vê)" htmlFor="dl-preview" className="sm:col-span-2"><Input id="dl-preview" type="url" value={form.preview_url} onChange={(event) => set("preview_url", event.target.value)} maxLength={1000} placeholder="https://… (Canva, Drive, imagem)" /></Field>
-        <Field label="Texto / legenda para aprovar (o cliente vê)" htmlFor="dl-caption" className="sm:col-span-2"><Textarea id="dl-caption" value={form.caption} onChange={(event) => set("caption", event.target.value)} maxLength={4000} rows={3} placeholder="A legenda como vai ser publicada" /></Field>
+        <div className="space-y-1.5 sm:col-span-2"><div className="flex flex-wrap items-center justify-between gap-1"><Label htmlFor="dl-caption">Texto / legenda (o cliente vê e é o que vai publicado)</Label>
+          <CaptionButton clientId={form.client_id} title={form.title} kind={form.kind} channel={form.channel} idea={form.notes} current={form.caption} onCaption={(caption) => set("caption", caption)} /></div><Textarea id="dl-caption" value={form.caption} onChange={(event) => set("caption", event.target.value)} maxLength={4000} rows={3} placeholder="A legenda como vai ser publicada" /></div>
+        <PublishingSection client={selected} kind={form.kind} existing={existing} form={publish} onChange={(patch) => setPublish((current) => ({ ...current, ...patch }))} onPublished={onSaved} />
         <Field label="Briefing e observações internas" htmlFor="dl-notes" className="sm:col-span-2"><Textarea id="dl-notes" value={form.notes} onChange={(event) => set("notes", event.target.value)} maxLength={4000} rows={2} placeholder="Objetivo, referências… (o cliente não vê)" /></Field>
         {form.status === "review" ? <p className="rounded-xl bg-primary/10 p-3 text-xs text-muted-foreground sm:col-span-2">{linked
           ? "Na etapa Aprovação do cliente, esta peça aparece no link de aprovação do cliente."
