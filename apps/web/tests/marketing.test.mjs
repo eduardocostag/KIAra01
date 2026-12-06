@@ -26,3 +26,13 @@ test("dates and lateness", () => {
   assert.equal(m.isLate({ due_date: "2026-12-05", status: "review" }, "2026-12-05"), false);
   assert.equal(m.isLate({ due_date: null, status: "todo" }, "2026-12-05"), false);
 });
+
+test("approval link helpers", () => {
+  assert.equal(m.approvalUrl("https://kiaraleads.com.br/", "abc"), "https://kiaraleads.com.br/aprovar/abc");
+  assert.equal(m.whatsappLink("(51) 99999-1234", "Oi & tchau"), "https://wa.me/5551999991234?text=Oi%20%26%20tchau");
+  assert.equal(m.whatsappLink("+55 51 99999-1234", "x"), "https://wa.me/5551999991234?text=x");
+  assert.equal(m.whatsappLink("", "x"), null);
+  assert.equal(m.isImageUrl("https://cdn.site.com/arte.PNG?v=2"), true);
+  assert.equal(m.isImageUrl("https://www.canva.com/design/abc/view"), false);
+  assert.equal(m.isImageUrl("http://site.com/a.png"), false);
+});

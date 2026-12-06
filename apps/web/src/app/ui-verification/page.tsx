@@ -3,6 +3,7 @@ import { WhatsAppInbox, WhatsAppSectionShell } from "@/components/app-shell/what
 import { AppShell } from "@/components/app-shell/app-shell"
 import { InboxHub } from "@/components/app-shell/inbox-hub"
 import { notFound } from "next/navigation"
+import { ApprovalPortal } from "@/components/marketing/approval-portal"
 import { WhatsAppCostsPanel } from "@/components/app-shell/whatsapp-costs"
 import { WhatsAppOfficialPanel } from "@/components/app-shell/whatsapp-official"
 import { ComingSoon } from "@/components/early-access/coming-soon"
@@ -74,6 +75,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "welcome") return <div className="min-h-dvh"><WelcomeTour userId={`preview-${view ?? "x"}`} modules={view === "client" ? ["leads"] : ["leads", "chat"]} /></div>
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
+  if (workspace === "marketing-approval") return <main className="min-h-dvh bg-background px-4 pt-8 sm:px-8"><div className="mx-auto max-w-3xl"><ApprovalPortal token={"x".repeat(43)} initial={{ agency: "Agência Norte", client: "Padaria Sol", pending: view === "empty" ? [] : [
+    { id: "00000000-0000-4000-8000-000000000001", title: "Carrossel promoção de Natal", kind: "post", channel: "Instagram", due_date: "2026-12-12", preview_url: "https://placehold.co/1080x1080.png", caption: "Natal é na Padaria Sol 🎄\nPanetone artesanal com 20% de desconto até dia 24.\nEncomende pelo WhatsApp!" },
+    { id: "00000000-0000-4000-8000-000000000002", title: "Reels bastidores da fornada", kind: "reels", channel: "Instagram", due_date: "2026-12-15", preview_url: "https://drive.google.com/file/d/abc/view", caption: "Às 5h da manhã o forno já está quente." }],
+    answered: [{ id: "f1", deliverable_id: "d0", decision: "changes", comment: "Trocar a foto por uma da fachada", author: "Marina", created_at: "2026-12-03T14:00:00Z", title: "Post horário de fim de ano", kind: "post" }] }} /></div></main>
   if (workspace === "guide") return <div className="min-h-dvh"><ModuleGuide userId="preview" previewPath={view ?? "/app/leads"} /></div>
   if (workspace === "attendance-home") return <AttendanceHome hasWhatsApp={view !== "no-whatsapp"} />
   if (workspace === "attendance-flow" && view) return <FlowEditor flowId={view} hasWhatsApp />

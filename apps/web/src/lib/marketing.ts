@@ -6,17 +6,22 @@ export type DeliverableStatus = "todo" | "production" | "review" | "approved" | 
 export type AgencyClient = {
   id: string; name: string; segment: string; contact_name: string; contact_phone: string; contact_email: string
   monthly_fee_cents: number; status: ClientStatus; services: string[]; renewal_date: string | null; goals: string; notes: string
+  /** Secret of the client's approval link; null when the agency has not created one. */
+  approval_token: string | null
 }
 export type Deliverable = {
   id: string; client_id: string; title: string; kind: DeliverableKind; channel: string; due_date: string | null
   status: DeliverableStatus; owner: string; notes: string
+  /** What the client reviews: a link to the art (Canva, Drive, image) and the text to publish. */
+  preview_url: string; caption: string
 }
+export type Feedback = { id: string; deliverable_id: string; decision: "approved" | "changes"; comment: string; author: string; created_at: string }
 export type MarketingSummary = {
   active_clients: number; monthly_revenue_cents: number; average_fee_cents: number; at_risk_clients: number
   renewals_next_30_days: number; open_deliverables: number; late_deliverables: number; due_this_week: number
   waiting_approval: number; late_by_client: Record<string, number>
 }
-export type MarketingData = { clients: AgencyClient[]; deliverables: Deliverable[]; summary: MarketingSummary }
+export type MarketingData = { clients: AgencyClient[]; deliverables: Deliverable[]; feedback: Feedback[]; summary: MarketingSummary }
 
 export const CLIENT_STATUS: Record<ClientStatus, { label: string; tone: string }> = {
   onboarding: { label: "Implantação", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
@@ -72,4 +77,21 @@ export function formatDate(iso: string | null): string {
 
 export function isLate(item: Pick<Deliverable, "due_date" | "status">, today: string): boolean {
   return Boolean(item.due_date) && item.due_date! < today && item.status !== "approved" && item.status !== "published"
+}
+
+/** A direct picture link (shown inline on the approval page); Canva, Drive and the like open in a new tab. */
+export function isImageUrl(url: string): boolean {
+  return /^https:\/\/\S+\.(png|jpe?g|webp|gif|avif)(\?\S*)?$/i.test(url)
+}
+
+export function approvalUrl(origin: string, token: string): string {
+  return `${origin.replace(/\/$/, "")}/aprovar/${token}`
+}
+
+/** wa.me link with the message; Brazilian numbers without the country code get 55. Null when there is no number. */
+export function whatsappLink(phone: string, text: string): string | null {
+  let digits = phone.replace(/\D/g, "")
+  if (!digits) return null
+  if (digits.length === 10 || digits.length === 11) digits = `55${digits}`
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
 }

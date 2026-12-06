@@ -57,3 +57,63 @@ def test_migration_matches_the_allowed_values():
     for values in (mk.ClientStatus, mk.DeliverableKind, mk.DeliverableStatus):
         for value in values.__args__:
             assert f"'{value}'" in sql
+
+
+def test_preview_link_and_client_text():
+    data = mk.DeliverableInput.model_validate({"client_id": CLIENT, "title": "Post", "preview_url": " https://canva.com/d/abc ", "caption": " Oi "})
+    assert data.preview_url == "https://canva.com/d/abc" and data.caption == "Oi"
+    for bad in ("javascript:alert(1)", "canva.com/x", "https://a b"):
+        with pytest.raises(ValidationError):
+            mk.DeliverableInput.model_validate({"client_id": CLIENT, "title": "Post", "preview_url": bad})
+
+
+class FakeRepository:
+    def __init__(self):
+        self.calls = []
+
+    async def public_view(self, token):
+        self.calls.append(("view", token))
+        return {"agency": "Agência X", "client": "Padaria", "pending": [], "answered": []}
+
+    async def public_decide(self, token, deliverable_id, decision, comment, author):
+        self.calls.append(("decide", token, deliverable_id, decision, comment, author))
+        return {"ok": True, "decision": decision}
+
+
+def public_client(repository):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from kiara_api.http.errors import ApiError
+
+    app = FastAPI()
+
+    @app.exception_handler(ApiError)
+    async def _error(_request, error):  # same shape the real app answers
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"error": {"message": str(error)}}, status_code=getattr(error, "status_code", 400))
+
+    app.include_router(mk.create_marketing_public_router(repository))
+    return TestClient(app)
+
+
+def test_public_approval_needs_no_login_and_changes_need_a_comment():
+    repository = FakeRepository()
+    client = public_client(repository)
+    token = "a" * 43
+    assert client.get(f"/v1/public/marketing/approvals/{token}").json()["client"] == "Padaria"
+    path = f"/v1/public/marketing/approvals/{token}/deliverables/{CLIENT}"
+    assert client.post(path, json={"decision": "changes", "comment": "  "}).status_code == 422
+    assert client.post(path, json={"decision": "maybe"}).status_code == 422
+    answer = client.post(path, json={"decision": "changes", "comment": " Trocar a foto ", "author": "Ana"})
+    assert answer.status_code == 200 and repository.calls[-1] == ("decide", token, CLIENT, "changes", "Trocar a foto", "Ana")
+    assert client.post(path, json={"decision": "approved"}).json()["decision"] == "approved"
+
+
+def test_link_secret_is_stored_only_as_a_hash_in_the_shared_index():
+    assert mk.token_hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert mk.TOKEN_PATTERN.match("x" * 43) and not mk.TOKEN_PATTERN.match("x" * 10) and not mk.TOKEN_PATTERN.match("../" * 15)
+    sql = (Path(__file__).parents[1] / "migrations" / "0042_marketing_approvals.sql").read_text(encoding="utf-8")
+    assert sql.lstrip().startswith("BEGIN;") and sql.rstrip().endswith("COMMIT;")
+    assert "token_hash text PRIMARY KEY" in sql and "FOR SELECT TO %I USING (true)" in sql
+    assert "'approved', 'changes'" in sql

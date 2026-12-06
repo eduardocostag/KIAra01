@@ -4,14 +4,22 @@ An agency sells recurring work to many clients. This keeps its client portfolio 
 what it manages) and the deliveries it owes each client (posts, reels, campaigns, reports) with due date and approval
 status, and sums up what the owner checks every morning: recurring revenue, late deliveries, clients at risk and
 contracts about to renew. Stored in marketing_clients and marketing_deliverables (migration 0041).
+
+Approval link (migration 0042): each client gets one secret link, no login, where it sees what waits for its
+approval (link to the art and the text) and approves or asks for changes. The answer moves the delivery
+(approved, or back to production) and is kept in marketing_feedback for the agency.
 """
 from __future__ import annotations
 
+import hashlib
+import re
+import secrets
 from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .adapters.postgres import PostgresRepository, _iso, _uuid
@@ -28,6 +36,8 @@ BILLED_STATUSES = {"onboarding", "active", "at_risk"}
 DONE_STATUSES = {"approved", "published"}
 RENEWAL_WINDOW_DAYS = 30
 WRITE_ROLES = {"owner", "admin", "operator"}
+TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
+Decision = Literal["approved", "changes"]
 
 
 def _clean(value: str) -> str:
@@ -83,6 +93,16 @@ class DeliverableInput(BaseModel):
     status: DeliverableStatus = "todo"
     owner: str = Field(default="", max_length=80)
     notes: str = Field(default="", max_length=4000)
+    preview_url: str = Field(default="", max_length=1000)
+    caption: str = Field(default="", max_length=4000)
+
+    @field_validator("preview_url")
+    @classmethod
+    def _url(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.match(r"^https?://\S+$", value):
+            raise ValueError("O link da arte precisa começar com https://")
+        return value
 
     @field_validator("title")
     @classmethod
@@ -91,7 +111,7 @@ class DeliverableInput(BaseModel):
             raise ValueError("Informe o que será entregue.")
         return value.strip()
 
-    @field_validator("channel", "owner", "notes")
+    @field_validator("channel", "owner", "notes", "caption")
     @classmethod
     def _strip(cls, value: str) -> str:
         return _clean(value)
@@ -130,7 +150,8 @@ def _client_row(row: dict[str, Any]) -> dict[str, Any]:
         "contact_phone": row["contact_phone"], "contact_email": row["contact_email"],
         "monthly_fee_cents": int(row["monthly_fee_cents"]), "status": row["status"], "services": list(row["services"] or []),
         "renewal_date": row["renewal_date"].isoformat() if row["renewal_date"] else None, "goals": row["goals"],
-        "notes": row["notes"], "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
+        "notes": row["notes"], "approval_token": row.get("approval_token"),
+        "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
     }
 
 
@@ -139,13 +160,23 @@ def _deliverable_row(row: dict[str, Any]) -> dict[str, Any]:
         "id": str(row["id"]), "client_id": str(row["client_id"]), "title": row["title"], "kind": row["kind"],
         "channel": row["channel"], "due_date": row["due_date"].isoformat() if row["due_date"] else None,
         "status": row["status"], "owner": row["owner"], "notes": row["notes"],
+        "preview_url": row.get("preview_url") or "", "caption": row.get("caption") or "",
         "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
     }
 
 
 CLIENT_COLUMNS = ("name", "segment", "contact_name", "contact_phone", "contact_email", "monthly_fee_cents", "status",
                   "services", "renewal_date", "goals", "notes")
-DELIVERABLE_COLUMNS = ("client_id", "title", "kind", "channel", "due_date", "status", "owner", "notes")
+DELIVERABLE_COLUMNS = ("client_id", "title", "kind", "channel", "due_date", "status", "owner", "notes", "preview_url", "caption")
+
+
+def _feedback_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {"id": str(row["id"]), "deliverable_id": str(row["deliverable_id"]), "decision": row["decision"],
+            "comment": row["comment"], "author": row["author"], "created_at": _iso(row["created_at"])}
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 class MarketingRepository:
@@ -160,7 +191,97 @@ class MarketingRepository:
             items = await (await connection.execute(
                 """SELECT * FROM marketing_deliverables WHERE organization_id=%s
                    ORDER BY due_date NULLS LAST, created_at LIMIT 2000""", (org,))).fetchall()
-        return {"clients": [_client_row(row) for row in clients], "deliverables": [_deliverable_row(row) for row in items]}
+            feedback = await (await connection.execute(
+                "SELECT * FROM marketing_feedback WHERE organization_id=%s ORDER BY created_at DESC LIMIT 500", (org,))).fetchall()
+        return {"clients": [_client_row(row) for row in clients], "deliverables": [_deliverable_row(row) for row in items],
+                "feedback": [_feedback_row(row) for row in feedback]}
+
+    async def create_link(self, organization_id: str, client_id: str) -> dict[str, Any]:
+        """A new secret link for the client; the previous one stops working."""
+        token = secrets.token_urlsafe(32)
+        org, client = _uuid("organization", organization_id), _parse_id(client_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                "UPDATE marketing_clients SET approval_token=%s,updated_at=now() WHERE organization_id=%s AND id=%s RETURNING *",
+                (token, org, client))).fetchone()
+            if not row:
+                raise ApiError(404, "client_not_found", "Cliente não encontrado.")
+            await connection.execute("DELETE FROM marketing_approval_links WHERE organization_id=%s AND client_id=%s", (org, client))
+            await connection.execute(
+                "INSERT INTO marketing_approval_links(token_hash,organization_id,client_id) VALUES (%s,%s,%s)",
+                (token_hash(token), org, client))
+        return _client_row(row)
+
+    async def revoke_link(self, organization_id: str, client_id: str) -> dict[str, Any]:
+        org, client = _uuid("organization", organization_id), _parse_id(client_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                "UPDATE marketing_clients SET approval_token=NULL,updated_at=now() WHERE organization_id=%s AND id=%s RETURNING *",
+                (org, client))).fetchone()
+            if not row:
+                raise ApiError(404, "client_not_found", "Cliente não encontrado.")
+            await connection.execute("DELETE FROM marketing_approval_links WHERE organization_id=%s AND client_id=%s", (org, client))
+        return _client_row(row)
+
+    async def _resolve(self, token: str) -> tuple[str, UUID]:
+        """The workspace and client of a link, found before entering the workspace. Unknown links look the same as revoked ones."""
+        if not TOKEN_PATTERN.match(token or ""):
+            raise ApiError(404, "approval_link_not_found", "Este link de aprovação não existe ou foi desativado pela agência.")
+        async with await self._postgres._connect(row_factory=dict_row) as connection:
+            row = await (await connection.execute(
+                "SELECT organization_id,client_id FROM marketing_approval_links WHERE token_hash=%s", (token_hash(token),))).fetchone()
+        if not row:
+            raise ApiError(404, "approval_link_not_found", "Este link de aprovação não existe ou foi desativado pela agência.")
+        return str(row["organization_id"]), row["client_id"]
+
+    async def public_view(self, token: str) -> dict[str, Any]:
+        organization_id, client_id = await self._resolve(token)
+        org = _uuid("organization", organization_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            client = await (await connection.execute(
+                "SELECT name,approval_token FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, client_id))).fetchone()
+            if not client or client["approval_token"] != token:
+                raise ApiError(404, "approval_link_not_found", "Este link de aprovação não existe ou foi desativado pela agência.")
+            profile = None
+            try:
+                async with connection.transaction():
+                    profile = await (await connection.execute(
+                        "SELECT business_name FROM sales_profiles WHERE organization_id=%s", (org,))).fetchone()
+            except Exception:  # noqa: BLE001 - no profile table: the page just says "sua agência"
+                profile = None
+            pending = await (await connection.execute(
+                """SELECT * FROM marketing_deliverables WHERE organization_id=%s AND client_id=%s AND status='review'
+                   ORDER BY due_date NULLS LAST, created_at LIMIT 100""", (org, client_id))).fetchall()
+            answered = await (await connection.execute(
+                """SELECT f.*, d.title, d.kind FROM marketing_feedback f JOIN marketing_deliverables d
+                     ON d.organization_id=f.organization_id AND d.id=f.deliverable_id
+                   WHERE f.organization_id=%s AND d.client_id=%s AND f.created_at > now() - interval '60 days'
+                   ORDER BY f.created_at DESC LIMIT 30""", (org, client_id))).fetchall()
+        return {
+            "agency": (profile or {}).get("business_name") or "",
+            "client": client["name"],
+            "pending": [_public_item(row) for row in pending],
+            "answered": [{**_feedback_row(row), "title": row["title"], "kind": row["kind"]} for row in answered],
+        }
+
+    async def public_decide(self, token: str, deliverable_id: str, decision: Decision, comment: str, author: str) -> dict[str, Any]:
+        organization_id, client_id = await self._resolve(token)
+        org, item = _uuid("organization", organization_id), _parse_id(deliverable_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            client = await (await connection.execute(
+                "SELECT approval_token FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, client_id))).fetchone()
+            if not client or client["approval_token"] != token:
+                raise ApiError(404, "approval_link_not_found", "Este link de aprovação não existe ou foi desativado pela agência.")
+            row = await (await connection.execute(
+                """UPDATE marketing_deliverables SET status=%s,updated_at=now()
+                   WHERE organization_id=%s AND id=%s AND client_id=%s AND status='review' RETURNING id""",
+                ("approved" if decision == "approved" else "production", org, item, client_id))).fetchone()
+            if not row:
+                raise ApiError(409, "already_answered", "Esta peça já foi respondida ou não está mais esperando aprovação.")
+            await connection.execute(
+                "INSERT INTO marketing_feedback(organization_id,deliverable_id,decision,comment,author) VALUES (%s,%s,%s,%s,%s)",
+                (org, item, decision, comment, author))
+        return {"ok": True, "decision": decision}
 
     async def save_client(self, organization_id: str, client_id: str | None, data: ClientInput) -> dict[str, Any]:
         values = [getattr(data, column) for column in CLIENT_COLUMNS]
@@ -206,6 +327,26 @@ class MarketingRepository:
         return bool(row)
 
 
+def _public_item(row: dict[str, Any]) -> dict[str, Any]:
+    """What the agency's client sees: never the internal notes or who made it."""
+    return {"id": str(row["id"]), "title": row["title"], "kind": row["kind"], "channel": row["channel"],
+            "due_date": row["due_date"].isoformat() if row["due_date"] else None,
+            "preview_url": row.get("preview_url") or "", "caption": row.get("caption") or ""}
+
+
+class DecisionInput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    decision: Decision
+    comment: str = Field(default="", max_length=2000)
+    author: str = Field(default="", max_length=80)
+
+    @field_validator("comment", "author")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return value.strip()
+
+
 def _parse_id(value: str) -> UUID:
     try:
         return UUID(value)
@@ -247,6 +388,16 @@ def create_marketing_router(repository: MarketingRepository | None) -> APIRouter
             raise ApiError(404, "client_not_found", "Cliente não encontrado.")
         return {"deleted": True}
 
+    @router.post("/clients/{client_id}/approval-link")
+    async def create_link(client_id: str, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return {"client": await repo().create_link(context.organization_id, client_id)}
+
+    @router.delete("/clients/{client_id}/approval-link")
+    async def revoke_link(client_id: str, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return {"client": await repo().revoke_link(context.organization_id, client_id)}
+
     @router.post("/deliverables")
     async def create_deliverable(body: DeliverableInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
         can_write(context)
@@ -263,5 +414,27 @@ def create_marketing_router(repository: MarketingRepository | None) -> APIRouter
         if not await repo().delete(context.organization_id, "marketing_deliverables", deliverable_id):
             raise ApiError(404, "deliverable_not_found", "Entrega não encontrada.")
         return {"deliverable_deleted": True}
+
+    return router
+
+
+def create_marketing_public_router(repository: MarketingRepository | None) -> APIRouter:
+    """The agency's client opens the approval link without an account: the secret in the path is the only key."""
+    router = APIRouter(prefix="/v1/public/marketing", tags=["marketing-public"])
+
+    def repo() -> MarketingRepository:
+        if repository is None:
+            raise ApiError(503, "marketing_unavailable", "A aprovação está indisponível no momento.")
+        return repository
+
+    @router.get("/approvals/{token}")
+    async def view(token: str) -> dict[str, Any]:
+        return await repo().public_view(token)
+
+    @router.post("/approvals/{token}/deliverables/{deliverable_id}")
+    async def decide(token: str, deliverable_id: str, body: DecisionInput) -> dict[str, Any]:
+        if body.decision == "changes" and not body.comment:
+            raise ApiError(422, "comment_required", "Conte o que precisa mudar para a agência ajustar.")
+        return await repo().public_decide(token, deliverable_id, body.decision, body.comment, body.author)
 
     return router
