@@ -346,8 +346,9 @@ class UploadRequest(BaseModel):
 
 class PublishingService:
     def __init__(self, postgres: PostgresRepository, integrations, *, graph: Graph = default_graph,
-                 now: Callable[[], datetime] | None = None) -> None:
+                 now: Callable[[], datetime] | None = None, push=None) -> None:
         self._postgres, self._integrations, self._graph = postgres, integrations, graph
+        self._push = push  # web_push.PushService: warns the agency's phones (ready to post, failed)
         self._now = now or (lambda: datetime.now(UTC))
 
     async def _credentials(self, organization_id: str) -> dict[str, str] | None:
@@ -467,7 +468,7 @@ class PublishingService:
         org = _uuid("organization", organization_id)
         async with self._postgres._transaction(organization_id) as connection:
             item = await (await connection.execute(
-                """SELECT d.*, c.fb_page_id, c.ig_user_id, c.require_approval FROM marketing_deliverables d
+                """SELECT d.*, c.fb_page_id, c.ig_user_id, c.require_approval, c.name AS client_name FROM marketing_deliverables d
                    JOIN marketing_clients c ON c.organization_id=d.organization_id AND c.id=d.client_id
                    WHERE d.organization_id=%s AND d.id=%s""", (org, deliverable_id))).fetchone()
         if not item or item["publish_status"] not in ("scheduled", "publishing", "waiting_approval", "ready"):
@@ -484,9 +485,15 @@ class PublishingService:
             # No Meta API for this client: the post is ready for someone to post from the phone in one tap.
             await self._set(organization_id, deliverable_id, "ready", item["publish_result"] or {}, "")
             await self._drop_job(org, deliverable_id)
+            if item["publish_status"] != "ready":
+                await self._warn(organization_id, item, "Post pronto para postar",
+                                 f"{item.get('client_name') or 'Cliente'}: {item['title']}. Toque para postar agora.")
             return {"status": "ready"}
         status, result, error = await asyncio.to_thread(advance_post, self._client(credentials), dict(item), dict(item))
         await self._set(organization_id, deliverable_id, status, result, error)
+        if status == "failed":
+            await self._warn(organization_id, item, "A publicação falhou",
+                             f"{item.get('client_name') or 'Cliente'}: {item['title']}. Dá para postar pelo celular em um toque.")
         if status == "publishing":
             async with await self._postgres._connect() as connection:
                 await connection.execute(
@@ -495,6 +502,10 @@ class PublishingService:
         else:
             await self._drop_job(org, deliverable_id)
         return {"status": status, "error": error}
+
+    async def _warn(self, organization_id: str, item: dict[str, Any], title: str, body: str) -> None:
+        if self._push is not None:
+            await self._push.notify(organization_id, title, body, "/app/marketing", tag=f"post-{item['id']}")
 
     async def _set(self, organization_id: str, deliverable_id: UUID, status: str, result: dict, error: str) -> None:
         org = _uuid("organization", organization_id)

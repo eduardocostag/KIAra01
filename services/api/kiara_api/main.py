@@ -66,6 +66,7 @@ from .service_setup import ServiceSetupRepository, create_service_setup_router
 from .marketing import MarketingRepository, create_marketing_public_router, create_marketing_router
 from .marketing_reports import ReportRepository, add_public_report_routes, create_marketing_reports_router
 from .marketing_publishing import PublishingService, create_publishing_router
+from .web_push import PushService, create_push_router
 from .marketing_ads import AdsService, create_ads_router
 from .marketing_ai import MarketingBrain, create_marketing_ai_router
 from .marketing_autopilot import AutopilotService, create_autopilot_router
@@ -489,7 +490,9 @@ def create_app(
         ads_service = AdsService(growth_db, marketing_vault)
         app.include_router(create_marketing_reports_router(report_repository, usage=usage_service, brain=marketing_brain.for_org,
                                                            ads_results=ads_service.month_results))
-        publishing_service = PublishingService(growth_db, marketing_vault)
+        push_service = PushService(growth_db)
+        app.include_router(create_push_router(push_service))
+        publishing_service = PublishingService(growth_db, marketing_vault, push=push_service)
         app.include_router(create_publishing_router(publishing_service))
         app.include_router(create_ads_router(ads_service))
         app.include_router(create_marketing_ai_router(marketing_brain))

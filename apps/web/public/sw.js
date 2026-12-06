@@ -15,3 +15,24 @@ self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate") return
   event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } })))
 })
+
+/* Phone notifications (Web Push): KIARA Marketing warns when a post is ready to post or failed.
+ * The message is encrypted for this phone by the server (kiara_api/web_push.py); tapping it opens the app there. */
+self.addEventListener("push", (event) => {
+  let data = {}
+  try { data = event.data ? event.data.json() : {} } catch { data = { body: event.data ? event.data.text() : "" } }
+  event.waitUntil(self.registration.showNotification(data.title || "Kiara", {
+    body: data.body || "", tag: data.tag || undefined, renotify: Boolean(data.tag), icon: "/icons/icon-192.png", badge: "/icons/icon-192.png",
+    data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/app" },
+  }))
+})
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  const url = new URL(event.notification.data?.url || "/app", self.location.origin).href
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+    const open = windows.find((client) => client.url.startsWith(self.location.origin))
+    if (open) return open.navigate(url).then((client) => (client || open).focus()).catch(() => open.focus())
+    return self.clients.openWindow(url)
+  }))
+})

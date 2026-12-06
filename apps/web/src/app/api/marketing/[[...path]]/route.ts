@@ -8,13 +8,13 @@ export const maxDuration = 300
 // Only these KIARA Marketing routes pass through; the proxy checks the account has the module.
 const ID = "[0-9a-f-]{36}"
 const ALLOWED: Record<string, RegExp[]> = {
-  GET: [/^$/, /^reports$/, new RegExp(`^reports/${ID}$`), /^social$/, /^ai$/, /^ads\/google$/,
+  GET: [/^$/, /^push$/, /^reports$/, new RegExp(`^reports/${ID}$`), /^social$/, /^ai$/, /^ads\/google$/,
     new RegExp(`^clients/${ID}/google-ads/campaigns$`)],
   POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`),
     new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/, /^social\/connect$/, /^media\/upload-url$/,
     new RegExp(`^deliverables/${ID}/publish-now$`), new RegExp(`^deliverables/${ID}/published$`), /^ai\/connect$/, /^ads\/google\/setup$/, /^ads\/google\/callback$/,
     new RegExp(`^clients/${ID}/google-ads/sync$`), new RegExp(`^clients/${ID}/google-ads/campaigns/[0-9]{1,20}/(status|budget)$`),
-    new RegExp(`^clients/${ID}/autopilot/run$`), new RegExp(`^clients/${ID}/marketing-plan$`), /^caption$/],
+    new RegExp(`^clients/${ID}/autopilot/run$`), new RegExp(`^clients/${ID}/marketing-plan$`), /^caption$/, /^push\/(subscribe|unsubscribe)$/],
   PUT: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^reports/${ID}$`),
     new RegExp(`^clients/${ID}/channels$`), new RegExp(`^clients/${ID}/google-ads$`), new RegExp(`^clients/${ID}/autopilot$`),
     new RegExp(`^clients/${ID}/marketing-plan$`)],

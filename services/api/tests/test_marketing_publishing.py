@@ -174,7 +174,7 @@ class _Vault:
 def test_post_without_meta_api_becomes_ready_to_post(credentials, ig_user_id):
     import asyncio
     from uuid import uuid4
-    item = {"publish_status": "scheduled", "status": "approved", "require_approval": True, "publish_result": {},
+    item = {"id": "x", "title": "Post", "client_name": "Padaria", "publish_status": "scheduled", "status": "approved", "require_approval": True, "publish_result": {},
             "publish_targets": ["instagram"], "ig_user_id": ig_user_id, "fb_page_id": ""}
     service = mp.PublishingService(_Postgres(item), _Vault(credentials))
     calls = []
