@@ -16,8 +16,8 @@ const errorText = (problem: unknown, fallback: string) => problem instanceof Err
 /** KIARA Marketing → Integrações: the agency connects its own Meta, Google Ads and (optional) Meta AI once. */
 export function IntegrationsWorkspace({ notice }: { notice?: string }) {
   return <div className="mx-auto w-full max-w-4xl space-y-6">
-    <PageHeader eyebrow="KIARA Marketing" title="Integrações da agência"
-      description="Conecte uma vez as contas da agência. Depois, em Clientes → Automação, você escolhe o Instagram, a Página e a conta de anúncios de cada cliente." />
+    <PageHeader eyebrow="KIARA Marketing" title="Integrações"
+      description="Tudo aqui é opcional. Sem conectar nada, a Kiara avisa na hora de postar e você publica do celular em um toque. Conecte a Meta para ela postar sozinha e o Google Ads para acompanhar os anúncios." />
     {notice ? <p className="rounded-xl bg-emerald-400/10 p-3 text-sm text-emerald-100">{notice}</p> : null}
     <MetaCard />
     <GoogleAdsCard />
@@ -72,7 +72,7 @@ function MetaCard() {
     try { setStatus(await marketingCall<SocialStatus>("/social/connect", { method: "DELETE" })) } catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
   }
 
-  return <Card icon={Camera} title="Instagram e Facebook (Meta)" subtitle="Para a Kiara publicar posts, carrosséis, Reels e Stories nas contas dos clientes." connected={status?.connected}>
+  return <Card icon={Camera} title="Instagram e Facebook (Meta)" subtitle="Para a Kiara publicar posts, carrosséis, Reels e Stories nas contas da sua empresa." connected={status?.connected}>
     {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : status.connected ? <div className="space-y-3">
       <p className="text-sm">Conectado como <span className="font-medium">{status.name || "usuário do sistema"}</span>{status.connected_at ? ` em ${formatDateTime(status.connected_at)}` : ""}.</p>
       <Problem text={status.problem} />
@@ -81,12 +81,12 @@ function MetaCard() {
           <span className="block truncate font-medium">{account.page_name}</span>
           <span className="block truncate text-xs text-muted-foreground">{account.ig_user_id ? `Instagram @${account.ig_username || account.ig_user_id}` : "Sem Instagram profissional ligado"}</span></li>)}</ul></div>
       <p className="text-xs text-muted-foreground">Cliente novo? Adicione a Página e o Instagram dele ao usuário do sistema no Gerenciador de Negócios; ele aparece aqui sozinho.</p>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/clientes">Escolher as contas de cada cliente</Link></Button>
+      <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/automacao">Escolher as contas da empresa</Link></Button>
         <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button></div>
     </div> : <div className="space-y-4">
       <Steps items={[
-        <>No <A href="https://business.facebook.com/settings">Gerenciador de Negócios</A> da agência, em Contas → Páginas e Contas do Instagram, adicione (ou peça acesso a) a Página e o Instagram de cada cliente. O Instagram precisa ser conta Profissional ligada à Página.</>,
-        <>Em <A href="https://developers.facebook.com/apps">Meta for Developers</A>, crie um app do tipo <b>Empresa</b> ligado ao seu negócio (é da agência; a Kiara não tem app próprio).</>,
+        <>No <A href="https://business.facebook.com/settings">Gerenciador de Negócios</A> da empresa, em Contas → Páginas e Contas do Instagram, confira se a Página e o Instagram da empresa estão lá. O Instagram precisa ser conta Profissional ligada à Página.</>,
+        <>Em <A href="https://developers.facebook.com/apps">Meta for Developers</A>, crie um app do tipo <b>Empresa</b> ligado ao seu negócio (é da sua empresa; a Kiara não tem app próprio).</>,
         <>De volta ao Gerenciador, em Usuários → <b>Usuários do sistema</b>, crie um usuário Administrador e use “Atribuir ativos” para dar controle total das Páginas, dos Instagrams e do app.</>,
         <>Clique em <b>Gerar novo token</b>, escolha o app, validade <b>Nunca expira</b> e marque: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish e business_management.</>,
         <>Cole o token abaixo. A Chave Secreta do app (Configurações → Básico) é opcional e deixa as chamadas mais seguras.</>,
@@ -137,8 +137,8 @@ function GoogleAdsCard() {
   }
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }))
 
-  return <Card icon={Megaphone} title="Google Ads" subtitle="Campanhas, investimento e resultados de cada cliente, sincronizados a cada 6 horas e no relatório mensal." connected={status?.connected}>
-    <p className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">Quem paga os anúncios é o cliente, direto ao Google (cartão ou boleto em Faturamento, na conta Google Ads dele). A Kiara só lê os números e ajusta campanhas e orçamentos com a autorização da agência.</p>
+  return <Card icon={Megaphone} title="Google Ads" subtitle="Campanhas, investimento e resultados da sua empresa, sincronizados a cada 6 horas e no relatório mensal." connected={status?.connected}>
+    <p className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">Você paga os anúncios direto ao Google (cartão ou boleto em Faturamento, na sua conta Google Ads). A Kiara só lê os números e ajusta campanhas e orçamentos quando você pede.</p>
     {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : <>
       {status.connected ? <div className="space-y-3">
         <p className="text-sm">Conectado{status.connected_at ? ` em ${formatDateTime(status.connected_at)}` : ""}{status.login_customer_id ? ` · conta de administrador ${status.login_customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}` : ""}.</p>
@@ -146,7 +146,7 @@ function GoogleAdsCard() {
         <div><p className="mb-1.5 text-sm font-medium">{status.accounts.length} conta(s) de anúncios</p>
           <ul className="grid gap-1.5 sm:grid-cols-2">{status.accounts.map((account) => <li key={account.customer_id} className="rounded-xl border px-3 py-2 text-sm">
             <span className="block truncate font-medium">{account.name}</span><span className="text-xs text-muted-foreground">{account.customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}{account.currency ? ` · ${account.currency}` : ""}</span></li>)}</ul></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/clientes">Ligar a conta de cada cliente</Link></Button>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/automacao">Ligar a conta da empresa</Link></Button>
           <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button></div>
         <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Trocar as credenciais ou reconectar</summary><div className="pt-3">{googleForm()}</div></details>
       </div> : googleForm()}
@@ -156,13 +156,13 @@ function GoogleAdsCard() {
   function googleForm() {
     return <div className="space-y-4">
       <Steps items={[
-        <>No <A href="https://console.cloud.google.com/projectcreate">Google Cloud</A>, crie um projeto da agência e ative a <A href="https://console.cloud.google.com/apis/library/googleads.googleapis.com">Google Ads API</A>.</>,
-        <>Em APIs e serviços → <b>Tela de permissão OAuth</b>, escolha Externo, preencha o nome da agência e clique em <b>Publicar app</b> (em modo teste o acesso expira em 7 dias).</>,
+        <>No <A href="https://console.cloud.google.com/projectcreate">Google Cloud</A>, crie um projeto da empresa e ative a <A href="https://console.cloud.google.com/apis/library/googleads.googleapis.com">Google Ads API</A>.</>,
+        <>Em APIs e serviços → <b>Tela de permissão OAuth</b>, escolha Externo, preencha o nome da empresa e clique em <b>Publicar app</b> (em modo teste o acesso expira em 7 dias).</>,
         <>Em <A href="https://console.cloud.google.com/apis/credentials">Credenciais</A> → Criar credenciais → <b>ID do cliente OAuth</b> → Aplicativo da Web. Em “URIs de redirecionamento autorizados”, cole:
           <span className="mt-1.5 flex items-center gap-2"><code className="min-w-0 truncate rounded bg-muted px-2 py-1 text-xs">{redirect}</code>
             <Button type="button" size="sm" variant="outline" onClick={() => { void navigator.clipboard.writeText(redirect).then(() => setCopied(true)) }}>{copied ? <Check /> : <Copy />}{copied ? "Copiado" : "Copiar"}</Button></span></>,
-        <>Cole o ID do cliente e a chave secreta abaixo. Se a agência gerencia os clientes por uma <b>conta de administrador (MCC)</b>, informe o ID dela. Se o <A href="https://ads.google.com/aw/apicenter">Centro de API</A> mostrar um token de desenvolvedor, cole também.</>,
-        <>Clique em Conectar e entre com o Google que tem acesso às contas de anúncios dos clientes.</>,
+        <>Cole o ID do cliente e a chave secreta abaixo. Se a sua conta fica dentro de uma <b>conta de administrador (MCC)</b>, informe o ID dela. Se o <A href="https://ads.google.com/aw/apicenter">Centro de API</A> mostrar um token de desenvolvedor, cole também.</>,
+        <>Clique em Conectar e entre com o Google que tem acesso à conta de anúncios da empresa.</>,
       ]} />
       <form onSubmit={connect} className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ga-client">ID do cliente OAuth</Label>
@@ -208,7 +208,7 @@ function MuseCard() {
       <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Voltar para a IA da Kiara</Button>
     </div> : <div className="space-y-3">
       <Steps items={[
-        <>Crie a conta da agência em <A href="https://dev.meta.ai">dev.meta.ai</A> (o uso é pago pela agência direto à Meta).</>,
+        <>Crie a conta da empresa em <A href="https://dev.meta.ai">dev.meta.ai</A> (o uso é pago direto à Meta).</>,
         <>Gere uma <b>chave de API</b> e cole abaixo. O modelo padrão é o muse-spark-1.1; troque só se a Meta indicar outro.</>,
       ]} />
       <form onSubmit={connect} className="grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">

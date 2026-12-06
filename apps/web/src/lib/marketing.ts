@@ -1,4 +1,4 @@
-/** KIARA Marketing (agencies): shapes and labels shared by the module's screens. Backend: kiara_api/marketing.py. */
+/** KIARA Marketing (the company's own marketing): shapes and labels shared by the module's screens. Backend: kiara_api/marketing.py. */
 export type ClientStatus = "onboarding" | "active" | "at_risk" | "paused" | "churned"
 export type DeliverableKind = "post" | "reels" | "stories" | "campaign" | "ads" | "blog" | "email" | "report" | "other"
 export type DeliverableStatus = "todo" | "production" | "review" | "approved" | "published"
@@ -32,7 +32,7 @@ export type PublishStatus = "none" | "scheduled" | "waiting_approval" | "publish
 export const PUBLISH_STATUS: Record<PublishStatus, { label: string; tone: string }> = {
   none: { label: "Não agendado", tone: "border-white/15 bg-white/5 text-muted-foreground" },
   scheduled: { label: "Agendado", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
-  waiting_approval: { label: "Esperando o cliente aprovar", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
+  waiting_approval: { label: "Esperando sua aprovação", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
   publishing: { label: "Publicando…", tone: "border-violet-400/30 bg-violet-400/10 text-violet-300" },
   ready: { label: "Pronto para postar", tone: "border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-200" },
   published: { label: "Publicado", tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" },
@@ -118,7 +118,7 @@ export const CLIENT_STATUS: Record<ClientStatus, { label: string; tone: string }
 }
 
 export const DELIVERABLE_STATUS: Record<DeliverableStatus, string> = {
-  todo: "A fazer", production: "Produção", review: "Aprovação do cliente", approved: "Aprovado", published: "Publicado",
+  todo: "Ideia", production: "Produção", review: "Para revisar", approved: "Aprovado", published: "Publicado",
 }
 
 export const DELIVERABLE_KIND: Record<DeliverableKind, string> = {

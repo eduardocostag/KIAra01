@@ -545,7 +545,7 @@ def create_publishing_router(service: PublishingService | None) -> APIRouter:
 
     def can_write(context: RequestContext) -> None:
         if context.role not in WRITE_ROLES:
-            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra a agência.")
+            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra o marketing da empresa.")
 
     @router.get("/social")
     async def social(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:

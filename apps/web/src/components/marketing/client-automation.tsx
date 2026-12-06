@@ -4,7 +4,6 @@ import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 import { Bot, Check, ChevronRight, CircleDollarSign, LoaderCircle, Megaphone, Pause, Play, RefreshCw, Save, Share2, Sparkles, Target } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -18,32 +17,28 @@ import { marketingCall } from "@/components/marketing/reports-workspace"
 const selectClass = "h-8 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
 type Tab = "social" | "autopilot" | "plan" | "ads"
 const TABS: { key: Tab; label: string; icon: typeof Bot }[] = [
-  { key: "social", label: "Redes sociais", icon: Share2 }, { key: "autopilot", label: "Piloto automático", icon: Bot },
+  { key: "autopilot", label: "Piloto automático", icon: Bot }, { key: "social", label: "Redes sociais", icon: Share2 },
   { key: "plan", label: "Plano de marketing", icon: Target }, { key: "ads", label: "Google Ads", icon: Megaphone },
 ]
 
 const errorText = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback
 
-/** Clientes → Automação: where the client's posts go, the autopilot, the marketing plan and its Google Ads. */
-export function ClientAutomationDialog({ client, onClose, onChanged }: { client: AgencyClient; onClose: () => void; onChanged: () => void }) {
-  const [tab, setTab] = useState<Tab>("social")
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-    <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-3xl">
-      <DialogHeader><DialogTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" aria-hidden="true" />Automação · {client.name}</DialogTitle>
-        <DialogDescription>Ligue as contas do cliente e deixe a Kiara planejar, criar, mandar para aprovação, publicar e acompanhar os anúncios.</DialogDescription></DialogHeader>
-      <div role="tablist" aria-label="Partes da automação" className="flex gap-1 overflow-x-auto rounded-xl border p-1">
-        {TABS.map(({ key, label, icon: Icon }) => <button key={key} role="tab" type="button" aria-selected={tab === key} onClick={() => setTab(key)}
-          className={cn("inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium", tab === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-          <Icon className="size-3.5" aria-hidden="true" />{label}</button>)}
-      </div>
-      <div role="tabpanel">
-        {tab === "social" ? <SocialTab client={client} onChanged={onChanged} /> : null}
-        {tab === "autopilot" ? <AutopilotTab client={client} onChanged={onChanged} /> : null}
-        {tab === "plan" ? <PlanTab client={client} onChanged={onChanged} /> : null}
-        {tab === "ads" ? <AdsTab client={client} onChanged={onChanged} /> : null}
-      </div>
-    </DialogContent>
-  </Dialog>
+/** Automação: where the company's posts go, the autopilot, the marketing plan and its Google Ads. */
+export function AutomationPanel({ client, onChanged }: { client: AgencyClient; onChanged: () => void }) {
+  const [tab, setTab] = useState<Tab>("autopilot")
+  return <section className="space-y-4 rounded-2xl border bg-card/60 p-4">
+    <div role="tablist" aria-label="Partes da automação" className="flex gap-1 overflow-x-auto rounded-xl border p-1">
+      {TABS.map(({ key, label, icon: Icon }) => <button key={key} role="tab" type="button" aria-selected={tab === key} onClick={() => setTab(key)}
+        className={cn("inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium", tab === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+        <Icon className="size-3.5" aria-hidden="true" />{label}</button>)}
+    </div>
+    <div role="tabpanel">
+      {tab === "social" ? <SocialTab client={client} onChanged={onChanged} /> : null}
+      {tab === "autopilot" ? <AutopilotTab client={client} onChanged={onChanged} /> : null}
+      {tab === "plan" ? <PlanTab client={client} onChanged={onChanged} /> : null}
+      {tab === "ads" ? <AdsTab client={client} onChanged={onChanged} /> : null}
+    </div>
+  </section>
 }
 
 function Notice({ children, tone }: { children: React.ReactNode; tone?: "warn" | "ok" | "bad" }) {
@@ -78,27 +73,27 @@ function SocialTab({ client, onChanged }: { client: AgencyClient; onChanged: () 
 
   if (!status) return error ? <Notice tone="bad">{error}</Notice> : <LoaderCircle className="mx-auto my-8 animate-spin text-muted-foreground" />
   if (!status.connected) return <div className="space-y-3">
-    <Notice tone="warn">A agência ainda não conectou a Meta (Facebook e Instagram). Faça isso uma vez em Integrações; depois é só escolher aqui as contas de cada cliente.</Notice>
+    <Notice tone="warn">Opcional: sem conectar a Meta, a Kiara avisa no horário e você posta do celular em um toque. Para ela postar sozinha, conecte o Facebook e o Instagram da empresa em Integrações e escolha as contas aqui.</Notice>
     <Button asChild><Link href="/app/marketing/integracoes"><ChevronRight />Ir para Integrações</Link></Button>
   </div>
   const instagrams = status.accounts.filter((account) => account.ig_user_id)
   return <div className="space-y-4">
     {status.problem ? <Notice tone="bad">{status.problem}</Notice> : null}
     <div className="grid gap-4 sm:grid-cols-2">
-      <div className="space-y-1.5"><Label htmlFor="so-ig">Instagram do cliente</Label>
+      <div className="space-y-1.5"><Label htmlFor="so-ig">Instagram da empresa</Label>
         <select id="so-ig" value={insta} onChange={(event) => setInsta(event.target.value)} className={selectClass}>
           <option value="">Não publicar no Instagram</option>
           {instagrams.map((account) => <option key={account.ig_user_id} value={account.ig_user_id}>@{account.ig_username || account.ig_user_id} ({account.page_name})</option>)}
         </select></div>
-      <div className="space-y-1.5"><Label htmlFor="so-fb">Página do Facebook do cliente</Label>
+      <div className="space-y-1.5"><Label htmlFor="so-fb">Página do Facebook da empresa</Label>
         <select id="so-fb" value={page} onChange={(event) => setPage(event.target.value)} className={selectClass}>
           <option value="">Não publicar no Facebook</option>
           {status.accounts.map((account) => <option key={account.page_id} value={account.page_id}>{account.page_name}</option>)}
         </select></div>
     </div>
-    {!instagrams.length ? <Notice>Nenhum Instagram profissional aparece. O Instagram precisa ser conta Profissional e estar ligado à Página do Facebook do cliente.</Notice> : null}
+    {!instagrams.length ? <Notice>Nenhum Instagram profissional aparece. O Instagram precisa ser conta Profissional e estar ligado à Página do Facebook da empresa.</Notice> : null}
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={approval} onChange={(event) => setApproval(event.target.checked)} />
-      <span>O cliente aprova antes de publicar<span className="block text-xs text-muted-foreground">Recomendado. A peça só sai depois do OK no link de aprovação; se ele aprovar depois do horário, sai na hora.</span></span></label>
+      <span>Quero revisar cada post antes de sair<span className="block text-xs text-muted-foreground">O post fica em Para revisar e só sai depois que você mudar para Aprovado; se aprovar depois do horário, sai na hora.</span></span></label>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     <div className="flex items-center gap-3"><Button onClick={() => void save()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar contas</Button>
       {saved ? <span className="inline-flex items-center gap-1 text-sm text-emerald-300"><Check className="size-4" />Salvo</span> : null}</div>
@@ -125,7 +120,7 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
       if (run && form.enabled) {
         const result = await marketingCall<{ done: string[]; error: string; client: AgencyClient }>(`/clients/${client.id}/autopilot/run`, { method: "POST" })
         setState(result.client.autopilot)
-        setMessage(result.error ? "" : result.done.length ? `Feito: ${result.done.join(", ")}. As artes vão aparecendo nas Entregas, uma por minuto.` : "Tudo em dia: nada novo para planejar agora.")
+        setMessage(result.error ? "" : result.done.length ? `Feito: ${result.done.join(", ")}. As artes vão aparecendo em Posts, uma por minuto.` : "Tudo em dia: nada novo para planejar agora.")
         if (result.error) setError(result.error)
       } else setMessage(form.enabled ? "Piloto automático ligado. A Kiara começa no próximo minuto." : "Piloto automático desligado.")
       onChanged()
@@ -135,7 +130,7 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
   return <div className="space-y-4">
     <label className="flex items-start gap-3 rounded-2xl border p-3"><input type="checkbox" className="mt-1 size-5 accent-primary" checked={form.enabled} onChange={(event) => set("enabled", event.target.checked)} />
       <span><span className="font-medium">Ligar o piloto automático</span>
-        <span className="block text-xs text-muted-foreground">Todo mês a Kiara monta o calendário com legendas, cria as artes, manda para o cliente aprovar, publica no horário e escreve o relatório do mês anterior.</span></span></label>
+        <span className="block text-xs text-muted-foreground">Todo mês a Kiara monta o calendário com legendas, cria as artes, publica no horário (ou avisa no seu celular) e escreve o relatório do mês anterior.</span></span></label>
     <div className={cn("grid gap-4 sm:grid-cols-2", !form.enabled && "opacity-60")}>
       <div className="space-y-1.5"><Label htmlFor="ap-week">Posts por semana</Label>
         <select id="ap-week" value={form.posts_per_week} onChange={(event) => set("posts_per_week", Number(event.target.value))} className={selectClass}>
@@ -150,7 +145,7 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
             className={cn("rounded-full border px-2.5 py-1 text-xs", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>{channel}</button>
         })}</div></fieldset>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.generate_art} onChange={(event) => set("generate_art", event.target.checked)} />
-        <span>Criar as artes com IA<span className="block text-xs text-muted-foreground">Posts, stories e campanhas ganham uma imagem. Reels ficam com a equipe (precisam de vídeo).</span></span></label>
+        <span>Criar as artes com IA<span className="block text-xs text-muted-foreground">Posts, stories e campanhas ganham uma imagem. Reels ficam com você (precisam de vídeo).</span></span></label>
       <fieldset className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">Publicar sozinha em</legend>
         <div className="flex flex-wrap gap-1.5">{(["instagram", "facebook"] as PublishTarget[]).map((target) => {
           const on = form.publish_targets.includes(target)
@@ -163,9 +158,9 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ap-focus">Foco fixo (opcional)</Label>
         <Textarea id="ap-focus" value={form.focus} onChange={(event) => set("focus", event.target.value)} maxLength={600} rows={2} placeholder="Ex.: sempre puxar para o pedido no WhatsApp; destacar o delivery" /></div>
       <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.monthly_report} onChange={(event) => set("monthly_report", event.target.checked)} />
-        <span>Escrever o relatório do mês anterior no dia 1º<span className="block text-xs text-muted-foreground">Fica como rascunho em Relatórios para você revisar e publicar. Com o Google Ads ligado, já vem com o investimento e os cliques.</span></span></label>
+        <span>Escrever o relatório do mês anterior no dia 1º<span className="block text-xs text-muted-foreground">Fica em Relatórios para você ler. Com o Google Ads ligado, já vem com o investimento e os cliques.</span></span></label>
     </div>
-    <Notice>Como fica: {client.require_approval ? "as peças vão para a etapa Aprovação do cliente e só saem depois do OK no link de aprovação." : "o cliente não aprova antes, então as peças saem direto no horário."} Tudo que a Kiara cria aparece em Entregas com o responsável “Kiara” e pode ser editado antes de sair.</Notice>
+    <Notice>Como fica: {client.require_approval ? "os posts ficam em Para revisar e só saem depois que você aprovar." : "os posts saem direto no horário, sem revisão."} Tudo que a Kiara cria aparece em Posts com o responsável “Kiara” e pode ser editado antes de sair.</Notice>
     {state.last_run_at ? <p className="text-xs text-muted-foreground">Última execução: {formatDateTime(state.last_run_at)}{state.last_result ? ` · ${state.last_result}` : ""}
       {state.planned_month ? ` · planejado até ${monthLabel(state.planned_month)}` : ""}</p> : null}
     {state.last_error ? <Notice tone="bad">{state.last_error}</Notice> : null}
@@ -210,13 +205,13 @@ function PlanTab({ client, onChanged }: { client: AgencyClient; onChanged: () =>
 
   return <div className="space-y-4">
     <div className="grid gap-3 rounded-2xl border p-3 sm:grid-cols-2">
-      <div className="space-y-1.5"><Label htmlFor="pl-budget">Verba de anúncios do cliente (opcional)</Label>
+      <div className="space-y-1.5"><Label htmlFor="pl-budget">Verba de anúncios por mês (opcional)</Label>
         <Input id="pl-budget" value={budget} onChange={(event) => setBudget(event.target.value)} maxLength={200} placeholder="Ex.: R$ 1.000 por mês" /></div>
       <div className="space-y-1.5"><Label htmlFor="pl-notes">O que você quer no plano (opcional)</Label>
         <Input id="pl-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} placeholder="Ex.: foco em delivery e Dia das Mães" /></div>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button onClick={() => void generate()} disabled={busy !== null}>{busy === "generate" ? <LoaderCircle className="animate-spin" /> : <Sparkles />}{busy === "generate" ? "Escrevendo o plano…" : has ? "Gerar de novo" : "Gerar plano com IA"}</Button>
-        <span className="text-xs text-muted-foreground">{stamp ? `Gerado em ${formatDateTime(stamp)}. ` : ""}Usa o segmento, os objetivos e as observações do cliente.</span>
+        <span className="text-xs text-muted-foreground">{stamp ? `Gerado em ${formatDateTime(stamp)}. ` : ""}Usa o segmento, os objetivos e o tom de voz da sua empresa.</span>
       </div>
     </div>
     {has ? <div className="grid gap-3">
@@ -282,16 +277,16 @@ function AdsTab({ client, onChanged }: { client: AgencyClient; onChanged: () => 
   }
 
   if (!status) return error ? <Notice tone="bad">{error}</Notice> : <LoaderCircle className="mx-auto my-8 animate-spin text-muted-foreground" />
-  const money = <Notice><CircleDollarSign className="mr-1 inline size-3.5" aria-hidden="true" />O cliente paga os anúncios direto ao Google, com o cartão ou boleto cadastrado na conta Google Ads dele (Faturamento). A Kiara não cobra nem passa dinheiro: ela mostra os números, pausa e retoma campanhas e muda o orçamento diário.</Notice>
+  const money = <Notice><CircleDollarSign className="mr-1 inline size-3.5" aria-hidden="true" />Você paga os anúncios direto ao Google, com o cartão ou boleto cadastrado na sua conta Google Ads (Faturamento). A Kiara não cobra nem passa dinheiro: ela mostra os números, pausa e retoma campanhas e muda o orçamento diário.</Notice>
   if (!status.connected) return <div className="space-y-3">{money}
-    <Notice tone="warn">A agência ainda não conectou o Google Ads. Faça isso uma vez em Integrações; depois é só escolher a conta de anúncios de cada cliente.</Notice>
+    <Notice tone="warn">Você ainda não conectou o Google Ads. Faça isso uma vez em Integrações; depois é só escolher aqui a conta de anúncios da empresa.</Notice>
     <Button asChild><Link href="/app/marketing/integracoes"><ChevronRight />Ir para Integrações</Link></Button></div>
 
   return <div className="space-y-4">
     {money}
     {status.problem ? <Notice tone="bad">{status.problem}</Notice> : null}
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-      <div className="flex-1 space-y-1.5"><Label htmlFor="ads-account">Conta do Google Ads deste cliente</Label>
+      <div className="flex-1 space-y-1.5"><Label htmlFor="ads-account">Conta do Google Ads da empresa</Label>
         <select id="ads-account" value={customer} onChange={(event) => setCustomer(event.target.value)} className={selectClass}>
           <option value="">Nenhuma</option>
           {status.accounts.map((account) => <option key={account.customer_id} value={account.customer_id}>{account.name} · {account.customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}</option>)}
@@ -335,7 +330,7 @@ function AdsTab({ client, onChanged }: { client: AgencyClient; onChanged: () => 
             </div>
           </li>
         })}</ul>}
-      <p className="text-xs text-muted-foreground">Os números deste cliente entram sozinhos no relatório mensal (investimento, cliques e conversões).</p>
+      <p className="text-xs text-muted-foreground">Estes números entram sozinhos no relatório mensal (investimento, cliques e conversões).</p>
     </section> : null}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
   </div>

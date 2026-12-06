@@ -142,7 +142,7 @@ def create_marketing_ai_router(brain: MarketingBrain | None) -> APIRouter:
 
     def can_write(context: RequestContext) -> None:
         if context.role not in WRITE_ROLES:
-            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra a agência.")
+            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra o marketing da empresa.")
 
     @router.get("")
     async def status(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:

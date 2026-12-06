@@ -135,7 +135,7 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
     {existing && (status === "ready" || (status === "failed" && existing.media.length)) ? <AssistedPost item={existing} onPublished={async (link) => {
       await marketingCall(`/deliverables/${existing.id}/published`, { method: "POST", body: JSON.stringify({ link }) }); onPublished()
     }} /> : null}
-    {status === "waiting_approval" ? <p className="rounded-xl bg-amber-400/10 p-2 text-xs text-amber-100">Chegou a hora, mas o cliente ainda não aprovou. Assim que ele aprovar no link, a Kiara publica na hora.</p> : null}
+    {status === "waiting_approval" ? <p className="rounded-xl bg-amber-400/10 p-2 text-xs text-amber-100">Chegou a hora, mas você ainda não aprovou este post. Mude a etapa para Aprovado e a Kiara publica na hora.</p> : null}
 
     <div className="space-y-1.5"><Label>Arquivos para publicar</Label>
       {client ? <MediaPicker clientId={client.id} kind={kind} media={form.media} onChange={(media) => onChange({ media })} /> : null}</div>
@@ -157,11 +157,11 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
                 {TARGET_LABEL[target]}{linked[target] ? ` · ${linked[target]}` : " · assistida"}</button>
             })}</div>
           </fieldset>
-          {assisted ? <p className="rounded-xl bg-muted/40 p-2 text-xs text-muted-foreground sm:col-span-2">Postagem assistida: no horário o post aparece como <b>Pronto para postar</b> (aqui e no link do cliente). Pelo celular, um toque salva a arte, copia a legenda e abre o Instagram. Para a Kiara postar sozinha, ligue as contas em
+          {assisted ? <p className="rounded-xl bg-muted/40 p-2 text-xs text-muted-foreground sm:col-span-2">Postagem assistida: no horário o post aparece como <b>Pronto para postar</b> (aqui e no aviso do celular). Pelo celular, um toque salva a arte, copia a legenda e abre o Instagram. Para a Kiara postar sozinha, ligue as contas em
             {" "}<Link href="/app/marketing/integracoes" className="text-primary underline">Integrações</Link> (opcional).</p> : null}
           <p className="text-xs text-muted-foreground sm:col-span-2">{client?.require_approval
-            ? "Este cliente aprova antes: a peça só sai depois do OK no link de aprovação (deixe na etapa Aprovação do cliente)."
-            : "Este cliente não precisa aprovar: sai no horário marcado."}</p>
+            ? "Você revisa antes: o post só sai depois que você mudar a etapa para Aprovado."
+            : "Sai no horário marcado, sem precisar de revisão."}</p>
         </div> : null}
       </>
     {existing && existing.publish_targets.length && existing.publish_targets.every((target) => linked[target]) && status !== "published" && status !== "publishing"
@@ -177,7 +177,7 @@ export function CaptionButton({ clientId, title, kind, channel, idea, current, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   async function write() {
-    if (!title.trim()) return setError("Escreva primeiro o que será entregue.")
+    if (!title.trim()) return setError("Escreva primeiro o título do post.")
     setBusy(true); setError("")
     try {
       const body = await marketingCall<{ caption: string }>("/caption", { method: "POST", body: JSON.stringify({ client_id: clientId, title, kind, channel, idea, current }) })

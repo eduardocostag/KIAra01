@@ -15,14 +15,14 @@ export function ReportView({ report, clientName, agency }: { report: Report; cli
   const m = report.metrics
   const results = RESULT_FIELDS.filter(({ key }) => (report.results[key] ?? "").trim())
   const stats = [
-    { label: "Entregas concluídas", value: `${m.done}`, hint: `de ${m.planned} planejadas` },
-    { label: "Taxa de conclusão", value: m.completion_rate === null ? "—" : `${m.completion_rate}%`, hint: m.late ? `${m.late} em atraso` : "nenhum atraso" },
-    { label: "Aprovadas pelo cliente", value: `${m.approvals}`, hint: m.changes_requested ? `${m.changes_requested} ajuste(s) pedido(s)` : "sem pedidos de ajuste" },
-    { label: "Aprovação de primeira", value: m.first_time_approval_rate === null ? "—" : `${m.first_time_approval_rate}%`, hint: "sem pedir ajuste" },
+    { label: "Posts planejados", value: `${m.planned}`, hint: "no mês" },
+    { label: "Posts concluídos", value: `${m.done}`, hint: `de ${m.planned} planejados` },
+    { label: "Taxa de conclusão", value: m.completion_rate === null ? "—" : `${m.completion_rate}%`, hint: "do que foi planejado" },
+    { label: "Atrasados", value: `${m.late}`, hint: m.late ? "passaram da data" : "nenhum atraso" },
   ]
   return <article className="report-sheet mx-auto w-full max-w-3xl rounded-3xl bg-white p-6 text-zinc-900 shadow-xl sm:p-10 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
     <header className="border-b border-zinc-200 pb-6">
-      <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-violet-600">{agency || "Relatório da agência"}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-violet-600">{agency || "Relatório de marketing"}</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">Relatório de {capitalized(monthLabel(report.month))}</h1>
       <p className="mt-1 text-sm text-zinc-500">{clientName}</p>
     </header>

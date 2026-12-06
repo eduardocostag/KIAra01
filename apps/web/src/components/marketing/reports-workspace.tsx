@@ -65,7 +65,7 @@ export function ReportsWorkspace() {
 
   const missingCount = shown.filter((client) => !byClient.has(client.id)).length
   return <div className="mx-auto w-full max-w-5xl space-y-6">
-    <PageHeader eyebrow="KIARA Marketing" title="Relatórios mensais" description="A Kiara monta o mês de cada cliente com as entregas e as aprovações, e escreve o resumo. Você completa os resultados, revisa e publica no link do cliente."
+    <PageHeader eyebrow="KIARA Marketing" title="Relatórios mensais" description="Todo mês a Kiara junta os posts, os atrasos e os anúncios da sua marca e escreve o resumo. Você completa os números que quiser e salva em PDF."
       actions={<Button variant="outline" size="sm" onClick={() => void load()} aria-label="Atualizar"><RefreshCw /></Button>} />
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -78,7 +78,7 @@ export function ReportsWorkspace() {
       </Button>
     </div>
     {!clients ? <div className="h-40 animate-pulse rounded-2xl border bg-muted/20" />
-      : !shown.length ? <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Cadastre clientes em Marketing → Clientes para gerar relatórios.</p>
+      : !shown.length ? <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Abra Marketing → Automação para configurar a sua marca.</p>
       : <ul className="divide-y rounded-2xl border bg-card/60">{shown.map((client) => {
         const report = byClient.get(client.id)
         const working = busy.has(client.id)
@@ -86,7 +86,7 @@ export function ReportsWorkspace() {
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{client.name}</p>
             <p className="text-xs text-muted-foreground">{report ? report.status === "published"
-              ? <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle2 className="size-3.5" aria-hidden="true" />Publicado para o cliente</span>
+              ? <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle2 className="size-3.5" aria-hidden="true" />Pronto</span>
               : <span className="inline-flex items-center gap-1 text-amber-300"><FilePen className="size-3.5" aria-hidden="true" />Rascunho</span> : "Ainda sem relatório deste mês"}</p>
           </div>
           <div className="flex gap-2">

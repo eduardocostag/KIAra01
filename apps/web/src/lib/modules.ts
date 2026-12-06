@@ -14,7 +14,7 @@ export const MODULES: readonly ModuleInfo[] = [
   { key: "whatsapp", label: "KIARA WhatsApp", description: "Conexão, análise e automação.", href: "/app/whatsapp" },
   { key: "chat", label: "KIARA Chat", description: "Conversa, voz e criação com IA.", href: "/app/chat" },
   { key: "automation", label: "KIARA Automation", description: "Atendimento automático no WhatsApp e rotinas do CRM.", href: "/app/atendimento" },
-  { key: "marketing", label: "KIARA Marketing", description: "Carteira de clientes, entregas e renovações da agência.", href: "/app/marketing" },
+  { key: "marketing", label: "KIARA Marketing", description: "O marketing da sua empresa: calendário de posts, artes e legendas com IA, piloto automático e relatórios.", href: "/app/marketing" },
 ]
 
 export const MODULE_KEYS: readonly ModuleKey[] = MODULES.map((item) => item.key)

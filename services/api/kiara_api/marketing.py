@@ -250,7 +250,20 @@ class MarketingRepository:
         async with self._postgres._transaction(organization_id) as connection:
             org = _uuid("organization", organization_id)
             clients = await (await connection.execute(
-                "SELECT * FROM marketing_clients WHERE organization_id=%s ORDER BY lower(name) LIMIT 1000", (org,))).fetchall()
+                "SELECT * FROM marketing_clients WHERE organization_id=%s ORDER BY created_at LIMIT 1000", (org,))).fetchall()
+            if not clients:
+                # The module is the company's own marketing: its brand is created on first open, named after the business.
+                name = "Minha empresa"
+                try:
+                    async with connection.transaction():
+                        profile = await (await connection.execute(
+                            "SELECT business_name FROM sales_profiles WHERE organization_id=%s", (org,))).fetchone()
+                        name = ((profile or {}).get("business_name") or "").strip()[:120] or name
+                except Exception:  # noqa: BLE001 - no profile yet
+                    pass
+                clients = [await (await connection.execute(
+                    """INSERT INTO marketing_clients(organization_id,name,status,require_approval) VALUES (%s,%s,'active',false)
+                       RETURNING *""", (org, name))).fetchone()]
             items = await (await connection.execute(
                 """SELECT * FROM marketing_deliverables WHERE organization_id=%s
                    ORDER BY due_date NULLS LAST, created_at LIMIT 2000""", (org,))).fetchall()
@@ -585,7 +598,7 @@ def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask 
 
     def can_write(context: RequestContext) -> None:
         if context.role not in WRITE_ROLES:
-            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra a agência.")
+            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra o marketing da empresa.")
 
     @router.get("")
     async def overview(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:

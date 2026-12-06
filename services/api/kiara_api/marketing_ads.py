@@ -547,7 +547,7 @@ def create_ads_router(service: AdsService | None) -> APIRouter:
 
     def can_write(context: RequestContext) -> None:
         if context.role not in WRITE_ROLES:
-            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra a agência.")
+            raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra o marketing da empresa.")
 
     @router.get("/ads/google")
     async def status(context: Context) -> dict[str, Any]:

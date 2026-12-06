@@ -28,7 +28,7 @@ export function GoogleAdsReturn({ code, state, error }: { code: string; state: s
       <Button asChild><Link href="/app/marketing/integracoes">Voltar para Integrações</Link></Button>
     </> : <>
       <LoaderCircle className="size-8 animate-spin text-primary" aria-hidden="true" />
-      <p className="text-sm text-muted-foreground">Conectando o Google Ads da agência…</p>
+      <p className="text-sm text-muted-foreground">Conectando o Google Ads…</p>
     </>}
   </div>
 }

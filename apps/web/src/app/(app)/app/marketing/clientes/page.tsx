@@ -1,11 +1,6 @@
 import { redirect } from "next/navigation"
-import { MarketingWorkspace } from "@/components/marketing/marketing-workspace"
-import { requireWorkspace } from "@/lib/auth"
 
-export const metadata = { title: "Clientes · Kiara Marketing" }
-
-export default async function MarketingClientsPage() {
-  const { modules } = await requireWorkspace()
-  if (!modules.includes("marketing")) redirect("/app")  // the proxy redirects first; this is the backstop
-  return <MarketingWorkspace view="clients" />
+/** Old address (the module used to manage agency clients): the brand now lives in Automação. */
+export default function MarketingClientsPage() {
+  redirect("/app/marketing/automacao")
 }

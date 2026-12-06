@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
-import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, LoaderCircle, Printer, Save, Send, Sparkles, Trash2 } from "lucide-react"
+import { ArrowLeft, LoaderCircle, Printer, Save, Sparkles, Trash2 } from "lucide-react"
 import { marketingCall } from "@/components/marketing/reports-workspace"
 import { PrintOnly, ReportPrintStyles } from "@/components/marketing/report-print"
 import { ReportView } from "@/components/marketing/report-view"
@@ -24,7 +24,6 @@ export function ReportEditor({ reportId }: { reportId: string }) {
   const [busy, setBusy] = useState<"save" | "publish" | "unpublish" | "ai" | "delete" | null>(null)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
-  const [copied, setCopied] = useState(false)
 
   const apply = useCallback((next: Report) => {
     setReport(next)
@@ -46,7 +45,7 @@ export function ReportEditor({ reportId }: { reportId: string }) {
     try {
       const body = await marketingCall<{ report: Report }>(`/reports/${reportId}`, { method: "PUT", body: JSON.stringify({ ...form, status }) })
       apply(body.report)
-      setNotice(kind === "publish" ? "Publicado: o cliente já vê este relatório no link dele." : kind === "unpublish" ? "O cliente não vê mais este relatório." : "Salvo.")
+      setNotice("Salvo.")
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível salvar.") } finally { setBusy(null) }
   }
 
@@ -56,12 +55,12 @@ export function ReportEditor({ reportId }: { reportId: string }) {
     setBusy("ai"); setError(""); setNotice("")
     try {
       const body = await marketingCall<{ report: Report }>("/reports", { method: "POST", body: JSON.stringify({ client_id: report.client_id, month: report.month, results: form.results }) })
-      apply(body.report); setNotice("Texto reescrito com os números atualizados. Revise e salve ou publique.")
+      apply(body.report); setNotice("Texto reescrito com os números atualizados. Revise e salve.")
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível reescrever.") } finally { setBusy(null) }
   }
 
   async function remove() {
-    if (!window.confirm("Excluir este relatório? Se estiver publicado, o cliente deixa de ver.")) return
+    if (!window.confirm("Excluir este relatório?")) return
     setBusy("delete")
     try { await marketingCall(`/reports/${reportId}`, { method: "DELETE" }); router.push("/app/marketing/relatorios") }
     catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível excluir."); setBusy(null) }
@@ -70,33 +69,21 @@ export function ReportEditor({ reportId }: { reportId: string }) {
   if (!report) return <div className="mx-auto max-w-5xl">{error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : <div className="h-64 animate-pulse rounded-2xl border bg-muted/20" />}</div>
 
   const preview: Report = { ...report, ...form }
-  const publicUrl = client?.approval_token && typeof window !== "undefined" ? `${window.location.origin}/aprovar/${client.approval_token}/relatorio/${report.id}` : ""
-  const published = report.status === "published"
   return <div className="mx-auto w-full max-w-7xl space-y-5">
     <ReportPrintStyles />
     <PrintOnly><ReportView report={preview} clientName={client?.name ?? ""} /></PrintOnly>
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:flex-1">
         <Button variant="ghost" size="sm" asChild><Link href="/app/marketing/relatorios" aria-label="Voltar para relatórios"><ArrowLeft /><span className="max-sm:hidden">Relatórios</span></Link></Button>
-        <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold">{client?.name ?? "Cliente"} · {capitalized(monthLabel(report.month))}</h1>
-          <p className="text-xs text-muted-foreground">{published ? "Publicado: aparece no link do cliente" : "Rascunho: só a agência vê"}{dirty ? " · alterações não salvas" : ""}</p></div>
+        <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold">{client?.name ?? "Relatório"} · {capitalized(monthLabel(report.month))}</h1>
+          <p className="text-xs text-muted-foreground">{dirty ? "Alterações não salvas" : "Salvo"}</p></div>
       </div>
       <Button variant="outline" size="sm" onClick={() => void regenerate()} disabled={busy !== null}>{busy === "ai" ? <LoaderCircle className="animate-spin" /> : <Sparkles />}Reescrever com IA</Button>
       <Button variant="outline" size="sm" onClick={() => window.print()}><Printer />Salvar PDF</Button>
-      {published ? <Button variant="outline" size="sm" onClick={() => void save("draft", "unpublish")} disabled={busy !== null}><EyeOff />Despublicar</Button> : null}
-      <Button variant={published ? "default" : "outline"} size="sm" onClick={() => void save(report.status, "save")} disabled={busy !== null || !dirty}>{busy === "save" ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar</Button>
-      {!published ? <Button size="sm" onClick={() => void save("published", "publish")} disabled={busy !== null}>{busy === "publish" ? <LoaderCircle className="animate-spin" /> : <Send />}Publicar para o cliente</Button> : null}
+      <Button size="sm" onClick={() => void save(report.status, "save")} disabled={busy !== null || !dirty}>{busy === "save" ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar</Button>
     </div>
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     {notice ? <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p> : null}
-    {published ? <div className="flex flex-wrap items-center gap-2 rounded-2xl border p-3 text-sm">
-      {publicUrl ? <>
-        <span className="text-muted-foreground">Link do cliente:</span>
-        <Input readOnly value={publicUrl} className="h-8 min-w-0 flex-1" onFocus={(event) => event.currentTarget.select()} aria-label="Link do relatório" />
-        <Button size="sm" variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(publicUrl); setCopied(true) } catch { /* select and copy */ } }}>{copied ? <Check /> : <Copy />}{copied ? "Copiado" : "Copiar"}</Button>
-        <Button size="sm" variant="ghost" asChild><a href={publicUrl} target="_blank" rel="noreferrer"><ExternalLink />Ver como o cliente</a></Button>
-      </> : <span className="text-amber-300">Este cliente ainda não tem link de aprovação. Crie em Marketing → Clientes → Aprovação para ele ver os relatórios.</span>}
-    </div> : null}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,420px)_1fr]">
       <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void save(report.status, "save") }}>
@@ -119,7 +106,7 @@ export function ReportEditor({ reportId }: { reportId: string }) {
           <Textarea id="rs-next" value={form.next_steps} onChange={(event) => setText("next_steps", event.target.value)} maxLength={4000} rows={5} /></div>
         <Button type="button" variant="ghost" className="text-destructive" onClick={() => void remove()} disabled={busy !== null}><Trash2 />Excluir relatório</Button>
       </form>
-      <div className="min-w-0"><p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Como o cliente vê</p>
+      <div className="min-w-0"><p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Como fica</p>
         <ReportView report={preview} clientName={client?.name ?? ""} /></div>
     </div>
   </div>
