@@ -256,6 +256,10 @@
 .kiara-orb-face { display: flex; gap: 8%; width: 34%; justify-content: center; transform: translateY(8%); }
 .kiara-orb-face i { width: 18%; aspect-ratio: 1; border-radius: 50%; background: rgb(32 13 65 / .82); box-shadow: 0 0 6px rgb(255 255 255 / .5); }
 .kiara-orb-active { animation: kiara-float 4.5s ease-in-out infinite; }
+/* Particle Kiara: the canvas draws sphere, glow and eyes, so the old glossy skin (and every page's override of it) is switched off. */
+.kiara-orb.kiara-orb-particles { overflow: visible; border: 0 !important; background: none !important; box-shadow: none !important; }
+.kiara-orb.kiara-orb-particles::before, .kiara-orb.kiara-orb-particles::after { display: none !important; }
+.kiara-orb-canvas { position: absolute; inset: -14%; width: 128%; height: 128%; pointer-events: none; }
 .kiara-soft-panel { border: 1px solid color-mix(in oklch, var(--primary) 11%, var(--border)); border-radius: 1.5rem; background: color-mix(in oklch, var(--card) 92%, var(--brand-subtle)); box-shadow: 0 18px 55px oklch(0.35 0.1 286 / .08); }
 .kiara-copilot-stage { background: radial-gradient(circle at 50% 35%, color-mix(in oklch, var(--brand-subtle) 85%, white), transparent 17rem), var(--card); }
 @keyframes kiara-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }

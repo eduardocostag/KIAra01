@@ -159,3 +159,4 @@
 @media (pointer: coarse), (max-width: 767px) {
   .kiara-gradient-text { animation: fx-rise-light .32s ease-out both; background-position: 50% 0; }
 }
+.kiara-chat-orb.kiara-orb-sm { width: 1.75rem; height: 1.75rem; }

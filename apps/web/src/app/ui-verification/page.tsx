@@ -1,4 +1,5 @@
 import { WhatsAppWebWorkspace } from "@/components/app-shell/whatsapp-web-workspace"
+import { KiaraOrb } from "@/components/brand/kiara-orb"
 import { WhatsAppInbox, WhatsAppSectionShell } from "@/components/app-shell/whatsapp-inbox"
 import { AppShell } from "@/components/app-shell/app-shell"
 import { InboxHub } from "@/components/app-shell/inbox-hub"
@@ -56,6 +57,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const { workspace, view } = await searchParams
   // Conversation modules own their full-height shell, like in the real routes.
   if (workspace === "chat") return <ChatWorkspace isAdmin />
+  if (workspace === "kiara-moods") return <div className="grid min-h-dvh grid-cols-2 gap-10 bg-[#0a0418] p-10 text-white sm:grid-cols-4">{(["idle", "listening", "thinking", "searching", "speaking", "acting"] as const).map((mood) => <div key={mood} className="grid place-items-center gap-6"><KiaraOrb size="lg" mood={mood} /><span className="text-sm">{mood}</span></div>)}<div className="grid place-items-center gap-6"><KiaraOrb size="md" /><KiaraOrb size="sm" /><span className="text-sm">md / sm</span></div></div>
   if (workspace === "admin") return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-7xl"><AdminConsole initialSnapshot={{ generatedAt: new Date().toISOString(), services: [], auditEvents: [], notices: [], users: [
     { id: "11111111-1111-4111-8111-111111111111", email: "eduardocgonsalves@hotmail.com", name: "Eduardo", provider: "E-mail e senha", createdAt: "2026-09-01T10:00:00Z", lastSignInAt: "2026-11-17T20:00:00Z", isAdmin: true, blocked: false, modules: ["leads", "whatsapp", "chat", "automation"] },
     { id: "22222222-2222-4222-8222-222222222222", email: "kiara01@kiara.local", name: "Kiara01", provider: "E-mail e senha", createdAt: "2026-11-17T21:00:00Z", lastSignInAt: null, isAdmin: false, blocked: false, modules: ["leads", "chat"] },

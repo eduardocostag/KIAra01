@@ -1,5 +1,7 @@
 "use client"
 
+import { KiaraOrb } from "@/components/brand/kiara-orb"
+import type { KiaraMood } from "@/components/brand/kiara-particles"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { ArrowUp, AudioLines, Bot, ChartNoAxesCombined, Check, ChevronsRight, Copy, Download, FileDown, FileSpreadsheet, ExternalLink, FileText, Globe2, ImagePlus, LoaderCircle, MessageCircle, Mic, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, Search, Share2, Sparkles, Square, Trash2, Upload, Video, Volume2, Workflow, X } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
@@ -253,6 +255,12 @@ function openFirst(actions?: ChatAction[]) {
 }
 
 /** `isAdmin` shows the technical layer (model, connection, resources); everyone else only sees Kiara. */
+/** Kiara's motion while she works: scanning when she searches, sparks in orbit when she creates or acts. */
+function statusMood(status?: string): KiaraMood {
+  if (!status) return "thinking"
+  return /pesquis|busc|procur|lend|analis/i.test(status) ? "searching" : "acting"
+}
+
 export function ChatWorkspace({ userId = "preview", isAdmin = false }: { userId?: string; isAdmin?: boolean }) {
   const storageKey = `kiara-chat-history:${userId}`
   const browserVoice = useSyncExternalStore(noop, () => "speechSynthesis" in window, () => false)
@@ -793,7 +801,7 @@ export function ChatWorkspace({ userId = "preview", isAdmin = false }: { userId?
             : <article key={message.id} className={cn("flex gap-3", index >= messages.length - 2 && "fx-rise")} aria-label="Resposta da Kiara">
               <span className="grid size-7 shrink-0 place-items-center rounded-full border bg-card text-primary"><Bot className="size-4" aria-hidden="true" /></span>
               <div className="min-w-0 flex-1">
-                {message.content ? <KiaraText text={message.content} /> : message.streaming ? <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status"><span className="kiara-thinking" aria-hidden="true"><i /><i /><i /></span>{message.status || "Pensando…"}</div> : null}
+                {message.content ? <KiaraText text={message.content} /> : message.streaming ? <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status"><KiaraOrb size="sm" className="kiara-chat-orb" mood={statusMood(message.status)} />{message.status || "Pensando…"}</div> : null}
                 {message.image && <Picture image={message.image} />}
                 {message.artifact && <Artifact artifact={message.artifact} />}
                 {message.video && <VideoJob key={message.video.id} initial={message.video} transport={transport} />}
@@ -821,7 +829,7 @@ export function ChatWorkspace({ userId = "preview", isAdmin = false }: { userId?
                 </div> : null}
               </div>
             </article>)}
-          {busy && !messages.at(-1)?.streaming ? <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status"><span className="kiara-thinking" aria-hidden="true"><i /><i /><i /></span>{notice.startsWith("Transcrevendo") ? "Transcrevendo áudio…" : "Pensando…"}</div> : null}
+          {busy && !messages.at(-1)?.streaming ? <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status"><KiaraOrb size="sm" className="kiara-chat-orb" mood={notice.startsWith("Transcrevendo") ? "listening" : "thinking"} />{notice.startsWith("Transcrevendo") ? "Transcrevendo áudio…" : "Pensando…"}</div> : null}
           <div ref={endRef} />
         </div>
       </div>
