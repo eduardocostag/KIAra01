@@ -140,7 +140,9 @@ export const guides: Record<string, ModuleGuide> = {
       {
         icon: "ListChecks", title: "2. Entregas", text: "Posts, reels, campanhas, anúncios e relatórios com prazo e responsável.",
         points: ["Cada entrega anda pelas etapas: A fazer, Produção, Aprovação do cliente, Aprovado e Publicado.",
-          "O que passou do prazo fica em vermelho, e o cliente com atraso é marcado na carteira."],
+          "O que passou do prazo fica em vermelho, e o cliente com atraso é marcado na carteira.",
+          "Calendário com IA: escolha o cliente, o mês e quantos posts por semana; a Kiara escreve título, legenda e briefing de cada post para você revisar.",
+          "Na etapa Aprovação do cliente, a peça aparece no link de aprovação do cliente (Clientes → Aprovação)."],
         action: { label: "Abrir entregas", href: "/app/marketing/entregas" },
       },
       {

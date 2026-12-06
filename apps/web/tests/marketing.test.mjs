@@ -36,3 +36,15 @@ test("approval link helpers", () => {
   assert.equal(m.isImageUrl("https://www.canva.com/design/abc/view"), false);
   assert.equal(m.isImageUrl("http://site.com/a.png"), false);
 });
+
+test("calendar helpers", () => {
+  assert.equal(m.shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(m.shiftMonth("2027-01", -1), "2026-12");
+  assert.equal(m.monthLabel("2027-01"), "janeiro de 2027");
+  const grid = m.monthGrid("2026-12"); // 1 Dec 2026 is a Tuesday
+  assert.equal(grid[0][0], null);
+  assert.equal(grid[0][1], "2026-12-01");
+  assert.equal(grid.flat().filter(Boolean).length, 31);
+  assert.ok(grid.every((week) => week.length === 7));
+  assert.equal(m.monthGrid("2027-02").length, 4); // Feb 2027 starts on Monday: exactly 4 weeks
+});

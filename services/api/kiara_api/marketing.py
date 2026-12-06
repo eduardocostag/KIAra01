@@ -14,8 +14,9 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-from datetime import date, timedelta
-from typing import Annotated, Any, Literal
+from datetime import date, datetime, timedelta, timezone
+from math import ceil
+from typing import Annotated, Any, Awaitable, Callable, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -26,6 +27,7 @@ from .adapters.postgres import PostgresRepository, _iso, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
+from .marketing_calendar import commemorative_dates, month_bounds, parse_plan, plan_prompt, publishing_days
 
 ClientStatus = Literal["onboarding", "active", "at_risk", "paused", "churned"]
 DeliverableKind = Literal["post", "reels", "stories", "campaign", "ads", "blog", "email", "report", "other"]
@@ -38,6 +40,15 @@ RENEWAL_WINDOW_DAYS = 30
 WRITE_ROLES = {"owner", "admin", "operator"}
 TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 Decision = Literal["approved", "changes"]
+BRASILIA = timezone(timedelta(hours=-3))
+Ask = Callable[[list[dict[str, str]]], Awaitable[str]]
+
+
+async def default_ask(conversation: list[dict[str, str]]) -> str:
+    from .chat import complete_conversation
+
+    text, _model = await complete_conversation(conversation, max_tokens=6000)
+    return text
 
 
 def _clean(value: str) -> str:
@@ -319,6 +330,45 @@ class MarketingRepository:
             raise ApiError(404, "deliverable_not_found", "Entrega não encontrada.")
         return _deliverable_row(row)
 
+    async def plan_context(self, organization_id: str, client_id: str, first: date, last: date) -> dict[str, Any]:
+        """The client, the agency's name and what is already planned for that client in the month."""
+        org, client = _uuid("organization", organization_id), _parse_id(client_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                "SELECT * FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, client))).fetchone()
+            if not row:
+                raise ApiError(404, "client_not_found", "Cliente não encontrado.")
+            existing = await (await connection.execute(
+                """SELECT title,due_date FROM marketing_deliverables WHERE organization_id=%s AND client_id=%s
+                   AND due_date BETWEEN %s AND %s ORDER BY due_date""", (org, client, first, last))).fetchall()
+            agency = ""
+            try:
+                async with connection.transaction():
+                    profile = await (await connection.execute(
+                        "SELECT business_name FROM sales_profiles WHERE organization_id=%s", (org,))).fetchone()
+                    agency = (profile or {}).get("business_name") or ""
+            except Exception:  # noqa: BLE001 - no profile yet
+                agency = ""
+        return {"client": _client_row(row), "agency": agency,
+                "taken": {item["due_date"] for item in existing},
+                "existing": [f"{item['due_date'].strftime('%d/%m')} {item['title']}" for item in existing]}
+
+    async def create_from_plan(self, organization_id: str, client_id: str, posts: list[PlanPost]) -> list[dict[str, Any]]:
+        org, client = _uuid("organization", organization_id), _parse_id(client_id)
+        created = []
+        async with self._postgres._transaction(organization_id) as connection:
+            if not await (await connection.execute(
+                    "SELECT 1 FROM marketing_clients WHERE organization_id=%s AND id=%s", (org, client))).fetchone():
+                raise ApiError(404, "client_not_found", "Cliente não encontrado.")
+            for post in posts:
+                row = await (await connection.execute(
+                    """INSERT INTO marketing_deliverables(organization_id,client_id,title,kind,channel,due_date,status,notes,caption)
+                       VALUES (%s,%s,%s,%s,%s,%s,'todo',%s,%s) RETURNING *""",
+                    (org, client, post.title.strip(), post.kind, post.channel.strip(), post.due_date, post.idea.strip(),
+                     post.caption.strip()))).fetchone()
+                created.append(_deliverable_row(row))
+        return created
+
     async def delete(self, organization_id: str, table: Literal["marketing_clients", "marketing_deliverables"], item_id: str) -> bool:
         async with self._postgres._transaction(organization_id) as connection:
             row = await (await connection.execute(
@@ -347,6 +397,45 @@ class DecisionInput(BaseModel):
         return value.strip()
 
 
+class PlanRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    posts_per_week: int = Field(default=3, ge=1, le=7)
+    channels: list[str] = Field(default_factory=lambda: ["Instagram"], min_length=1, max_length=5)
+    focus: str = Field(default="", max_length=600)
+
+    @field_validator("channels")
+    @classmethod
+    def _channels(cls, value: list[str]) -> list[str]:
+        clean = list(dict.fromkeys(item.strip()[:40] for item in value if item.strip()))
+        if not clean:
+            raise ValueError("Escolha pelo menos um canal.")
+        return clean
+
+
+class PlanPost(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    due_date: date
+    title: str = Field(min_length=1, max_length=200)
+    kind: DeliverableKind = "post"
+    channel: str = Field(default="", max_length=40)
+    caption: str = Field(default="", max_length=4000)
+    idea: str = Field(default="", max_length=4000)
+
+
+class PlanAccept(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    posts: list[PlanPost] = Field(min_length=1, max_length=31)
+
+
+def plan_cost(posts: int) -> int:
+    """AI quota for one calendar: one "message" for every 5 posts written."""
+    return max(1, ceil(posts / 5))
+
+
 def _parse_id(value: str) -> UUID:
     try:
         return UUID(value)
@@ -354,8 +443,10 @@ def _parse_id(value: str) -> UUID:
         raise ApiError(404, "not_found", "Item não encontrado.") from error
 
 
-def create_marketing_router(repository: MarketingRepository | None) -> APIRouter:
+def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask = default_ask, usage=None,
+                            today: Callable[[], date] | None = None) -> APIRouter:
     router = APIRouter(prefix="/v1/marketing", tags=["marketing"])
+    now = today or (lambda: datetime.now(BRASILIA).date())
 
     def repo() -> MarketingRepository:
         if repository is None:
@@ -397,6 +488,30 @@ def create_marketing_router(repository: MarketingRepository | None) -> APIRouter
     async def revoke_link(client_id: str, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
         can_write(context)
         return {"client": await repo().revoke_link(context.organization_id, client_id)}
+
+    @router.post("/clients/{client_id}/content-plan")
+    async def content_plan(client_id: str, body: PlanRequest, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        """Suggested posts for the month; nothing is saved until the agency accepts them."""
+        can_write(context)
+        first, last = month_bounds(body.month)
+        info = await repo().plan_context(context.organization_id, client_id, first, last)
+        days = publishing_days(body.month, body.posts_per_week, now(), info["taken"])
+        if not days:
+            raise ApiError(422, "month_over", "Não sobrou nenhum dia para publicar nesse mês. Escolha o próximo mês.")
+        commemorations = commemorative_dates(first.year, first.month)
+        if usage:
+            await usage.consume(context, "ai_messages", plan_cost(len(days)))
+        conversation = plan_prompt(info["client"], info["agency"], days, body.channels, body.focus, commemorations, info["existing"])
+        posts = parse_plan(await ask(conversation), days, body.channels)
+        if not posts:
+            raise ApiError(502, "plan_unavailable", "A Kiara não conseguiu montar o calendário agora. Tente de novo em instantes.")
+        return {"month": body.month, "posts": posts,
+                "commemorations": [{"date": day.isoformat(), "name": name} for day, name in commemorations]}
+
+    @router.post("/clients/{client_id}/content-plan/accept")
+    async def accept_plan(client_id: str, body: PlanAccept, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return {"deliverables": await repo().create_from_plan(context.organization_id, client_id, body.posts)}
 
     @router.post("/deliverables")
     async def create_deliverable(body: DeliverableInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:

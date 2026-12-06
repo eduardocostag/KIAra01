@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell/app-shell"
 import { InboxHub } from "@/components/app-shell/inbox-hub"
 import { notFound } from "next/navigation"
 import { ApprovalPortal } from "@/components/marketing/approval-portal"
+import { MarketingWorkspace } from "@/components/marketing/marketing-workspace"
 import { WhatsAppCostsPanel } from "@/components/app-shell/whatsapp-costs"
 import { WhatsAppOfficialPanel } from "@/components/app-shell/whatsapp-official"
 import { ComingSoon } from "@/components/early-access/coming-soon"
@@ -75,6 +76,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "welcome") return <div className="min-h-dvh"><WelcomeTour userId={`preview-${view ?? "x"}`} modules={view === "client" ? ["leads"] : ["leads", "chat"]} /></div>
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
+  // KIARA Marketing screens; the browser check intercepts /api/marketing with sample data.
+  if (workspace === "marketing") return <AppShell previewModule="/app/marketing"><MarketingWorkspace view={view === "clients" || view === "deliverables" ? view : "overview"} /></AppShell>
   if (workspace === "marketing-approval") return <main className="min-h-dvh bg-background px-4 pt-8 sm:px-8"><div className="mx-auto max-w-3xl"><ApprovalPortal token={"x".repeat(43)} initial={{ agency: "Agência Norte", client: "Padaria Sol", pending: view === "empty" ? [] : [
     { id: "00000000-0000-4000-8000-000000000001", title: "Carrossel promoção de Natal", kind: "post", channel: "Instagram", due_date: "2026-12-12", preview_url: "https://placehold.co/1080x1080.png", caption: "Natal é na Padaria Sol 🎄\nPanetone artesanal com 20% de desconto até dia 24.\nEncomende pelo WhatsApp!" },
     { id: "00000000-0000-4000-8000-000000000002", title: "Reels bastidores da fornada", kind: "reels", channel: "Instagram", due_date: "2026-12-15", preview_url: "https://drive.google.com/file/d/abc/view", caption: "Às 5h da manhã o forno já está quente." }],

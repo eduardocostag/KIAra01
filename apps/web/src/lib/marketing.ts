@@ -21,6 +21,8 @@ export type MarketingSummary = {
   renewals_next_30_days: number; open_deliverables: number; late_deliverables: number; due_this_week: number
   waiting_approval: number; late_by_client: Record<string, number>
 }
+export type PlanPost = { due_date: string; title: string; kind: DeliverableKind; channel: string; caption: string; idea: string }
+export type ContentPlan = { month: string; posts: PlanPost[]; commemorations: { date: string; name: string }[] }
 export type MarketingData = { clients: AgencyClient[]; deliverables: Deliverable[]; feedback: Feedback[]; summary: MarketingSummary }
 
 export const CLIENT_STATUS: Record<ClientStatus, { label: string; tone: string }> = {
@@ -94,4 +96,26 @@ export function whatsappLink(phone: string, text: string): string | null {
   if (!digits) return null
   if (digits.length === 10 || digits.length === 11) digits = `55${digits}`
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+}
+
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+export function monthLabel(month: string): string {
+  const [year, number] = month.split("-").map(Number)
+  return `${MONTHS[number - 1]} de ${year}`
+}
+
+export function shiftMonth(month: string, delta: number): string {
+  const [year, number] = month.split("-").map(Number)
+  const index = year * 12 + (number - 1) + delta
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`
+}
+
+/** The weeks of a month for a calendar grid, Monday first; days outside the month are null. */
+export function monthGrid(month: string): (string | null)[][] {
+  const [year, number] = month.split("-").map(Number)
+  const days = new Date(Date.UTC(year, number, 0)).getUTCDate()
+  const offset = (new Date(Date.UTC(year, number - 1, 1)).getUTCDay() + 6) % 7
+  const cells: (string | null)[] = [...Array(offset).fill(null), ...Array.from({ length: days }, (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`)]
+  while (cells.length % 7) cells.push(null)
+  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7))
 }

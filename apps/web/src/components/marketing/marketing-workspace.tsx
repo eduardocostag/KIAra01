@@ -4,8 +4,8 @@ import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   AlertTriangle, BriefcaseBusiness, CalendarClock, CalendarCheck, Check, CircleDollarSign, Clock3, Copy, ExternalLink, Link2,
-  LoaderCircle, MessageCircle, MessageSquareWarning, Pencil, Plus, RefreshCw, Search, Trash2, TrendingUp, UserRoundCheck,
-  UsersRound, type LucideIcon,
+  ChevronLeft, ChevronRight, Columns3, LoaderCircle, MessageCircle, MessageSquareWarning, Pencil, Plus, RefreshCw, Search, Sparkles,
+  Trash2, TrendingUp, UserRoundCheck, UsersRound, type LucideIcon,
 } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Button } from "@/components/ui/button"
@@ -16,8 +16,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
   addDays, approvalUrl, CHANNELS, CLIENT_STATUS, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, formatMoney, isLate, parseMoney,
-  SERVICE_SUGGESTIONS, todayIso, whatsappLink,
-  type AgencyClient, type ClientStatus, type Deliverable, type DeliverableKind, type DeliverableStatus, type Feedback, type MarketingData,
+  monthGrid, monthLabel, SERVICE_SUGGESTIONS, shiftMonth, todayIso, whatsappLink,
+  type AgencyClient, type ContentPlan, type PlanPost, type ClientStatus, type Deliverable, type DeliverableKind, type DeliverableStatus, type Feedback, type MarketingData,
 } from "@/lib/marketing"
 
 export type MarketingView = "overview" | "clients" | "deliverables"
@@ -41,6 +41,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
   const [clientForm, setClientForm] = useState<AgencyClient | "new" | null>(null)
   const [deliverableForm, setDeliverableForm] = useState<Deliverable | { client_id?: string } | null>(null)
   const [linkFor, setLinkFor] = useState<string | null>(null)
+  const [planOpen, setPlanOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -67,6 +68,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
   const actions = <>
     <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} aria-label="Atualizar">{loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button>
     {view !== "deliverables" ? <Button size="sm" variant={view === "overview" ? "outline" : "default"} onClick={() => setClientForm("new")}><Plus />Novo cliente</Button> : null}
+    {view !== "clients" ? <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)} disabled={!data?.clients.length}><Sparkles />Calendário com IA</Button> : null}
     {view !== "clients" ? <Button size="sm" onClick={() => setDeliverableForm({})} disabled={!data?.clients.length}><Plus />Nova entrega</Button> : null}
   </>
 
@@ -79,6 +81,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
         ? <Clients data={data} onEdit={setClientForm} onNew={() => setClientForm("new")} onNewDeliverable={(clientId) => setDeliverableForm({ client_id: clientId })} onLink={setLinkFor} />
         : <Deliverables data={data} onEdit={setDeliverableForm} onStatus={quickStatus} onNewClient={() => setClientForm("new")} />}
     {clientForm ? <ClientDialog client={clientForm === "new" ? null : clientForm} onClose={() => setClientForm(null)} onSaved={() => { setClientForm(null); void load() }} /> : null}
+    {planOpen && data ? <ContentPlanDialog clients={data.clients} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); void load() }} /> : null}
     {linkFor && data?.clients.some((client) => client.id === linkFor) ? <ApprovalLinkDialog client={data.clients.find((client) => client.id === linkFor)!}
       waiting={data.deliverables.filter((item) => item.client_id === linkFor && item.status === "review").length}
       onClose={() => setLinkFor(null)} onChanged={() => void load()} /> : null}
@@ -238,6 +241,7 @@ const COLUMNS: DeliverableStatus[] = ["todo", "production", "review", "approved"
 function Deliverables({ data, onEdit, onStatus, onNewClient }: { data: MarketingData; onEdit: (item: Deliverable) => void; onStatus: (item: Deliverable, status: DeliverableStatus) => void; onNewClient: () => void }) {
   const [clientId, setClientId] = useState("all")
   const [hidePublished, setHidePublished] = useState(true)
+  const [layout, setLayout] = useState<"board" | "calendar">("board")
   const today = todayIso()
   const names = useMemo(() => new Map(data.clients.map((client) => [client.id, client.name])), [data.clients])
   const latest = useMemo(() => {
@@ -254,10 +258,14 @@ function Deliverables({ data, onEdit, onStatus, onNewClient }: { data: Marketing
         <option value="all">Todos os clientes</option>
         {data.clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
       </select>
-      <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={hidePublished} onChange={(event) => setHidePublished(event.target.checked)} className="size-4 accent-primary" />Esconder publicados</label>
+      {layout === "board" ? <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={hidePublished} onChange={(event) => setHidePublished(event.target.checked)} className="size-4 accent-primary" />Esconder publicados</label> : null}
+      <div role="group" aria-label="Forma de ver" className="flex rounded-lg border p-0.5 sm:ml-auto">
+        {([["board", "Quadro", Columns3], ["calendar", "Calendário", CalendarCheck]] as const).map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={layout === key} onClick={() => setLayout(key)}
+          className={cn("inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium", layout === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}><Icon className="size-3.5" aria-hidden="true" />{label}</button>)}
+      </div>
     </div>
     {!shown.length ? <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nenhuma entrega ainda. Use “Nova entrega” para planejar posts, campanhas e relatórios.</p> : null}
-    <div className={cn("grid gap-3 md:grid-cols-2", columns.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+    {layout === "calendar" ? <CalendarView items={shown} names={names} today={today} onEdit={onEdit} /> : <div className={cn("grid gap-3 md:grid-cols-2", columns.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
       {columns.map((status) => {
         const items = shown.filter((item) => item.status === status)
         return <section key={status} className="rounded-2xl border bg-muted/10 p-3" aria-label={DELIVERABLE_STATUS[status]}>
@@ -279,8 +287,141 @@ function Deliverables({ data, onEdit, onStatus, onNewClient }: { data: Marketing
           })}</ul>
         </section>
       })}
-    </div>
+    </div>}
   </div>
+}
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const STATUS_DOT: Record<DeliverableStatus, string> = {
+  todo: "bg-muted-foreground", production: "bg-sky-400", review: "bg-amber-400", approved: "bg-emerald-400", published: "bg-violet-400",
+}
+
+function CalendarView({ items, names, today, onEdit }: { items: Deliverable[]; names: Map<string, string>; today: string; onEdit: (item: Deliverable) => void }) {
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const byDay = useMemo(() => {
+    const map = new Map<string, Deliverable[]>()
+    for (const item of items) if (item.due_date?.startsWith(month)) map.set(item.due_date, [...(map.get(item.due_date) ?? []), item])
+    return map
+  }, [items, month])
+  const undated = items.filter((item) => !item.due_date && item.status !== "published").length
+  return <section className="space-y-3" aria-label={`Calendário de ${monthLabel(month)}`}>
+    <div className="flex items-center gap-2">
+      <Button size="icon" variant="outline" className="size-8" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Mês anterior"><ChevronLeft /></Button>
+      <h2 className="min-w-40 text-center text-sm font-semibold">{capitalized(monthLabel(month))}</h2>
+      <Button size="icon" variant="outline" className="size-8" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Próximo mês"><ChevronRight /></Button>
+      {month !== today.slice(0, 7) ? <Button size="sm" variant="ghost" onClick={() => setMonth(today.slice(0, 7))}>Hoje</Button> : null}
+      <div className="ml-auto hidden flex-wrap gap-3 text-[11px] text-muted-foreground lg:flex">{COLUMNS.map((status) => <span key={status} className="inline-flex items-center gap-1"><span className={cn("size-2 rounded-full", STATUS_DOT[status])} />{DELIVERABLE_STATUS[status]}</span>)}</div>
+    </div>
+    <div className="overflow-x-auto"><div className="grid min-w-[700px] grid-cols-7 gap-px overflow-hidden rounded-2xl border bg-border">
+      {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <div key={day} className="bg-muted/30 px-2 py-1.5 text-center text-[11px] font-semibold uppercase text-muted-foreground">{day}</div>)}
+      {monthGrid(month).flat().map((day, index) => <div key={day ?? `empty-${index}`} className={cn("min-h-28 bg-background p-1.5", !day && "bg-muted/10")}>
+        {day ? <>
+          <p className={cn("mb-1 text-right text-xs tabular-nums text-muted-foreground", day === today && "font-bold text-primary")}>{Number(day.slice(8))}</p>
+          <ul className="space-y-1">{(byDay.get(day) ?? []).map((item) => <li key={item.id}>
+            <button type="button" onClick={() => onEdit(item)} title={`${item.title} · ${names.get(item.client_id) ?? ""}`}
+              className={cn("flex w-full items-center gap-1.5 rounded-md bg-muted/40 px-1.5 py-1 text-left text-[11px] hover:bg-muted", isLate(item, today) && "ring-1 ring-red-400/50")}>
+              <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[item.status])} aria-hidden="true" />
+              <span className="min-w-0 truncate"><span className="font-medium">{item.title}</span><span className="block truncate text-muted-foreground">{names.get(item.client_id)}</span></span>
+            </button>
+          </li>)}</ul>
+        </> : null}
+      </div>)}
+    </div></div>
+    {undated ? <p className="text-xs text-muted-foreground">{undated} entrega(s) sem data não aparecem no calendário.</p> : null}
+  </section>
+}
+
+function ContentPlanDialog({ clients, onClose, onSaved }: { clients: AgencyClient[]; onClose: () => void; onSaved: () => void }) {
+  const today = todayIso()
+  const [clientId, setClientId] = useState(clients.find((client) => ["active", "onboarding", "at_risk"].includes(client.status))?.id ?? clients[0]?.id ?? "")
+  const [month, setMonth] = useState(Number(today.slice(8)) >= 20 ? shiftMonth(today.slice(0, 7), 1) : today.slice(0, 7))
+  const [perWeek, setPerWeek] = useState(3)
+  const [channels, setChannels] = useState<string[]>(["Instagram"])
+  const [focus, setFocus] = useState("")
+  const [plan, setPlan] = useState<ContentPlan | null>(null)
+  const [chosen, setChosen] = useState<Set<number>>(new Set())
+  const [busy, setBusy] = useState<"plan" | "save" | null>(null)
+  const [error, setError] = useState("")
+  const months = [0, 1, 2].map((delta) => shiftMonth(today.slice(0, 7), delta))
+  const client = clients.find((entry) => entry.id === clientId)
+
+  async function generate() {
+    if (!clientId) return
+    setBusy("plan"); setError("")
+    try {
+      const body = await call<ContentPlan>(`/clients/${clientId}/content-plan`, { method: "POST", body: JSON.stringify({ month, posts_per_week: perWeek, channels, focus }) })
+      setPlan(body); setChosen(new Set(body.posts.map((_, index) => index)))
+    } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível montar o calendário.") } finally { setBusy(null) }
+  }
+
+  function update(index: number, patch: Partial<PlanPost>) {
+    setPlan((current) => current && { ...current, posts: current.posts.map((post, position) => position === index ? { ...post, ...patch } : post) })
+  }
+
+  async function accept() {
+    if (!plan) return
+    const posts = plan.posts.filter((post, index) => chosen.has(index) && post.title.trim())
+    if (!posts.length) return setError("Escolha pelo menos um post.")
+    setBusy("save"); setError("")
+    try { await call(`/clients/${clientId}/content-plan/accept`, { method: "POST", body: JSON.stringify({ posts }) }); onSaved() }
+    catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível salvar.") } finally { setBusy(null) }
+  }
+
+  return <Dialog open onOpenChange={(open) => { if (!open && busy !== "plan") onClose() }}>
+    <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-3xl">
+      <DialogHeader><DialogTitle className="flex items-center gap-2"><Sparkles className="size-5 text-primary" aria-hidden="true" />Calendário de conteúdo com IA</DialogTitle>
+        <DialogDescription>A Kiara escolhe os dias, considera as datas comemorativas e escreve título, legenda e briefing de cada post. Você revisa antes de ir para o quadro.</DialogDescription></DialogHeader>
+      {!plan ? <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Cliente" htmlFor="cp-client"><select id="cp-client" value={clientId} onChange={(event) => setClientId(event.target.value)} className={selectClass}>
+          {clients.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+        </select></Field>
+        <Field label="Mês" htmlFor="cp-month"><select id="cp-month" value={month} onChange={(event) => setMonth(event.target.value)} className={selectClass}>
+          {months.map((entry) => <option key={entry} value={entry}>{capitalized(monthLabel(entry))}</option>)}
+        </select></Field>
+        <Field label="Posts por semana" htmlFor="cp-week"><select id="cp-week" value={perWeek} onChange={(event) => setPerWeek(Number(event.target.value))} className={selectClass}>
+          {[1, 2, 3, 4, 5, 6, 7].map((count) => <option key={count} value={count}>{count} {count === 1 ? "post" : "posts"} por semana</option>)}
+        </select></Field>
+        <fieldset className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">Canais</legend>
+          <div className="flex flex-wrap gap-1.5">{CHANNELS.slice(0, 6).map((channel) => {
+            const on = channels.includes(channel)
+            return <button key={channel} type="button" aria-pressed={on} onClick={() => setChannels(on ? channels.filter((item) => item !== channel) : [...channels, channel])}
+              className={cn("rounded-full border px-2.5 py-1 text-xs", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>{channel}</button>
+          })}</div>
+        </fieldset>
+        <Field label="Foco do mês (opcional)" htmlFor="cp-focus" className="sm:col-span-2"><Textarea id="cp-focus" value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={600} rows={2}
+          placeholder="Ex.: lançamento do panetone, promoção de Natal, mostrar a equipe" /></Field>
+        {client && !client.segment && !client.goals ? <p className="text-xs text-amber-300 sm:col-span-2">Dica: preencha o segmento e os objetivos do cliente para a IA acertar mais o tom e os temas.</p> : null}
+        {error ? <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p> : null}
+        <DialogFooter className="sm:col-span-2"><Button variant="ghost" onClick={onClose} disabled={busy !== null}>Cancelar</Button>
+          <Button onClick={() => void generate()} disabled={busy !== null || !clientId || !channels.length}>{busy === "plan" ? <LoaderCircle className="animate-spin" /> : <Sparkles />}{busy === "plan" ? "Escrevendo o mês… (até 1 minuto)" : "Gerar calendário"}</Button></DialogFooter>
+      </div> : <div className="space-y-4">
+        <p className="text-sm"><span className="font-medium">{client?.name}</span> · <span>{capitalized(monthLabel(plan.month))}</span> · {plan.posts.length} sugestões. Edite à vontade e desmarque o que não quiser.</p>
+        {plan.commemorations.length ? <p className="text-xs text-muted-foreground">Datas do mês: {plan.commemorations.map((item) => `${formatDate(item.date).slice(0, 5)} ${item.name}`).join(" · ")}</p> : null}
+        <ul className="space-y-3">{plan.posts.map((post, index) => {
+          const on = chosen.has(index)
+          return <li key={`${post.due_date}-${index}`} className={cn("space-y-2 rounded-2xl border p-3", !on && "opacity-50")}>
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="checkbox" checked={on} aria-label={`Incluir ${post.title}`} onChange={() => setChosen((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next })} className="size-4 accent-primary" />
+              <Input type="date" value={post.due_date} onChange={(event) => update(index, { due_date: event.target.value })} className="h-8 w-40" aria-label="Data" />
+              <select value={post.kind} onChange={(event) => update(index, { kind: event.target.value as DeliverableKind })} className={cn(selectClass, "h-8 w-36")} aria-label="Formato">
+                {Object.entries(DELIVERABLE_KIND).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+              <span className="text-xs text-muted-foreground">{post.channel}</span>
+            </div>
+            <Input value={post.title} onChange={(event) => update(index, { title: event.target.value })} maxLength={200} aria-label="Título" className="font-medium" />
+            <Textarea value={post.caption} onChange={(event) => update(index, { caption: event.target.value })} maxLength={4000} rows={4} aria-label="Legenda" />
+            {post.idea ? <p className="rounded-lg bg-muted/30 p-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">Briefing: </span>{post.idea}</p> : null}
+          </li>
+        })}</ul>
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button variant="ghost" onClick={() => setPlan(null)} disabled={busy !== null}><ChevronLeft />Ajustar e gerar de novo</Button>
+          <Button onClick={() => void accept()} disabled={busy !== null || !chosen.size}>{busy === "save" ? <LoaderCircle className="animate-spin" /> : <CalendarCheck />}Adicionar {chosen.size} ao quadro</Button>
+        </DialogFooter>
+      </div>}
+    </DialogContent>
+  </Dialog>
 }
 
 function Field({ label, htmlFor, children, className }: { label: string; htmlFor: string; children: React.ReactNode; className?: string }) {

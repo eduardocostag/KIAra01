@@ -2,11 +2,14 @@ import { kiaraApi } from "@/lib/api/server-client"
 
 type Params = { params: Promise<{ path?: string[] }> }
 
+// The AI content calendar takes a while to write a whole month.
+export const maxDuration = 300
+
 // Only these KIARA Marketing routes pass through; the proxy checks the account has the module.
 const ID = "[0-9a-f-]{36}"
 const ALLOWED: Record<string, RegExp[]> = {
   GET: [/^$/],
-  POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`)],
+  POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`), new RegExp(`^clients/${ID}/content-plan/accept$`)],
   PUT: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`)],
   DELETE: [new RegExp(`^clients/${ID}$`), new RegExp(`^deliverables/${ID}$`), new RegExp(`^clients/${ID}/approval-link$`)],
 }
