@@ -64,6 +64,7 @@ from .outreach_ai import OutreachAI, create_outreach_router
 from .presencial import PresencialService, create_presencial_router
 from .service_setup import ServiceSetupRepository, create_service_setup_router
 from .marketing import MarketingRepository, create_marketing_public_router, create_marketing_router
+from .marketing_reports import ReportRepository, add_public_report_routes, create_marketing_reports_router
 from .team import TeamService, create_team_router
 from .usage import UsageService, create_usage_router
 from .social import SocialRepository, create_social_router
@@ -476,7 +477,11 @@ def create_app(
         app.include_router(create_service_setup_router(ServiceSetupRepository(growth_db)))
         marketing_repository = MarketingRepository(growth_db)
         app.include_router(create_marketing_router(marketing_repository, usage=usage_service))
-        app.include_router(create_marketing_public_router(marketing_repository))
+        report_repository = ReportRepository(marketing_repository)
+        app.include_router(create_marketing_reports_router(report_repository, usage=usage_service))
+        marketing_public = create_marketing_public_router(marketing_repository)
+        add_public_report_routes(marketing_public, report_repository)
+        app.include_router(marketing_public)
         app.include_router(create_team_router(app.state.team))
         app.include_router(create_usage_router(usage_service))
         app.include_router(create_sdr_router(SdrService(

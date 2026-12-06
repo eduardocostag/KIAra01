@@ -48,3 +48,10 @@ test("calendar helpers", () => {
   assert.ok(grid.every((week) => week.length === 7));
   assert.equal(m.monthGrid("2027-02").length, 4); // Feb 2027 starts on Monday: exactly 4 weeks
 });
+
+test("monthly report defaults to last month until the month is nearly over", () => {
+  assert.equal(m.defaultReportMonth("2026-12-06"), "2026-11");
+  assert.equal(m.defaultReportMonth("2026-01-10"), "2025-12");
+  assert.equal(m.defaultReportMonth("2026-12-27"), "2026-12");
+  assert.equal(m.RESULT_FIELDS.every((field) => field.key in m.EMPTY_RESULTS), true);
+});

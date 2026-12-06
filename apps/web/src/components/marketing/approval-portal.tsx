@@ -1,19 +1,22 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
-import { Check, ExternalLink, LoaderCircle, MessageSquareWarning, PartyPopper, Undo2 } from "lucide-react"
+import { Check, ChevronRight, ExternalLink, FileBarChart, LoaderCircle, MessageSquareWarning, PartyPopper, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { DELIVERABLE_KIND, formatDate, isImageUrl, type DeliverableKind } from "@/lib/marketing"
+import { DELIVERABLE_KIND, formatDate, isImageUrl, monthLabel, type DeliverableKind } from "@/lib/marketing"
 
 type PendingItem = { id: string; title: string; kind: DeliverableKind; channel: string; due_date: string | null; preview_url: string; caption: string }
 type Answered = { id: string; deliverable_id: string; decision: "approved" | "changes"; comment: string; author: string; created_at: string; title: string; kind: DeliverableKind }
 export type ApprovalView = { agency: string; client: string; pending: PendingItem[]; answered: Answered[] }
 
 /** What the agency's client sees from the approval link: each piece waiting, with approve or ask for changes. */
-export function ApprovalPortal({ token, initial }: { token: string; initial: ApprovalView }) {
+export type PublishedReport = { id: string; month: string }
+
+export function ApprovalPortal({ token, initial, reports = [] }: { token: string; initial: ApprovalView; reports?: PublishedReport[] }) {
   const [pending, setPending] = useState(initial.pending)
   const [answered, setAnswered] = useState(initial.answered)
   const [author, setAuthor] = useState("")
@@ -35,6 +38,15 @@ export function ApprovalPortal({ token, initial }: { token: string; initial: App
     {pending.length ? <label className="block max-w-xs space-y-1.5 text-sm"><span className="text-muted-foreground">Seu nome (opcional)</span>
       <Input value={author} onChange={(event) => setAuthor(event.target.value)} maxLength={80} placeholder="Para a agência saber quem respondeu" /></label> : null}
     {!pending.length && total ? <div className="flex items-center gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-200"><PartyPopper className="size-5" aria-hidden="true" />Respostas enviadas para a agência.</div> : null}
+    {reports.length ? <section className="space-y-2">
+      <h2 className="text-sm font-semibold text-muted-foreground">Relatórios mensais</h2>
+      <ul className="divide-y rounded-2xl border">{reports.map((report) => <li key={report.id}>
+        <Link href={`/aprovar/${token}/relatorio/${report.id}`} className="flex items-center gap-3 p-3 text-sm hover:bg-muted/40">
+          <FileBarChart className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="flex-1 font-medium">Relatório de {monthLabel(report.month)}</span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+        </Link></li>)}</ul>
+    </section> : null}
     <ul className="space-y-4">{pending.map((item) => <PendingCard key={item.id} token={token} item={item} author={author} onDone={done} />)}</ul>
     {answered.length ? <section className="space-y-2 pt-4">
       <h2 className="text-sm font-semibold text-muted-foreground">Respondidas recentemente</h2>

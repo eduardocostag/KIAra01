@@ -25,6 +25,7 @@ import {
   Megaphone,
   BriefcaseBusiness,
   CalendarCheck,
+  FileBarChart,
 } from "lucide-react";
 import { KiaraBrand } from "@/components/brand/kiara-brand";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,7 @@ const navConfigs = {
     { href: "/app/marketing", label: "Visão geral", icon: House },
     { href: "/app/marketing/clientes", label: "Clientes", icon: BriefcaseBusiness },
     { href: "/app/marketing/entregas", label: "Entregas", icon: CalendarCheck },
+    { href: "/app/marketing/relatorios", label: "Relatórios", icon: FileBarChart },
   ],
   "/app/chat": [
     { href: "/app/chat", label: "Conversa", icon: MessageCircle },

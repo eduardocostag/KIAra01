@@ -146,7 +146,14 @@ export const guides: Record<string, ModuleGuide> = {
         action: { label: "Abrir entregas", href: "/app/marketing/entregas" },
       },
       {
-        icon: "Sparkles", title: "3. Visão geral", text: "O resumo do dia da agência.",
+        icon: "FileBarChart", title: "3. Relatório mensal", text: "Um relatório por cliente por mês, montado pela Kiara.",
+        points: ["A Kiara junta as entregas do mês, os atrasos e as aprovações do cliente e escreve o resumo, os destaques e os próximos passos.",
+          "Você preenche alcance, seguidores, leads e anúncios (a Kiara não inventa números) e revisa o texto.",
+          "Publique para o cliente ver no link de aprovação, ou salve em PDF para enviar."],
+        action: { label: "Abrir relatórios", href: "/app/marketing/relatorios" },
+      },
+      {
+        icon: "Sparkles", title: "4. Visão geral", text: "O resumo do dia da agência.",
         points: ["Receita mensal, ticket médio, clientes em risco e renovações próximas.",
           "Entregas atrasadas, da semana e esperando aprovação do cliente."],
         action: { label: "Ver a visão geral", href: "/app/marketing" },

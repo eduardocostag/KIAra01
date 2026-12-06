@@ -119,3 +119,29 @@ export function monthGrid(month: string): (string | null)[][] {
   while (cells.length % 7) cells.push(null)
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7))
 }
+
+export type ReportResults = { reach: string; followers: string; engagement: string; leads: string; ad_spend: string; sales: string; other: string }
+export const EMPTY_RESULTS: ReportResults = { reach: "", followers: "", engagement: "", leads: "", ad_spend: "", sales: "", other: "" }
+export const RESULT_FIELDS: { key: Exclude<keyof ReportResults, "other">; label: string; placeholder: string }[] = [
+  { key: "reach", label: "Alcance", placeholder: "12.400" }, { key: "followers", label: "Novos seguidores", placeholder: "+180" },
+  { key: "engagement", label: "Engajamento", placeholder: "4,2%" }, { key: "leads", label: "Leads / mensagens", placeholder: "37" },
+  { key: "ad_spend", label: "Investimento em anúncios", placeholder: "R$ 1.500" }, { key: "sales", label: "Vendas atribuídas", placeholder: "R$ 8.900" },
+]
+export type ReportMetrics = {
+  planned: number; done: number; published: number; pending: number; late: number; completion_rate: number | null
+  by_kind: Record<string, number>; by_channel: Record<string, number>; approvals: number; changes_requested: number
+  first_time_approval_rate: number | null
+  delivered: { title: string; kind: DeliverableKind; channel: string; date: string; status: DeliverableStatus }[]
+  late_items: { title: string; date: string }[]
+  next_month: { count: number; items: { title: string; kind: DeliverableKind; date: string }[] }
+}
+export type ReportSummary = { id: string; client_id: string; month: string; status: "draft" | "published"; updated_at: string }
+export type Report = ReportSummary & {
+  metrics: ReportMetrics; results: Partial<ReportResults>; summary: string; highlights: string; next_steps: string
+  published_at: string | null; client_name?: string; agency?: string
+}
+
+/** The month to report on by default: the previous one (the current one only from the 25th). */
+export function defaultReportMonth(today: string): string {
+  return Number(today.slice(8)) >= 25 ? today.slice(0, 7) : shiftMonth(today.slice(0, 7), -1)
+}
