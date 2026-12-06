@@ -8,6 +8,7 @@ export function modulePrefixForPath(pathname: string): string | null {
   if (pathname === "/app/automation" || pathname.startsWith("/app/automation/")) return "/app/automation"
   if (whatsappPaths.some((path) => pathname === `/app/${path}` || pathname.startsWith(`/app/${path}/`))) return "/app/whatsapp"
   if (pathname === "/app/atendimento" || pathname.startsWith("/app/atendimento/")) return "/app/atendimento"
+  if (pathname === "/app/marketing" || pathname.startsWith("/app/marketing/")) return "/app/marketing"
   if (pathname === "/app/ti" || pathname.startsWith("/app/ti/")) return "/app/ti"
   return leadPaths.some((path) => pathname === `/app/${path}` || pathname.startsWith(`/app/${path}/`)) ? "/app/leads" : null
 }

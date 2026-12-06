@@ -126,6 +126,32 @@ export const guides: Record<string, ModuleGuide> = {
     ],
     start: { label: "Criar meu primeiro fluxo", href: "/app/atendimento" },
   },
+  marketing: {
+    id: "marketing", module: "KIARA Marketing", title: "Como funciona o KIARA Marketing",
+    intro: "Feito para agências: todos os clientes, o que você entrega para cada um e o que precisa de atenção hoje.",
+    steps: [
+      {
+        icon: "Building2", title: "1. Carteira de clientes", text: "Cadastre cada cliente da agência com o valor mensal, o que você cuida e a data de renovação.",
+        points: ["Marque o status: Implantação, Ativo, Em risco, Pausado ou Encerrado.",
+          "A Kiara soma a receita mensal só dos clientes que você ainda atende e cobra.",
+          "Clientes com renovação nos próximos 30 dias aparecem na visão geral."],
+        action: { label: "Abrir clientes", href: "/app/marketing/clientes" },
+      },
+      {
+        icon: "ListChecks", title: "2. Entregas", text: "Posts, reels, campanhas, anúncios e relatórios com prazo e responsável.",
+        points: ["Cada entrega anda pelas etapas: A fazer, Produção, Aprovação do cliente, Aprovado e Publicado.",
+          "O que passou do prazo fica em vermelho, e o cliente com atraso é marcado na carteira."],
+        action: { label: "Abrir entregas", href: "/app/marketing/entregas" },
+      },
+      {
+        icon: "Sparkles", title: "3. Visão geral", text: "O resumo do dia da agência.",
+        points: ["Receita mensal, ticket médio, clientes em risco e renovações próximas.",
+          "Entregas atrasadas, da semana e esperando aprovação do cliente."],
+        action: { label: "Ver a visão geral", href: "/app/marketing" },
+      },
+    ],
+    start: { label: "Cadastrar o primeiro cliente", href: "/app/marketing/clientes" },
+  },
   chat: {
     id: "chat", module: "KIARA Chat", title: "Como funciona o KIARA Chat",
     intro: "Converse com a Kiara para planejar, escrever, analisar arquivos e criar imagens e vídeos.",
@@ -149,5 +175,6 @@ export function guideForPath(pathname: string): ModuleGuide | null {
   if (under("chat")) return guides.chat
   if (under("automation") || under("atendimento")) return guides.automation
   if (under("whatsapp") || under("inbox")) return guides.whatsapp
+  if (under("marketing")) return guides.marketing
   return ["leads", "hunter", "pipeline", "fila", "presencial", "empresa", "followups"].some(under) ? guides.leads : null
 }

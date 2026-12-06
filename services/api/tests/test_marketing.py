@@ -1,0 +1,59 @@
+from datetime import date
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from kiara_api import marketing as mk
+
+TODAY = date(2026, 12, 5)
+CLIENT = "6f1c2c1e-1111-4222-8333-944444444444"
+
+
+def client(status="active", fee=300000, renewal=None, cid=CLIENT):
+    return {"id": cid, "status": status, "monthly_fee_cents": fee, "renewal_date": renewal}
+
+
+def item(status="todo", due=None, cid=CLIENT):
+    return {"client_id": cid, "status": status, "due_date": due}
+
+
+def test_summary_counts_only_billed_clients_and_open_work():
+    clients = [client(fee=300000, renewal="2026-12-20"), client(status="at_risk", fee=100000, renewal="2027-03-01", cid="b"),
+               client(status="paused", fee=999999, renewal="2026-12-10", cid="c"), client(status="churned", fee=5, cid="d")]
+    items = [item(due="2026-12-01"), item(due="2026-12-04", cid="b"), item(status="published", due="2026-11-01"),
+             item(due="2026-12-09"), item(status="review", due="2026-12-05"), item()]
+    s = mk.summarize(clients, items, TODAY)
+    assert s["active_clients"] == 2 and s["monthly_revenue_cents"] == 400000 and s["average_fee_cents"] == 200000
+    assert s["at_risk_clients"] == 1
+    assert s["renewals_next_30_days"] == 1  # the paused client renewing does not count
+    assert s["open_deliverables"] == 5 and s["late_deliverables"] == 2 and s["due_this_week"] == 2
+    assert s["waiting_approval"] == 1 and s["late_by_client"] == {CLIENT: 1, "b": 1}
+
+
+def test_empty_portfolio():
+    s = mk.summarize([], [], TODAY)
+    assert s["active_clients"] == 0 and s["average_fee_cents"] == 0 and s["late_by_client"] == {}
+
+
+def test_inputs_are_cleaned_and_validated():
+    data = mk.ClientInput.model_validate({"name": "  Padaria Sol ", "services": ["Social media", " social media ", "", "Tráfego pago"],
+                                         "renewal_date": "2027-01-10", "unknown": 1})
+    assert data.name == "Padaria Sol" and data.services == ["Social media", "Tráfego pago"] and data.renewal_date == date(2027, 1, 10)
+    for bad in ({"name": "   "}, {"name": "X", "status": "lost"}, {"name": "X", "monthly_fee_cents": -1}):
+        with pytest.raises(ValidationError):
+            mk.ClientInput.model_validate(bad)
+    with pytest.raises(ValidationError):
+        mk.DeliverableInput.model_validate({"client_id": "not-a-uuid", "title": "Post"})
+    with pytest.raises(ValidationError):
+        mk.DeliverableInput.model_validate({"client_id": CLIENT, "title": "Post", "kind": "podcast"})
+    assert mk.DeliverableInput.model_validate({"client_id": CLIENT, "title": " Carrossel Natal "}).title == "Carrossel Natal"
+
+
+def test_migration_matches_the_allowed_values():
+    sql = (Path(__file__).parents[1] / "migrations" / "0041_marketing_agency.sql").read_text(encoding="utf-8")
+    assert sql.lstrip().startswith("BEGIN;") and sql.rstrip().endswith("COMMIT;")
+    assert "FORCE ROW LEVEL SECURITY" in sql and "kiara.current_organization_id()" in sql
+    for values in (mk.ClientStatus, mk.DeliverableKind, mk.DeliverableStatus):
+        for value in values.__args__:
+            assert f"'{value}'" in sql

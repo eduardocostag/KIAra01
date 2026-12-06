@@ -22,6 +22,9 @@ import {
   Building2,
   Ellipsis,
   Download,
+  Megaphone,
+  BriefcaseBusiness,
+  CalendarCheck,
 } from "lucide-react";
 import { KiaraBrand } from "@/components/brand/kiara-brand";
 import { Button } from "@/components/ui/button";
@@ -66,6 +69,11 @@ const navConfigs = {
     { href: "/app/whatsapp/automacao", label: "Automação e contatos", icon: Workflow },
     { href: "/app/inbox", label: "Caixa de entrada", icon: Inbox },
     { href: "/app/whatsapp#configuracoes", label: "Configuração local", icon: Settings2 },
+  ],
+  "/app/marketing": [
+    { href: "/app/marketing", label: "Visão geral", icon: House },
+    { href: "/app/marketing/clientes", label: "Clientes", icon: BriefcaseBusiness },
+    { href: "/app/marketing/entregas", label: "Entregas", icon: CalendarCheck },
   ],
   "/app/chat": [
     { href: "/app/chat", label: "Conversa", icon: MessageCircle },
@@ -194,6 +202,7 @@ export function AppShell({
             <KiaraBrand inverse scope={modulePrefix === "/app/leads" ? "leads" : "platform"} />
           </Link>
           {isWhatsApp && <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-400/15 bg-emerald-400/5 px-3 py-3 text-sm font-semibold text-emerald-300"><MessageCircle className="size-4" aria-hidden="true" />WhatsApp</div>}
+          {modulePrefix === "/app/marketing" && <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-3 text-sm font-semibold text-amber-200"><Megaphone className="size-4" aria-hidden="true" />KIARA Marketing</div>}
           {isChat && <div className="mb-5 flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/5 px-3 py-3 text-sm font-semibold text-violet-200"><Sparkles className="size-4" aria-hidden="true" />KIARA Chat</div>}
           <Navigation modulePrefix={modulePrefix!} />
           <div className="kiara-shell-sidebar-footer mt-auto px-2 pt-5">
@@ -224,7 +233,7 @@ export function AppShell({
               </Button>
             </SheetTrigger>
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-primary/90">{modulePrefix === "/app/leads" ? "Kiara Leads" : "Kiara"}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-primary/90">{modulePrefix === "/app/leads" ? "Kiara Leads" : modulePrefix === "/app/marketing" ? "Kiara Marketing" : "Kiara"}</p>
               <p className="truncate text-[15px] font-semibold leading-tight">{currentLabel}</p>
             </div>
             <Link href="/app" aria-label="Trocar módulo" className="kiara-mobile-orb"><span className="kiara-orb kiara-orb-sm" aria-hidden="true" /></Link>

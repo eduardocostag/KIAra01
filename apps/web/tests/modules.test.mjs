@@ -8,7 +8,7 @@ const m = {};
 new Function("exports", ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(m);
 
 test("administrators always have every module; others what was chosen, or Leads when never configured", () => {
-  assert.deepEqual(m.modulesFor("eduardocgonsalves@hotmail.com", { modules: [] }), ["leads", "whatsapp", "chat", "automation"]);
+  assert.deepEqual(m.modulesFor("eduardocgonsalves@hotmail.com", { modules: [] }), ["leads", "whatsapp", "chat", "automation", "marketing"]);
   // The chat is for the system administrators only: a client given "chat" still does not get it.
   assert.deepEqual(m.modulesFor("ana@empresa.com", { modules: ["chat", "leads", "bogus"] }), ["leads"]);
   assert.deepEqual(m.modulesFor("ana@empresa.com", { modules: [] }), []);
@@ -29,5 +29,9 @@ test("pages and backend routes map to their module; shared pages to none", () =>
   assert.equal(m.moduleForApiPath("/v1/chat/stream"), "chat");
   assert.equal(m.moduleForApiPath("/v1/automation"), "automation");
   assert.equal(m.moduleForApiPath("/v1/attendance/simulate"), "automation");
+  assert.equal(m.moduleForPage("/app/marketing"), "marketing");
+  assert.equal(m.moduleForPage("/app/marketing/entregas"), "marketing");
+  assert.equal(m.moduleForApiPath("/v1/marketing"), "marketing");
+  assert.equal(m.moduleForApiPath("/v1/marketing/clients/abc"), "marketing");
   assert.equal(m.moduleForApiPath("/v1/leads"), null);
 });
