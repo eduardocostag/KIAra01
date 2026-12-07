@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
-  AlertTriangle, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, LoaderCircle, Megaphone, Plus,
+  AlertTriangle, Archive, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, LoaderCircle, Megaphone, Plus,
   RefreshCw, Save, Send, Sparkles, Trash2, type LucideIcon,
 } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { PushToggle } from "@/components/marketing/push-toggle"
 import { CaptionButton, PublishingSection, PublishStatusPill, type PublishForm } from "@/components/marketing/publishing-panel"
 import { AutomationPanel } from "@/components/marketing/client-automation"
+import { MonthPackDialog } from "@/components/marketing/month-pack"
 import {
   addDays, CHANNELS, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, fromLocalInput, isLate, toLocalInput,
   monthGrid, monthLabel, shiftMonth, todayIso,
@@ -45,6 +46,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
   const [loading, setLoading] = useState(true)
   const [postForm, setPostForm] = useState<Deliverable | Record<string, never> | null>(null)
   const [planOpen, setPlanOpen] = useState(false)
+  const [packOpen, setPackOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -71,6 +73,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
 
   const actions = <>
     <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} aria-label="Atualizar">{loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button>
+    {view === "posts" ? <Button size="sm" variant="outline" onClick={() => setPackOpen(true)} disabled={!brand}><Archive />Pacote do mês</Button> : null}
     {view !== "automation" ? <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)} disabled={!brand}><Sparkles />Calendário com IA</Button> : null}
     {view !== "automation" ? <Button size="sm" onClick={() => setPostForm({})} disabled={!brand}><Plus />Novo post</Button> : null}
   </>
@@ -83,6 +86,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
       : view === "posts"
         ? <Posts data={data} onEdit={setPostForm} onStatus={quickStatus} />
         : <div className="space-y-4"><BrandCard key={brand.id} brand={brand} onSaved={() => void load()} /><AutomationPanel client={brand} onChanged={() => void load()} /></div>}
+    {packOpen && brand && data ? <MonthPackDialog items={data.deliverables} brand={brand} onClose={() => setPackOpen(false)} onSaved={() => void load()} /> : null}
     {planOpen && brand ? <ContentPlanDialog brand={brand} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); void load() }} /> : null}
     {postForm && brand ? <DeliverableDialog item={postForm} brand={brand} onClose={() => setPostForm(null)} onSaved={() => { setPostForm(null); void load() }} /> : null}
   </div>
