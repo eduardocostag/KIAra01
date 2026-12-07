@@ -118,7 +118,7 @@ class DeliverableInput(BaseModel):
     # Automatic publishing (marketing_publishing.py). None keeps what is stored, so a quick status change keeps the files.
     media: list[MediaItem] | None = Field(default=None, max_length=10)
     publish_at: datetime | None = None
-    publish_targets: list[Literal["instagram", "facebook"]] | None = None
+    publish_targets: list[Literal["instagram", "facebook", "tiktok"]] | None = None
     publish_enabled: bool | None = None
 
     @field_validator("preview_url")
@@ -215,7 +215,7 @@ def check_publishing(data: "DeliverableInput", client: dict[str, Any]) -> None:
     """What must be true to schedule a post; said in the agency's words before it fails at publishing time."""
     targets = set(data.publish_targets or [])
     if not targets:
-        raise ApiError(422, "publish_targets_missing", "Escolha onde publicar: Instagram, Facebook ou os dois.")
+        raise ApiError(422, "publish_targets_missing", "Escolha onde publicar: Instagram, Facebook ou TikTok.")
     if data.publish_at is None:
         raise ApiError(422, "publish_at_missing", "Escolha o dia e a hora da publicação.")
     media = data.media or []
@@ -225,12 +225,16 @@ def check_publishing(data: "DeliverableInput", client: dict[str, Any]) -> None:
             raise ApiError(422, "instagram_needs_media", "O Instagram precisa de uma foto ou vídeo anexado.")
         if data.kind == "stories" and len(media) != 1:
             raise ApiError(422, "stories_one_media", "Stories levam um arquivo só (foto ou vídeo).")
+    if "tiktok" in targets and not any(getattr(entry, "type", None) == "video" or (isinstance(entry, dict) and entry.get("type") == "video")
+                                       for entry in media):
+        raise ApiError(422, "tiktok_needs_video", "O TikTok precisa de um vídeo anexado.")
 
 
 def link_target(link: str) -> set[str]:
     """Which network a pasted post link belongs to (only real Instagram/Facebook links are kept)."""
     host = re.sub(r"^https?://(www\.|m\.)?", "", link.strip().lower()).split("/", 1)[0]
-    return {"instagram"} if host == "instagram.com" else {"facebook"} if host in ("facebook.com", "fb.com", "fb.watch") else set()
+    return ({"instagram"} if host == "instagram.com" else {"facebook"} if host in ("facebook.com", "fb.com", "fb.watch")
+            else {"tiktok"} if host in ("tiktok.com", "vm.tiktok.com") else set())
 
 
 class PublishedInput(BaseModel):

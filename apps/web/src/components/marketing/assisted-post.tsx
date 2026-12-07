@@ -11,6 +11,7 @@ export type AssistedItem = { id: string; title: string; caption: string; media?:
 const OPEN: Record<string, { label: string; href: string }> = {
   instagram: { label: "Abrir o Instagram", href: "https://www.instagram.com/" },
   facebook: { label: "Abrir o Facebook", href: "https://www.facebook.com/" },
+  tiktok: { label: "Abrir o TikTok", href: "https://www.tiktok.com/upload" },
 }
 
 function fileName(url: string, index: number, type: string) {
@@ -74,7 +75,7 @@ export function AssistedPost({ item, onPublished, compact = false }: { item: Ass
     {!compact ? <p className="text-sm font-medium">Pronto para postar</p> : null}
     <ol className="space-y-3 text-sm">
       <li className="space-y-2">
-        <span className="block text-muted-foreground"><b className="text-foreground">1.</b> Toque em compartilhar: a legenda é copiada e o celular abre as opções. Escolha {targets.map((target) => target === "facebook" ? "Facebook" : "Instagram").join(" ou ")}.</span>
+        <span className="block text-muted-foreground"><b className="text-foreground">1.</b> Toque em compartilhar: a legenda é copiada e o celular abre as opções. Escolha {targets.map((target) => target === "facebook" ? "Facebook" : target === "tiktok" ? "TikTok" : "Instagram").join(" ou ")}.</span>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" onClick={() => void share()} disabled={sharing}>{sharing ? <LoaderCircle className="animate-spin" /> : <Share2 />}Compartilhar post</Button>
           {media.map((entry, index) => <Button key={entry.url} asChild size="sm" variant="outline"><a href={entry.url} download={fileName(entry.url, index, entry.type)} target="_blank" rel="noreferrer"><Download />{media.length > 1 ? `Arquivo ${index + 1}` : "Salvar arquivo"}</a></Button>)}

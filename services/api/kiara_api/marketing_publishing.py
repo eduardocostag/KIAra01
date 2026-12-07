@@ -33,6 +33,7 @@ from .adapters.postgres import PostgresRepository, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
+from .marketing_tiktok import TikTokCallbackInput, TikTokClient, TikTokConnection, TikTokError, TikTokSettingsInput, advance_tiktok
 from .whatsapp_cloud import GraphError, graph as default_graph
 
 PROVIDER = "meta_publishing"
@@ -43,7 +44,7 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # Supabase free plan per-file limit
 UPLOAD_TYPES = {"image/jpeg": ("jpg", "image"), "image/png": ("png", "image"), "video/mp4": ("mp4", "video"),
                 "video/quicktime": ("mov", "video")}
 VIDEO_WAIT_LIMIT = timedelta(minutes=30)
-TARGETS = ("instagram", "facebook")
+TARGETS = ("instagram", "facebook", "tiktok")
 Graph = Callable[..., dict[str, Any]]
 
 
@@ -214,7 +215,11 @@ def advance_facebook(meta: MetaClient, page_id: str, media: list[dict[str, Any]]
     return {**state, "state": "done", "id": post_id, "permalink": permalink[:500]}
 
 
-def advance_post(meta: MetaClient, item: dict[str, Any], client: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
+LABELS = {"instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok"}
+
+
+def advance_post(meta: MetaClient | None, item: dict[str, Any], client: dict[str, Any],
+                 tiktok: tuple[TikTokClient, dict[str, str]] | None = None) -> tuple[str, dict[str, Any], str]:
     """Advance every target of one delivery. Returns (publish_status, publish_result, error)."""
     result = dict(item.get("publish_result") or {})
     errors: list[str] = []
@@ -226,15 +231,17 @@ def advance_post(meta: MetaClient, item: dict[str, Any], client: dict[str, Any])
         if state.get("state") == "done":
             continue
         try:
-            if target == "instagram":
+            if target == "instagram" and meta is not None:
                 state = advance_instagram(meta, client.get("ig_user_id") or "", item.get("kind") or "post", media, caption, state)
-            elif target == "facebook":
+            elif target == "facebook" and meta is not None:
                 state = advance_facebook(meta, client.get("fb_page_id") or "", media, caption, state)
+            elif target == "tiktok" and tiktok is not None:
+                state = advance_tiktok(tiktok[0], media, caption, tiktok[1], state)
             else:
                 continue
-        except PublishError as error:
+        except (PublishError, TikTokError) as error:
             state = {**state, "state": "error", "error": str(error)}
-            errors.append(f"{'Instagram' if target == 'instagram' else 'Facebook'}: {error}")
+            errors.append(f"{LABELS.get(target, target)}: {error}")
         result[target] = state
         waiting = waiting or state.get("state") == "waiting"
     if waiting:
@@ -346,8 +353,9 @@ class UploadRequest(BaseModel):
 
 class PublishingService:
     def __init__(self, postgres: PostgresRepository, integrations, *, graph: Graph = default_graph,
-                 now: Callable[[], datetime] | None = None, push=None) -> None:
+                 now: Callable[[], datetime] | None = None, push=None, tiktok: TikTokConnection | None = None) -> None:
         self._postgres, self._integrations, self._graph = postgres, integrations, graph
+        self.tiktok = tiktok or TikTokConnection(integrations, now=now)
         self._push = push  # web_push.PushService: warns the agency's phones (ready to post, failed)
         self._now = now or (lambda: datetime.now(UTC))
 
@@ -479,9 +487,15 @@ class PublishingService:
             await self._set(organization_id, deliverable_id, "waiting_approval", item["publish_result"] or {}, "")
             await self._drop_job(org, deliverable_id)  # the client's approval puts it back in the queue
             return {"status": "waiting_approval"}
-        credentials = await self._credentials(organization_id)
-        linked = {"instagram": bool(item["ig_user_id"]), "facebook": bool(item["fb_page_id"])}
-        if not credentials or not all(linked.get(target) for target in item["publish_targets"] or []):
+        targets = list(item["publish_targets"] or [])
+        credentials = await self._credentials(organization_id) if {"instagram", "facebook"} & set(targets) else None
+        try:
+            tiktok_credentials = await self.tiktok.fresh(organization_id) if "tiktok" in targets else None
+        except TikTokError:
+            tiktok_credentials = None
+        linked = {"instagram": bool(credentials and item["ig_user_id"]), "facebook": bool(credentials and item["fb_page_id"]),
+                  "tiktok": bool(tiktok_credentials and tiktok_credentials.get("privacy"))}
+        if not all(linked.get(target) for target in targets):
             # No Meta API for this client: the post is ready for someone to post from the phone in one tap.
             await self._set(organization_id, deliverable_id, "ready", item["publish_result"] or {}, "")
             await self._drop_job(org, deliverable_id)
@@ -489,7 +503,9 @@ class PublishingService:
                 await self._warn(organization_id, item, "Post pronto para postar",
                                  f"{item.get('client_name') or 'Cliente'}: {item['title']}. Toque para postar agora.")
             return {"status": "ready"}
-        status, result, error = await asyncio.to_thread(advance_post, self._client(credentials), dict(item), dict(item))
+        tiktok = (TikTokClient(tiktok_credentials["access_token"]), tiktok_credentials) if tiktok_credentials else None
+        meta = self._client(credentials) if credentials else None
+        status, result, error = await asyncio.to_thread(advance_post, meta, dict(item), dict(item), tiktok)
         await self._set(organization_id, deliverable_id, status, result, error)
         if status == "failed":
             await self._warn(organization_id, item, "A publicação falhou",
@@ -562,6 +578,31 @@ def create_publishing_router(service: PublishingService | None) -> APIRouter:
         await svc().disconnect(context.organization_id)
         return {"connected": False, "accounts": []}
 
+    @router.get("/tiktok")
+    async def tiktok_status(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        return await svc().tiktok.status(context.organization_id)
+
+    @router.post("/tiktok/authorize")
+    async def tiktok_authorize(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return await svc().tiktok.authorize(context.organization_id)
+
+    @router.post("/tiktok/callback")
+    async def tiktok_callback(body: TikTokCallbackInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return await svc().tiktok.callback(context.organization_id, body)
+
+    @router.put("/tiktok/settings")
+    async def tiktok_settings(body: TikTokSettingsInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return await svc().tiktok.settings(context.organization_id, body)
+
+    @router.delete("/tiktok")
+    async def tiktok_disconnect(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        await svc().tiktok.disconnect(context.organization_id)
+        return {"connected": False}
+
     @router.put("/clients/{client_id}/channels")
     async def channels(client_id: UUID, body: ClientChannelsInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
         can_write(context)
@@ -583,7 +624,7 @@ def create_publishing_router(service: PublishingService | None) -> APIRouter:
                    WHERE organization_id=%s AND id=%s AND cardinality(publish_targets)>0 AND publish_status<>'published'
                    RETURNING id""", (org, deliverable_id))).fetchone()
             if not row:
-                raise ApiError(409, "nothing_to_publish", "Escolha onde publicar (Instagram/Facebook) antes, ou ela já foi publicada.")
+                raise ApiError(409, "nothing_to_publish", "Escolha onde publicar (Instagram, Facebook ou TikTok) antes, ou ela já foi publicada.")
             await queue_publish(connection, org, deliverable_id, datetime.now(UTC))
         return await service_.run_one(context.organization_id, deliverable_id, force=True)
 

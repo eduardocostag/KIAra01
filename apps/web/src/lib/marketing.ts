@@ -26,7 +26,7 @@ export type Deliverable = {
   publish_error: string; published_links: Partial<Record<PublishTarget, string>>; published_at: string | null
 }
 export type MediaItem = { url: string; type: "image" | "video"; name?: string }
-export type PublishTarget = "instagram" | "facebook"
+export type PublishTarget = "instagram" | "facebook" | "tiktok"
 export type PublishStatus = "none" | "scheduled" | "waiting_approval" | "publishing" | "ready" | "published" | "failed"
 
 export const PUBLISH_STATUS: Record<PublishStatus, { label: string; tone: string }> = {
@@ -38,7 +38,7 @@ export const PUBLISH_STATUS: Record<PublishStatus, { label: string; tone: string
   published: { label: "Publicado", tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" },
   failed: { label: "Falhou", tone: "border-red-400/30 bg-red-400/10 text-red-300" },
 }
-export const TARGET_LABEL: Record<PublishTarget, string> = { instagram: "Instagram", facebook: "Facebook" }
+export const TARGET_LABEL: Record<PublishTarget, string> = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" }
 
 export type AutopilotSettings = {
   enabled: boolean; posts_per_week: number; channels: string[]; focus: string; generate_art: boolean
@@ -69,6 +69,9 @@ export type AdsCampaigns = {
   customer_id: string; name: string; campaigns: AdsCampaign[]; synced_at: string | null
   totals: { cost_cents: number; clicks: number; impressions: number; conversions: number; daily_budget_cents: number }
 }
+/** The company's own TikTok (official API): who can see the videos is the owner's explicit choice, as TikTok requires. */
+export type TikTokPrivacy = "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "SELF_ONLY"
+export type TikTokStatus = { connected: boolean; available: boolean; name?: string; connected_at?: string; privacy?: TikTokPrivacy | ""; own_brand?: boolean }
 export type AiStatus = { connected: boolean; vault: boolean; model: string; connected_at: string }
 
 /** "2026-12-07T21:00:00+00:00" → value for <input type="datetime-local"> in the browser's time zone. */

@@ -110,7 +110,7 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
   const set = <K extends keyof AutopilotSettings>(key: K, value: AutopilotSettings[K]) => setForm((current) => ({ ...current, [key]: value }))
-  const linked: Record<PublishTarget, boolean> = { instagram: Boolean(client.ig_user_id), facebook: Boolean(client.fb_page_id) }
+  const linked: Record<PublishTarget, boolean> = { instagram: Boolean(client.ig_user_id), facebook: Boolean(client.fb_page_id), tiktok: false }
 
   async function save(run: boolean) {
     setBusy(run ? "run" : "save"); setError(""); setMessage("")

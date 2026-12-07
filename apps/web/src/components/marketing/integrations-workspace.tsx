@@ -2,13 +2,13 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { Bot, Camera, Check, Copy, ExternalLink, LoaderCircle, Megaphone, Plug, Trash2, TriangleAlert } from "lucide-react"
+import { Bot, Camera, Check, Clapperboard, Copy, ExternalLink, LoaderCircle, Megaphone, Plug, Trash2, TriangleAlert } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { formatDateTime, type AdsStatus, type AiStatus, type SocialStatus } from "@/lib/marketing"
+import { formatDateTime, type AdsStatus, type AiStatus, type SocialStatus, type TikTokPrivacy, type TikTokStatus } from "@/lib/marketing"
 import { marketingCall } from "@/components/marketing/reports-workspace"
 
 const errorText = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback
@@ -19,6 +19,7 @@ export function IntegrationsWorkspace({ notice }: { notice?: string }) {
     <PageHeader eyebrow="KIARA Marketing" title="Integrações" description="Opcional. Sem elas, a Kiara avisa e você posta do celular." />
     {notice ? <p className="rounded-xl bg-emerald-400/10 p-3 text-sm text-emerald-100">{notice}</p> : null}
     <MetaCard />
+    <TikTokCard />
     <GoogleAdsCard />
     <MuseCard />
   </div>
@@ -107,6 +108,62 @@ function MetaCard() {
       <Problem text={error} />
     </Setup>}
     {status?.connected ? <Problem text={error} /> : null}
+  </Card>
+}
+
+// ------------------------------------------------------------------ TikTok
+
+const TIKTOK_PRIVACY: { value: TikTokPrivacy; label: string }[] = [
+  { value: "PUBLIC_TO_EVERYONE", label: "Todo mundo" },
+  { value: "FOLLOWER_OF_CREATOR", label: "Seguidores" },
+  { value: "MUTUAL_FOLLOW_FRIENDS", label: "Amigos" },
+  { value: "SELF_ONLY", label: "Só eu" },
+]
+
+/** The company's own TikTok through TikTok's login (official API). Who sees the videos is always the owner's choice. */
+function TikTokCard() {
+  const [status, setStatus] = useState<TikTokStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  useEffect(() => { marketingCall<TikTokStatus>("/tiktok").then(setStatus).catch((problem) => setError(errorText(problem, "Não foi possível carregar."))) }, [])
+
+  async function connect() {
+    setBusy(true); setError("")
+    try { window.location.assign((await marketingCall<{ auth_url: string }>("/tiktok/authorize", { method: "POST" })).auth_url) }
+    catch (problem) { setError(errorText(problem, "Não foi possível conectar.")); setBusy(false) }
+  }
+  async function save(privacy: TikTokPrivacy, ownBrand: boolean) {
+    setBusy(true); setError("")
+    try { setStatus(await marketingCall<TikTokStatus>("/tiktok/settings", { method: "PUT", body: JSON.stringify({ privacy, own_brand: ownBrand }) })) }
+    catch (problem) { setError(errorText(problem, "Não foi possível salvar.")) } finally { setBusy(false) }
+  }
+  async function disconnect() {
+    setBusy(true); setError("")
+    try { setStatus(await marketingCall<TikTokStatus>("/tiktok", { method: "DELETE" }).then(() => marketingCall<TikTokStatus>("/tiktok"))) }
+    catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
+  }
+
+  return <Card icon={Clapperboard} title="TikTok" subtitle="A Kiara posta seus vídeos sozinha no horário." connected={status?.connected}>
+    {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : status.connected ? <div className="space-y-4">
+      <p className="text-sm">Conectado como <span className="font-medium">{status.name || "sua conta"}</span>{status.connected_at ? ` em ${formatDateTime(status.connected_at)}` : ""}.</p>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Quem pode ver os vídeos</legend>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup">{TIKTOK_PRIVACY.map((option) => <button key={option.value} type="button" role="radio" aria-checked={status.privacy === option.value}
+          disabled={busy} onClick={() => void save(option.value, Boolean(status.own_brand))}
+          className={cn("rounded-full border px-3 py-1.5 text-sm", status.privacy === option.value ? "border-primary bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted/50")}>{option.label}</button>)}</div>
+        {!status.privacy ? <p className="text-xs text-amber-300">Escolha uma opção para a Kiara poder postar.</p> : null}
+      </fieldset>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={Boolean(status.own_brand)} disabled={busy || !status.privacy}
+        onChange={(event) => status.privacy && void save(status.privacy, event.target.checked)} />
+        <span>Os vídeos divulgam a minha própria marca <span className="block text-xs text-muted-foreground">O TikTok mostra “Conteúdo promocional” nesses posts.</span></span></label>
+      <p className="text-xs text-muted-foreground">Ao publicar, você concorda com a <A href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en">Confirmação de Uso de Música</A> do TikTok.</p>
+      <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button>
+    </div> : status.available ? <div className="space-y-2">
+      <Button onClick={() => void connect()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Plug />}Conectar TikTok</Button>
+      <p className="text-xs text-muted-foreground">Você entra com o seu login do TikTok e autoriza. A Kiara nunca vê a sua senha.</p>
+    </div> : <p className="text-sm text-muted-foreground">Em breve.</p>}
+    <Problem text={error} />
   </Card>
 }
 

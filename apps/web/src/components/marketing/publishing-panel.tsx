@@ -1,14 +1,14 @@
 "use client"
 
 import Link from "next/link"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ExternalLink, Film, ImagePlus, LoaderCircle, Send, Sparkles, Trash2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import {
-  formatDateTime, paddedSize, PUBLISH_STATUS, TARGET_LABEL,
+  formatDateTime, paddedSize, PUBLISH_STATUS, TARGET_LABEL, type TikTokStatus,
   type AgencyClient, type Deliverable, type MediaItem, type PublishStatus, type PublishTarget,
 } from "@/lib/marketing"
 import { marketingCall } from "@/components/marketing/reports-workspace"
@@ -106,8 +106,12 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [tiktok, setTiktok] = useState<TikTokStatus | null>(null)
+  useEffect(() => { marketingCall<TikTokStatus>("/tiktok").then(setTiktok).catch(() => setTiktok(null)) }, [])
   const linked: Record<PublishTarget, string> = { instagram: client?.ig_username ? `@${client.ig_username}` : client?.ig_user_id ? "conta ligada" : "",
-    facebook: client?.fb_page_name || (client?.fb_page_id ? "Página ligada" : "") }
+    facebook: client?.fb_page_name || (client?.fb_page_id ? "Página ligada" : ""),
+    tiktok: tiktok?.connected && tiktok.privacy ? (tiktok.name || "conta ligada") : "" }
+  const hasVideo = form.media.some((item) => item.type === "video")
   const status = existing?.publish_status ?? "none"
   // Without the Meta API for a target the post is "pronto para postar" at its time: posted from the phone in one tap.
   const assisted = form.publish_targets.some((target) => !linked[target])
@@ -149,7 +153,7 @@ export function PublishingSection({ client, kind, existing, form, onChange, onPu
           <div className="space-y-1.5"><Label htmlFor="pub-at">Dia e hora</Label>
             <Input id="pub-at" type="datetime-local" value={form.publish_at} onChange={(event) => onChange({ publish_at: event.target.value })} /></div>
           <fieldset className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">Onde</legend>
-            <div className="flex flex-wrap gap-1.5">{(["instagram", "facebook"] as PublishTarget[]).map((target) => {
+            <div className="flex flex-wrap gap-1.5">{(["instagram", "facebook", "tiktok"] as PublishTarget[]).filter((target) => target !== "tiktok" || hasVideo || form.publish_targets.includes("tiktok")).map((target) => {
               const on = form.publish_targets.includes(target)
               return <button key={target} type="button" aria-pressed={on} title={linked[target] ? `A Kiara posta sozinha em ${linked[target]}` : "Postagem assistida: no horário fica pronto para você postar do celular"}
                 onClick={() => onChange({ publish_targets: on ? form.publish_targets.filter((item) => item !== target) : [...form.publish_targets, target] })}
