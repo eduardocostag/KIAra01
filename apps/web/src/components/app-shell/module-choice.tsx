@@ -27,7 +27,7 @@ export function ModuleChoice({ modules }: { modules: readonly (Pick<ModuleInfo, 
   const grid = gridFor(modules.length);
   return (
     <div className={cn("relative z-10 mx-auto w-full max-w-md text-center", grid.width)}>
-      <p className="fx-rise mb-3 text-[11px] font-semibold uppercase tracking-[.18em] text-primary sm:hidden">Kiara Intelligence</p>
+      <p className="fx-rise mb-3 text-[11px] font-semibold uppercase tracking-[.18em] text-primary sm:hidden">Kiara</p>
       <h1 className="fx-rise kiara-gradient-text mb-2 text-balance text-[1.75rem] font-bold leading-[1.05] tracking-tight sm:text-4xl">{!modules.length ? "Boas-vindas à Kiara" : modules.length === 1 ? "Seu módulo de operação" : "Selecione o módulo de operação"}</h1>
       {modules.some(({ key }) => key === "leads")
         ? <p className="fx-rise mb-6 text-sm text-muted-foreground sm:mb-9">Primeira vez aqui? <WelcomeTourLink className="-my-1.5 inline-block py-1.5 text-primary underline-offset-4 hover:underline" /></p>

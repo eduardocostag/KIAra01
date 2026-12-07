@@ -14,12 +14,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Kiara Intelligence",
+    default: "Kiara",
     template: "%s | Kiara",
   },
   description:
     "Kiara: a IA que encontra clientes, transforma cartões de visita em leads e acompanha cada venda no CRM e no WhatsApp.",
-  applicationName: "Kiara Intelligence",
+  applicationName: "Kiara",
   category: "business",
   // Installed on the iPhone home screen: full screen, named "Kiara". A solid status bar, so no screen ends up
   // under the clock and the notch (only the module bar pads for it).

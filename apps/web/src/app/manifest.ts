@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next"
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/app",
-    name: "Kiara Intelligence",
+    name: "Kiara",
     short_name: "Kiara",
     description: "Kiara: leads, captação e CRM com IA em um só app.",
     lang: "pt-BR",
