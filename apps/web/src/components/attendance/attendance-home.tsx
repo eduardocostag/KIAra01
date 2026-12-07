@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useSyncExternalStore } from "react"
-import { Activity, CircleAlert, Clock3, Copy, Headset, LoaderCircle, Plus, RefreshCw, Trash2, Workflow } from "lucide-react"
+import { Activity, Clock3, Copy, Headset, LoaderCircle, Plus, RefreshCw, Trash2, Workflow } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,21 +21,21 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener("hashchange", listener)
 }
 
-export function AttendanceHome({ hasWhatsApp }: { hasWhatsApp: boolean }) {
+export function AttendanceHome({ hasWhatsApp = true }: { hasWhatsApp?: boolean }) {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "")
   const tab: Tab = hash === "#atendimentos" ? "atendimentos" : hash === "#filas" ? "filas" : "fluxos"
-  const title = { fluxos: "Fluxos de atendimento", atendimentos: "Atendimentos", filas: "Filas e horários" }[tab]
-  return <ImmersiveShell label="KIARA Automation" sidebar={(close) => <AttendanceNav hasWhatsApp={hasWhatsApp} onNavigate={close} />}
-    topBar={<><Headset className="size-4 shrink-0 text-sky-300" aria-hidden="true" /><h1 className="truncate text-sm font-semibold">{title}</h1></>}>
+  const title = { fluxos: "Atendimento automático", atendimentos: "Em andamento", filas: "Filas e horários" }[tab]
+  return <ImmersiveShell label="Atendimento automático" sidebar={(close) => <AttendanceNav onNavigate={close} />}
+    topBar={<><Headset className="size-4 shrink-0 text-emerald-300" aria-hidden="true" /><h1 className="truncate text-sm font-semibold">{title}</h1></>}>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-        {tab === "fluxos" ? <Flows hasWhatsApp={hasWhatsApp} /> : tab === "atendimentos" ? <Monitor hasWhatsApp={hasWhatsApp} /> : <QueuesAndHours />}
+        {tab === "fluxos" ? <Flows /> : tab === "atendimentos" ? <Monitor hasWhatsApp={hasWhatsApp} /> : <QueuesAndHours />}
       </div>
     </div>
   </ImmersiveShell>
 }
 
-function Flows({ hasWhatsApp }: { hasWhatsApp: boolean }) {
+function Flows() {
   const router = useRouter()
   const [flows, setFlows] = useState<ServerFlow[] | null>(null)
   const [error, setError] = useState("")
@@ -78,16 +78,7 @@ function Flows({ hasWhatsApp }: { hasWhatsApp: boolean }) {
   }
 
   return <div className="space-y-8">
-    <section className="rounded-2xl border bg-card/60 p-5">
-      <h2 className="text-base font-semibold">Atendimento automático no WhatsApp</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Monte o caminho da conversa com blocos: menu, coleta de dados, respostas da IA com o conhecimento da sua empresa e transferência para a fila certa (N1, N2, financeiro, recepção…).</p>
-      <ul className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
-        <li className="rounded-xl bg-background/60 p-3"><b className="text-foreground">1. Monte</b> a partir de um modelo ou do zero.</li>
-        <li className="rounded-xl bg-background/60 p-3"><b className="text-foreground">2. Teste</b> no simulador, como se fosse o cliente.</li>
-        <li className="rounded-xl bg-background/60 p-3"><b className="text-foreground">3. Ative</b> e ele responde no seu WhatsApp conectado.</li>
-      </ul>
-      {!hasWhatsApp ? <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-200"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Para os fluxos responderem e para a equipe atender as transferências, sua conta também precisa do KIARA WhatsApp (conexão e caixa de entrada). Peça ao administrador.</p> : null}
-    </section>
+    <p className="text-sm text-muted-foreground">Escolha um modelo, teste e ligue. A Kiara atende no seu WhatsApp.</p>
     {error ? <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     <section aria-labelledby="meus-fluxos">
       <h2 id="meus-fluxos" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Seus fluxos</h2>

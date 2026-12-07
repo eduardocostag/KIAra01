@@ -62,13 +62,15 @@ const navConfigs = {
     { href: "/app/presencial", label: "Presencial", icon: ScanLine },
     { href: "/app/fila", label: "Fila de hoje", icon: ListChecks },
     { href: "/app/pipeline", label: "Contatos", icon: UsersRound },
+    { href: "/app/automation", label: "Rotinas", icon: Workflow },
     { href: "/app/empresa", label: "Minha empresa", icon: Building2 },
   ],
   "/app/whatsapp": [
     { href: "/app/whatsapp", label: "Visão geral", icon: House },
     { href: "/app/whatsapp#conexao", label: "Conexão", icon: Cable },
     { href: "/app/whatsapp#analise", label: "Análise da conversa", icon: ScanText },
-    { href: "/app/whatsapp/automacao", label: "Automação e contatos", icon: Workflow },
+    { href: "/app/atendimento", label: "Atendimento automático", icon: Workflow },
+    { href: "/app/whatsapp/automacao", label: "Follow-ups", icon: Bot },
     { href: "/app/inbox", label: "Caixa de entrada", icon: Inbox },
     { href: "/app/whatsapp#configuracoes", label: "Configuração local", icon: Settings2 },
   ],
@@ -127,7 +129,7 @@ function Navigation({
   );
 }
 
-const TAB_LABELS: Record<string, string> = { "Visão geral": "Início", "Buscar leads": "Buscar", "Fila de hoje": "Hoje", "Análise da conversa": "Análise", "Automação e contatos": "Automação", "Caixa de entrada": "Entrada", "Inbox Unificado": "Inbox", "Logs do Sistema": "Logs" };
+const TAB_LABELS: Record<string, string> = { "Visão geral": "Início", "Buscar leads": "Buscar", "Fila de hoje": "Hoje", "Análise da conversa": "Análise", "Atendimento automático": "Atendimento", "Caixa de entrada": "Entrada", "Inbox Unificado": "Inbox", "Logs do Sistema": "Logs" };
 
 /** Mobile only: the module's first four sections as an app-style tab bar, plus "Mais" for the rest. */
 function MobileTabBar({ modulePrefix, onMore }: { modulePrefix: string; onMore: () => void }) {

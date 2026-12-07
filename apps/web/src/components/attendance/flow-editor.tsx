@@ -17,7 +17,7 @@ import { FlowSimulator } from "./flow-simulator"
 
 type Loaded = { name: string; definition: Definition; enabled: boolean }
 
-export function FlowEditor({ flowId, hasWhatsApp }: { flowId: string; hasWhatsApp: boolean }) {
+export function FlowEditor({ flowId }: { flowId: string }) {
   const [flow, setFlow] = useState<Loaded | null>(null)
   const [loadError, setLoadError] = useState("")
   const [dirty, setDirty] = useState(false)
@@ -133,7 +133,7 @@ export function FlowEditor({ flowId, hasWhatsApp }: { flowId: string; hasWhatsAp
     </> : <span className="text-sm text-muted-foreground">Fluxo de atendimento</span>}
   </>
 
-  return <ImmersiveShell label="KIARA Automation" sidebar={(close) => <AttendanceNav hasWhatsApp={hasWhatsApp} onNavigate={close} />} topBar={topBar}>
+  return <ImmersiveShell label="Atendimento automático" sidebar={(close) => <AttendanceNav onNavigate={close} />} topBar={topBar}>
     {loadError ? <p role="alert" className="m-6 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">{loadError}</p>
       : !flow ? <p className="m-6 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Abrindo o fluxo…</p>
         : <div ref={areaRef} className="relative flex min-h-0 flex-1">

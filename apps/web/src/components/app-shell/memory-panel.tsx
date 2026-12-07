@@ -27,7 +27,7 @@ export function MemoryPanel() {
   return <section aria-labelledby="memory-title" className="kiara-soft-panel space-y-4 rounded-2xl border p-5 sm:p-6">
     <div>
       <h2 id="memory-title" className="flex items-center gap-2 text-lg font-semibold"><Brain className="size-5 text-primary" aria-hidden="true" />O que a Kiara lembra</h2>
-      <p className="text-sm text-muted-foreground">Quando você conta algo no chat (ou pede “lembre disso”), a Kiara guarda aqui e usa nas próximas conversas. Ela também aprende sozinha com as suas buscas de leads: o que vira cliente e o que não dá resultado. Apague o que não quiser que ela lembre.</p>
+      <p className="text-sm text-muted-foreground">Ela aprende com você e com as suas buscas. Apague o que quiser.</p>
     </div>
     <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const text = fact.trim(); if (text.length >= 3) void run("add", () => growth("memory", { method: "POST", body: JSON.stringify({ fact: text }) }).then(() => setFact("")), "Guardado.") }}>
       <label htmlFor="memory-fact" className="sr-only">Algo para a Kiara lembrar</label>
@@ -40,7 +40,7 @@ export function MemoryPanel() {
         <span className="min-w-0 flex-1 text-sm">{item.fact}<span className="mt-0.5 block text-[11px] text-muted-foreground">{item.source === "manual" ? "Você escreveu" : item.source === "learned" ? "Aprendido com as suas buscas" : "Aprendido no chat"} · {new Date(item.updated_at).toLocaleDateString("pt-BR")}</span></span>
         <button type="button" aria-label={`Esquecer: ${item.fact}`} disabled={busy === item.id} className="-m-1.5 shrink-0 p-1.5 text-muted-foreground hover:text-destructive disabled:opacity-50" onClick={() => void run(item.id, () => growth(`memory/${item.id}`, { method: "DELETE" }), "Esquecido.")}><Trash2 className="size-4" /></button>
       </li>)}</ul>
-        : <p className="text-sm text-muted-foreground">Ainda nada. Converse com a Kiara: ela aprende seu nome, como funciona o seu negócio e como você gosta das respostas.</p>}
-    {data?.items.length ? <p className="text-[11px] text-muted-foreground">{data.items.length} de {data.limit} lembranças. Senhas, códigos e números de cartão nunca são guardados.</p> : null}
+        : <p className="text-sm text-muted-foreground">Ainda nada.</p>}
+    {data?.items.length ? <p className="text-[11px] text-muted-foreground">{data.items.length} de {data.limit}. Senhas e cartões nunca são guardados.</p> : null}
   </section>
 }

@@ -59,7 +59,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "chat") return <ChatWorkspace isAdmin />
   if (workspace === "kiara-moods") return <div className="grid min-h-dvh grid-cols-2 gap-10 bg-[#0a0418] p-10 text-white sm:grid-cols-4">{(["idle", "listening", "thinking", "searching", "speaking", "acting"] as const).map((mood) => <div key={mood} className="grid place-items-center gap-6"><KiaraOrb size="lg" mood={mood} /><span className="text-sm">{mood}</span></div>)}<div className="grid place-items-center gap-6"><KiaraOrb size="md" /><KiaraOrb size="sm" /><span className="text-sm">md / sm</span></div></div>
   if (workspace === "admin") return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-7xl"><AdminConsole initialSnapshot={{ generatedAt: new Date().toISOString(), services: [], auditEvents: [], notices: [], users: [
-    { id: "11111111-1111-4111-8111-111111111111", email: "eduardocgonsalves@hotmail.com", name: "Eduardo", provider: "E-mail e senha", createdAt: "2026-09-01T10:00:00Z", lastSignInAt: "2026-11-17T20:00:00Z", isAdmin: true, blocked: false, modules: ["leads", "whatsapp", "chat", "automation"] },
+    { id: "11111111-1111-4111-8111-111111111111", email: "eduardocgonsalves@hotmail.com", name: "Eduardo", provider: "E-mail e senha", createdAt: "2026-09-01T10:00:00Z", lastSignInAt: "2026-11-17T20:00:00Z", isAdmin: true, blocked: false, modules: ["leads", "whatsapp", "chat"] },
     { id: "22222222-2222-4222-8222-222222222222", email: "kiara01@kiara.local", name: "Kiara01", provider: "E-mail e senha", createdAt: "2026-11-17T21:00:00Z", lastSignInAt: null, isAdmin: false, blocked: false, modules: ["leads", "chat"] },
     { id: "33333333-3333-4333-8333-333333333333", email: "cliente@empresa.com", name: "Ana Julia", provider: "Google", createdAt: "2026-10-02T10:00:00Z", lastSignInAt: "2026-11-10T09:00:00Z", isAdmin: false, blocked: true, modules: [] },
   ] }} /></div></AppShell>
@@ -91,12 +91,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
     answered: [{ id: "f1", deliverable_id: "d0", decision: "changes", comment: "Trocar a foto por uma da fachada", author: "Marina", created_at: "2026-12-03T14:00:00Z", title: "Post horário de fim de ano", kind: "post" }] }} /></div></main>
   if (workspace === "guide") return <div className="min-h-dvh"><ModuleGuide userId="preview" previewPath={view ?? "/app/leads"} /></div>
   if (workspace === "attendance-home") return <AttendanceHome hasWhatsApp={view !== "no-whatsapp"} />
-  if (workspace === "attendance-flow" && view) return <FlowEditor flowId={view} hasWhatsApp />
+  if (workspace === "attendance-flow" && view) return <FlowEditor flowId={view} />
   if (workspace === "fx") return <FxPreview view={view} />
   if (workspace === "approvals") return <AppShell><ApprovalCenter preview={previewApprovals} /></AppShell>
   if (workspace === "lead-company") return <div className="kiara-lead-detail p-6"><LeadCompanyPanel leadId="preview" initialCompany={{ cnpj: "11222333000181", cnpj_formatted: "11.222.333/0001-81", legal_name: "CLINICA SORRISO ODONTOLOGIA LTDA", trade_name: "Clínica Sorriso", status: "ATIVA", active: true, opened_at: "2015-03-10", size: "DEMAIS", legal_nature: "Sociedade Empresária Limitada", main_activity: "Atividade odontológica", capital: 50000, city: "PORTO ALEGRE", state: "RS", simples: true, mei: false, partners: [{ name: "ANA SOUZA", role: "Sócio-Administrador" }], source: "brasilapi", cnpj_source: "website", fetched_at: "2026-11-13T12:00:00Z" }} initialFit={{ score: 82, grade: "A", label: "Prioridade alta", has_company_data: true, reasons: [{ points: 18, text: "WhatsApp público encontrado" }, { points: 16, text: "Sem site próprio: oportunidade clara" }, { points: 14, text: "230 avaliações no Google: negócio movimentado" }, { points: 10, text: "Empresa com 11 anos: negócio estabelecido" }, { points: 8, text: "Nota 4.8 no Google: clientes satisfeitos" }, { points: 8, text: "CNPJ ativo na Receita Federal" }] }} /></div>
   if (workspace === "launch-badge") return <div className="grid min-h-dvh place-items-center bg-[#07060d] p-8"><div className="flex w-64 flex-col items-center rounded-3xl border border-white/10 bg-black/40 p-8 text-center"><h2 className="mb-2 text-xl font-semibold">KIARA Chat</h2><p className="mb-8 text-sm text-muted-foreground">Conversa, voz e criação com IA.</p><LaunchBadge /><span className="text-sm">Ver novidade</span></div></div>
-  if (workspace === "soon-whatsapp" || workspace === "soon-chat" || workspace === "soon-automation") return <ComingSoon module={workspace.slice(5) as "whatsapp" | "chat" | "automation"} />
+  if (workspace === "soon-whatsapp" || workspace === "soon-chat") return <ComingSoon module={workspace.slice(5) as "whatsapp" | "chat"} />
   if (workspace === "atendimento") {
     const niches: Niche[] = [
       { id: "odontologia", label: "Odontologia", goal: "schedule", payment_label: "Convênios e formas de pagamento", discover: ["Qual tratamento procura ou o que está incomodando", "Se tem dor ou é urgente", "Convênio ou particular", "Melhor dia e horário"], handoff: "Dor forte ou urgência, pedido de orçamento de tratamento completo, reclamação ou dúvida clínica.", care: "Siga o código de ética odontológico: não anuncie promoções nem descontos e não dê diagnóstico ou indique tratamento pelo WhatsApp; o caminho é a avaliação com o dentista.", examples: [["Avaliação", "R$ 100"], ["Limpeza", "R$ 180"], ["Clareamento", "a partir de R$ 900"]] },
@@ -104,14 +104,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       ...["Estética e beleza", "Clínica e saúde", "Advocacia", "Contabilidade", "Academia e estúdio", "Oficina e autopeças", "Cursos e escolas", "Serviços para empresas", "Loja e varejo"].map((label, index) => ({ id: `n${index}`, label, goal: "quote" as const, payment_label: "Formas de pagamento", discover: [], handoff: "", care: "", examples: [] as [string, string][] })),
     ]
     const setup = view === "empty" ? EMPTY_SETUP : { ...EMPTY_SETUP, niche: "odontologia", services: [{ name: "Avaliação", price: "R$ 100" }, { name: "Clareamento", price: "a partir de R$ 900" }, { name: "Implante", price: "" }], hours: "Seg. a sex., 8h às 18h" }
-    return <WhatsAppSectionShell title="Configurar atendimento" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
+    return <WhatsAppSectionShell title="Seu negócio e preços" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
   }
   if (workspace === "simulador") return <SdrSimulator />
   if (workspace === "wa-official") return <div className="mx-auto w-full max-w-lg p-6"><WhatsAppOfficialPanel /></div>
   if (workspace === "wa-costs") return <div className="mx-auto w-full max-w-4xl p-6"><WhatsAppCostsPanel /></div>
   if (workspace === "presencial") return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-4xl space-y-6"><header className="mx-auto max-w-xl"><h1 className="text-3xl font-medium tracking-tight">Contato presencial</h1><p className="mt-1 text-sm text-muted-foreground">Conheceu alguém numa feira, visita ou reunião? Fotografe o cartão: a Kiara salva o contato e prepara a mensagem no WhatsApp.</p></header><PresencialCapture /></div></AppShell>
   if (workspace === "whatsapp") return <WhatsAppInbox conversations={view === "empty" ? [] : previewConversations} canSend isAdmin={view !== "client"} />
-  if (workspace === "automation") return <WhatsAppSectionShell title="Automação"><WhatsAppWebWorkspace entries={previewEntries} /></WhatsAppSectionShell>
+  if (workspace === "automation") return <WhatsAppSectionShell title="Follow-ups"><WhatsAppWebWorkspace entries={previewEntries} /></WhatsAppSectionShell>
   const content = workspace === "hunter" ? <HunterClient />
     : workspace === "contacts" ? <InboxHub entries={previewEntries} prospectError="" initialView={view ?? "contacts"} initialContactId="" />
       : <WhatsAppWebWorkspace entries={[]} />

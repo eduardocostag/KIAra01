@@ -172,7 +172,7 @@ export function BlockPanel({ node, definition, queues, onChange, onDelete, onClo
           {visible.map((field) => <FieldEditor key={field.key} field={field} node={node} onChange={setConfig} variables={variables} queues={queues}
             register={(element, key) => { if (element) element.onfocus = () => { lastField.current = { element, key } } }} />)}
           {node.type === "hours" ? <p className="text-sm text-muted-foreground">Os dias e horários ficam em <b>Filas e horários</b>, no menu do Atendimento.</p> : null}
-          {node.type === "ai_answer" ? <p className="rounded-xl border border-violet-400/25 bg-violet-400/5 p-3 text-xs text-muted-foreground">A IA usa o que está em Configurar atendimento e no conhecimento da empresa. Ela não inventa preço nem prazo: quando não souber, segue pela saída &quot;Precisa de atendente&quot;.</p> : null}
+          {node.type === "ai_answer" ? <p className="rounded-xl border border-violet-400/25 bg-violet-400/5 p-3 text-xs text-muted-foreground">A IA usa o que está em Seu negócio e preços e no conhecimento da empresa. Ela não inventa preço nem prazo: quando não souber, segue pela saída &quot;Precisa de atendente&quot;.</p> : null}
         </section>
         <section aria-label="Saída" className="order-3 flex flex-col gap-5 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
           <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide"><LogOut className="size-3.5" aria-hidden="true" />Saída</h3>

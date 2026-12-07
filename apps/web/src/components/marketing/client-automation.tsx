@@ -93,7 +93,7 @@ function SocialTab({ client, onChanged }: { client: AgencyClient; onChanged: () 
     </div>
     {!instagrams.length ? <Notice>Nenhum Instagram profissional aparece. O Instagram precisa ser conta Profissional e estar ligado à Página do Facebook da empresa.</Notice> : null}
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={approval} onChange={(event) => setApproval(event.target.checked)} />
-      <span>Quero revisar cada post antes de sair<span className="block text-xs text-muted-foreground">O post fica em Para revisar e só sai depois que você mudar para Aprovado; se aprovar depois do horário, sai na hora.</span></span></label>
+      <span>Quero revisar cada post antes de sair<span className="block text-xs text-muted-foreground">Só sai depois que você aprovar.</span></span></label>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     <div className="flex items-center gap-3"><Button onClick={() => void save()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar contas</Button>
       {saved ? <span className="inline-flex items-center gap-1 text-sm text-emerald-300"><Check className="size-4" />Salvo</span> : null}</div>
@@ -130,37 +130,39 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
   return <div className="space-y-4">
     <label className="flex items-start gap-3 rounded-2xl border p-3"><input type="checkbox" className="mt-1 size-5 accent-primary" checked={form.enabled} onChange={(event) => set("enabled", event.target.checked)} />
       <span><span className="font-medium">Ligar o piloto automático</span>
-        <span className="block text-xs text-muted-foreground">Todo mês a Kiara monta o calendário com legendas, cria as artes, publica no horário (ou avisa no seu celular) e escreve o relatório do mês anterior.</span></span></label>
+        <span className="block text-xs text-muted-foreground">A Kiara planeja, cria e publica os posts do mês.</span></span></label>
     <div className={cn("grid gap-4 sm:grid-cols-2", !form.enabled && "opacity-60")}>
       <div className="space-y-1.5"><Label htmlFor="ap-week">Posts por semana</Label>
         <select id="ap-week" value={form.posts_per_week} onChange={(event) => set("posts_per_week", Number(event.target.value))} className={selectClass}>
           {[1, 2, 3, 4, 5, 6, 7].map((count) => <option key={count} value={count}>{count} por semana</option>)}</select></div>
-      <div className="space-y-1.5"><Label htmlFor="ap-day">Planejar o mês seguinte a partir do dia</Label>
-        <select id="ap-day" value={form.plan_day} onChange={(event) => set("plan_day", Number(event.target.value))} className={selectClass}>
-          {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => <option key={day} value={day}>dia {day}</option>)}</select></div>
-      <fieldset className="space-y-1.5 sm:col-span-2"><legend className="mb-1.5 text-sm font-medium">Canais do calendário</legend>
-        <div className="flex flex-wrap gap-1.5">{CHANNELS.slice(0, 6).map((channel) => {
-          const on = form.channels.includes(channel)
-          return <button key={channel} type="button" aria-pressed={on} onClick={() => set("channels", on ? form.channels.filter((item) => item !== channel) : [...form.channels, channel])}
-            className={cn("rounded-full border px-2.5 py-1 text-xs", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>{channel}</button>
-        })}</div></fieldset>
-      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.generate_art} onChange={(event) => set("generate_art", event.target.checked)} />
-        <span>Criar as artes com IA<span className="block text-xs text-muted-foreground">Posts, stories e campanhas ganham uma imagem. Reels ficam com você (precisam de vídeo).</span></span></label>
+      <div className="space-y-1.5"><Label htmlFor="ap-time">Horário</Label>
+        <Input id="ap-time" type="time" value={form.publish_time} onChange={(event) => set("publish_time", event.target.value || "18:00")} /></div>
       <fieldset className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">Publicar sozinha em</legend>
         <div className="flex flex-wrap gap-1.5">{(["instagram", "facebook"] as PublishTarget[]).map((target) => {
           const on = form.publish_targets.includes(target)
           return <button key={target} type="button" aria-pressed={on} onClick={() => set("publish_targets", on ? form.publish_targets.filter((item) => item !== target) : [...form.publish_targets, target])}
             className={cn("rounded-full border px-2.5 py-1 text-xs disabled:opacity-40", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>{TARGET_LABEL[target]}</button>
         })}</div>
-        {form.publish_targets.some((target) => !linked[target]) ? <p className="text-xs text-muted-foreground">Contas não ligadas à Meta ficam em postagem assistida: no horário o post aparece como Pronto para postar e sai do celular em um toque.</p> : null}</fieldset>
-      <div className="space-y-1.5"><Label htmlFor="ap-time">Horário das publicações</Label>
-        <Input id="ap-time" type="time" value={form.publish_time} onChange={(event) => set("publish_time", event.target.value || "18:00")} /></div>
-      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ap-focus">Foco fixo (opcional)</Label>
-        <Textarea id="ap-focus" value={form.focus} onChange={(event) => set("focus", event.target.value)} maxLength={600} rows={2} placeholder="Ex.: sempre puxar para o pedido no WhatsApp; destacar o delivery" /></div>
-      <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.monthly_report} onChange={(event) => set("monthly_report", event.target.checked)} />
-        <span>Escrever o relatório do mês anterior no dia 1º<span className="block text-xs text-muted-foreground">Fica em Relatórios para você ler. Com o Google Ads ligado, já vem com o investimento e os cliques.</span></span></label>
+        {form.publish_targets.some((target) => !linked[target]) ? <p className="text-xs text-muted-foreground">Sem a Meta conectada, a Kiara avisa no celular e você posta em um toque.</p> : null}</fieldset>
     </div>
-    <Notice>Como fica: {client.require_approval ? "os posts ficam em Para revisar e só saem depois que você aprovar." : "os posts saem direto no horário, sem revisão."} Tudo que a Kiara cria aparece em Posts com o responsável “Kiara” e pode ser editado antes de sair.</Notice>
+    <details className={cn("rounded-2xl border px-4 py-3", !form.enabled && "opacity-60")}>
+      <summary className="cursor-pointer text-sm font-medium">Mais opções</summary>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <fieldset className="space-y-1.5 sm:col-span-2"><legend className="mb-1.5 text-sm font-medium">Tipos de post</legend>
+          <div className="flex flex-wrap gap-1.5">{CHANNELS.slice(0, 6).map((channel) => {
+            const on = form.channels.includes(channel)
+            return <button key={channel} type="button" aria-pressed={on} onClick={() => set("channels", on ? form.channels.filter((item) => item !== channel) : [...form.channels, channel])}
+              className={cn("rounded-full border px-2.5 py-1 text-xs", on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted/40")}>{channel}</button>
+          })}</div></fieldset>
+        <div className="space-y-1.5"><Label htmlFor="ap-day">Planejar o próximo mês no dia</Label>
+          <select id="ap-day" value={form.plan_day} onChange={(event) => set("plan_day", Number(event.target.value))} className={selectClass}>
+            {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => <option key={day} value={day}>dia {day}</option>)}</select></div>
+        <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ap-focus">Foco fixo</Label>
+          <Textarea id="ap-focus" value={form.focus} onChange={(event) => set("focus", event.target.value)} maxLength={600} rows={2} placeholder="Ex.: sempre puxar para o pedido no WhatsApp" /></div>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.generate_art} onChange={(event) => set("generate_art", event.target.checked)} />Criar as artes com IA</label>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.monthly_report} onChange={(event) => set("monthly_report", event.target.checked)} />Relatório do mês no dia 1º</label>
+      </div>
+    </details>
     {state.last_run_at ? <p className="text-xs text-muted-foreground">Última execução: {formatDateTime(state.last_run_at)}{state.last_result ? ` · ${state.last_result}` : ""}
       {state.planned_month ? ` · planejado até ${monthLabel(state.planned_month)}` : ""}</p> : null}
     {state.last_error ? <Notice tone="bad">{state.last_error}</Notice> : null}

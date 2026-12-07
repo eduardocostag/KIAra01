@@ -4,7 +4,7 @@ import { AdminOnly } from "@/components/app-shell/admin-access"
 
 import Link from "next/link"
 import { useEffect, useRef, useState, type CSSProperties } from "react"
-import { Check, ChevronDown, CircleAlert, CloudOff, CloudUpload, Copy, History, LayoutTemplate, LoaderCircle, Maximize2, Play, Plug, Plus, Search, ShieldCheck, Square, Trash2, Workflow as WorkflowIcon, X, ZoomIn, ZoomOut } from "lucide-react"
+import { ArrowLeft, Check, ChevronDown, CircleAlert, CloudOff, CloudUpload, Copy, History, LayoutTemplate, LoaderCircle, Maximize2, Play, Plug, Plus, Search, ShieldCheck, Square, Trash2, Workflow as WorkflowIcon, X, ZoomIn, ZoomOut } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,7 +14,6 @@ import { runWorkflow, type Step, type StepStatus } from "@/lib/automation/runner
 import { deleteServerFlow, listServerFlows, listServerRuns, runOnServer, runStatusLabels, saveServerFlow, triggerLabels, type ServerRun } from "@/lib/automation/server"
 import { chatRequest, parseChatReply, type ChatTransport } from "@/lib/chat-client"
 import { cn } from "@/lib/utils"
-import { AttendanceNav } from "@/components/attendance/attendance-nav"
 import { FlowCanvas, NODE_DRAG_TYPE, NODE_HEIGHT, NODE_WIDTH, NodeIcon, type View } from "./flow-canvas"
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
@@ -53,7 +52,7 @@ function isNarrow() {
   return typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches
 }
 
-export function AutomationWorkspace({ userId = "preview", hasWhatsApp = true }: { userId?: string; hasWhatsApp?: boolean }) {
+export function AutomationWorkspace({ userId = "preview" }: { userId?: string; hasWhatsApp?: boolean }) {
   const storageKey = `kiara-automation:${userId}`
   const [flows, setFlows] = useState<Workflow[]>([])
   const [activeId, setActiveId] = useState("")
@@ -280,7 +279,7 @@ export function AutomationWorkspace({ userId = "preview", hasWhatsApp = true }: 
   const errors = steps.filter((step) => step.status === "error").length
 
   const sidebar = (close: () => void) => <div className="space-y-5">
-    <AttendanceNav hasWhatsApp={hasWhatsApp} onNavigate={close} />
+    <Link href="/app/leads" onClick={close} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-[13px] font-medium text-sidebar-foreground/65 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground"><ArrowLeft className="size-[18px]" aria-hidden="true" />Voltar para Leads</Link>
     <p className="border-t border-sidebar-border px-2 pt-4 text-[10px] font-semibold uppercase tracking-[.16em] text-sidebar-foreground/45">Rotinas do CRM</p>
     <Button type="button" variant="ghost" className="w-full justify-start gap-2 px-2" onClick={() => { open(emptyWorkflow()); close() }}><Plus />Novo fluxo</Button>
     <div>
@@ -296,7 +295,7 @@ export function AutomationWorkspace({ userId = "preview", hasWhatsApp = true }: 
     </div> : null}
   </div>
 
-  return <ImmersiveShell label="KIARA Automation" sidebar={sidebar}
+  return <ImmersiveShell label="Rotinas do CRM" sidebar={sidebar}
     topBar={flow ? <>
       <WorkflowIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
       <input value={flow.name} onChange={(event) => update({ ...flow, name: event.target.value.slice(0, 80) })} aria-label="Nome do fluxo" className="min-w-0 flex-1 truncate bg-transparent text-sm font-medium outline-none" />
@@ -315,7 +314,7 @@ export function AutomationWorkspace({ userId = "preview", hasWhatsApp = true }: 
       {sync === "server" ? <Button type="button" size="sm" disabled={serverBusy} onClick={() => void runServer()} title="Executa agora no servidor da Kiara, com seus leads reais">{serverBusy ? <LoaderCircle className="animate-spin" /> : <Play />}<span className="hidden sm:inline">Executar agora</span></Button>
         : running ? <Button type="button" size="sm" variant="outline" onClick={() => abortRef.current?.abort()}><Square />Parar</Button>
         : <Button type="button" size="sm" onClick={() => void run()}><Play /><span className="hidden sm:inline">Testar aqui</span></Button>}
-    </> : <span className="font-medium">Kiara Automation</span>}>
+    </> : <span className="font-medium">Rotinas do CRM</span>}>
     {flow ? <div ref={areaRef} className="relative flex min-h-0 flex-1">
       <FlowCanvas workflow={flow} onChange={update} view={view} onViewChange={setView} selectedId={selectedId} onSelect={select} statuses={statuses} activeEdges={activeEdges} onDropNode={addNode} />
 

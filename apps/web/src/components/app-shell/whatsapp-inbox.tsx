@@ -52,8 +52,9 @@ function MediaBubble({ kind, label }: { kind: MediaKind; label: string }) {
 function WhatsAppFooter({ onConnection, isAdmin = false }: { onConnection: () => void; isAdmin?: boolean }) {
   return <>
     <button type="button" onClick={onConnection} className={footerLink}><Cable className="size-4" aria-hidden="true" />Conexão</button>
-    <Link href="/app/whatsapp/atendimento" className={footerLink}><SlidersHorizontal className="size-4" aria-hidden="true" />Configurar atendimento</Link>
-    <Link href="/app/whatsapp/automacao" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Automação</Link>
+    <Link href="/app/atendimento" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Atendimento automático</Link>
+    <Link href="/app/whatsapp/atendimento" className={footerLink}><SlidersHorizontal className="size-4" aria-hidden="true" />Seu negócio e preços</Link>
+    <Link href="/app/whatsapp/automacao" className={footerLink}><Bot className="size-4" aria-hidden="true" />Follow-ups</Link>
     <Link href="/app/whatsapp/custos" className={footerLink}><PiggyBank className="size-4" aria-hidden="true" />Custos da Meta</Link>
     {isAdmin ? <Link href="/app/whatsapp/simulador" className={footerLink}><FlaskConical className="size-4" aria-hidden="true" />Simulador</Link> : null}
   </>

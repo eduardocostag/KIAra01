@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Central de aprovações · Kiara" }
 
 export default async function ApprovalsPage() {
   let canAutomate = false
-  try { canAutomate = (await requireWorkspace()).modules.includes("automation") }
+  try { canAutomate = (await requireWorkspace()).modules.includes("leads") }
   catch (error) { if (error instanceof AuthenticationRequiredError) redirect("/sign-in"); throw error }
   return <ApprovalCenter canAutomate={canAutomate} />
 }

@@ -81,19 +81,18 @@ export function CompanyWorkspace() {
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     {notice ? <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-300">{notice}</p> : null}
 
-    <Section id="segment" title="Seu segmento" description="A Kiara já começa com oferta, mensagens e perguntas frequentes do seu ramo. Você ajusta depois.">
+    <Section id="segment" title="Seu segmento" description="Escolha o seu ramo e a Kiara já começa sabendo o básico.">
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{presets.map((preset) => <button key={preset.id} type="button" disabled={busy === "preset"}
-        onClick={() => void act("preset", async () => { const result = await growth<{ searches: string[] }>(`sales/presets/${preset.id}`, { method: "POST" }); setSearches(Array.isArray(result?.searches) ? result.searches : []) }, `Segmento “${preset.label}” aplicado. Revise as perguntas frequentes abaixo.`)}
+        onClick={() => void act("preset", async () => { const result = await growth<{ searches: string[] }>(`sales/presets/${preset.id}`, { method: "POST" }); setSearches(Array.isArray(result?.searches) ? result.searches : []) }, `Segmento “${preset.label}” aplicado.`)}
         className={cn("rounded-xl border p-3 text-left transition-colors hover:border-primary/50", profile?.segment === preset.id && "border-primary/60 bg-primary/10")}>
         <span className="flex items-center gap-1.5 text-sm font-medium">{profile?.segment === preset.id ? <Check className="size-4 text-primary" aria-hidden="true" /> : null}{preset.label}</span>
         <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{preset.offer}</span>
       </button>)}</div>
       {searches.length ? <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Buscas sugeridas:</span>{searches.map((query) => <Link key={query} href={`/app/hunter?${new URLSearchParams({ q: query })}`} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs hover:border-primary/50"><Search className="size-3" aria-hidden="true" />{query}</Link>)}</div> : null}
-      <p className="text-xs text-muted-foreground">Oferta, tom de voz e modelos de mensagem ficam em <Link href="/app/settings" className="-my-1.5 inline-block py-1.5 text-primary hover:underline">Configurações</Link>.</p>
     </Section>
 
-    <Section id="knowledge" title="O que a Kiara sabe sobre o seu negócio" description="Catálogo, preços, prazos, perguntas frequentes, políticas e o seu site. A Kiara usa isso no chat, nas respostas do WhatsApp e nas mensagens de abordagem.">
-      <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-1.5 w-40 overflow-hidden rounded-full bg-muted"><span className="block h-full bg-primary" style={{ width: `${percent}%` }} /></span>{percent}% do espaço usado</div>
+    <Section id="knowledge" title="O que a Kiara sabe" description="Preços, serviços, perguntas frequentes ou o seu site.">
+      {percent >= 50 ? <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-1.5 w-40 overflow-hidden rounded-full bg-muted"><span className="block h-full bg-primary" style={{ width: `${percent}%` }} /></span>{percent}% do espaço usado</div> : null}
       <div className="rounded-xl border p-3">
         <div role="tablist" aria-label="Como adicionar" className="mb-3 inline-flex rounded-full border p-0.5">{(["text", "file", "site"] as const).map((kind) => <button key={kind} type="button" role="tab" aria-selected={mode === kind} onClick={() => setMode(kind)} className={cn("rounded-full px-3 py-1 text-xs", mode === kind ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>{kind === "text" ? "Escrever" : kind === "file" ? "Arquivo" : "Site"}</button>)}</div>
         <div className="grid gap-2">
@@ -113,21 +112,21 @@ export function CompanyWorkspace() {
         </button>
         <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><input type="checkbox" checked={item.enabled} onChange={(event) => void act(item.id, () => growth(`knowledge/${item.id}`, { method: "PATCH", body: JSON.stringify({ enabled: event.target.checked }) }), event.target.checked ? "Ativado." : "Desativado: a Kiara não usa mais este item.")} />Usar</label>
         <button type="button" aria-label={`Excluir ${item.title}`} className="-m-1.5 shrink-0 p-1.5 text-muted-foreground hover:text-destructive" onClick={() => void act(item.id, () => growth(`knowledge/${item.id}`, { method: "DELETE" }), "Excluído.")}><Trash2 className="size-4" /></button>
-      </li> })}</ul> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><BookOpen className="size-4" aria-hidden="true" />Ainda vazio. Comece pelas perguntas que seus clientes mais fazem.</p>}
+      </li> })}</ul> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><BookOpen className="size-4" aria-hidden="true" />Vazio. Comece pelas perguntas que seus clientes mais fazem.</p>}
       {viewing ? <div className="rounded-xl border bg-muted/30 p-3"><div className="mb-2 flex items-center"><p className="flex-1 text-sm font-medium">{viewing.title}</p><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setViewing(null)}>Fechar</button></div><pre className="max-h-72 overflow-auto whitespace-pre-wrap text-xs leading-5">{viewing.content}</pre></div> : null}
     </Section>
 
     <MemoryPanel />
 
-    {profile ? <Section id="routine" title="Rotina automática" description="O que a Kiara faz sozinha por você todos os dias.">
+    {profile ? <Section id="routine" title="Todo dia" description="O que a Kiara faz sozinha.">
       <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget)
         void saveProfile({ daily_summary: data.get("daily_summary") === "on", owner_whatsapp: String(data.get("owner_whatsapp") || "").replace(/\D/g, ""), daily_summary_hour: Number(data.get("hour") || 8),
           answer_anytime: data.get("answer_anytime") === "on", average_deal_cents: profile.average_deal_cents ?? 0 }, "Rotina salva.") }}>
-        <label className="flex items-start gap-3"><input type="checkbox" name="daily_summary" defaultChecked={profile.daily_summary} className="mt-1" /><span><span className="flex items-center gap-1.5 text-sm font-medium"><Sun className="size-4 text-amber-400" aria-hidden="true" />Resumo diário no meu WhatsApp</span><span className="text-xs text-muted-foreground">Leads quentes para ligar, acompanhamentos do dia e negociações paradas, toda manhã.</span></span></label>
+        <label className="flex items-start gap-3"><input type="checkbox" name="daily_summary" defaultChecked={profile.daily_summary} className="mt-1" /><span><span className="flex items-center gap-1.5 text-sm font-medium"><Sun className="size-4 text-amber-400" aria-hidden="true" />Resumo diário no meu WhatsApp</span><span className="text-xs text-muted-foreground">Quem ligar e o que acompanhar, toda manhã.</span></span></label>
         <div className="grid gap-3 pl-7 sm:grid-cols-2"><label className="grid gap-1 text-sm">Meu WhatsApp (com DDD)<input name="owner_whatsapp" className={field} defaultValue={profile.owner_whatsapp} placeholder="51999990000" inputMode="tel" /></label>
           <label className="grid gap-1 text-sm">Horário<select name="hour" defaultValue={profile.daily_summary_hour ?? 8} className={field}>{[6, 7, 8, 9, 10, 11, 12].map((hour) => <option key={hour} value={hour}>{hour}h</option>)}</select></label></div>
-        <label className="flex items-start gap-3"><input type="checkbox" name="answer_anytime" defaultChecked={profile.answer_anytime} className="mt-1" /><span><span className="text-sm font-medium">Atender 24 horas no WhatsApp</span><span className="block text-xs text-muted-foreground">Quem escrever fora do horário recebe resposta na hora. Acompanhamentos continuam só no horário comercial. Vale quando o atendimento automático do WhatsApp está ligado.</span></span></label>
-        <Button type="submit" disabled={busy === "profile"}>{busy === "profile" ? <Loader2 className="animate-spin" /> : <Check />}Salvar rotina</Button>
+        <label className="flex items-start gap-3"><input type="checkbox" name="answer_anytime" defaultChecked={profile.answer_anytime} className="mt-1" /><span><span className="text-sm font-medium">Atender 24 horas no WhatsApp</span><span className="block text-xs text-muted-foreground">Responde na hora, mesmo fora do expediente.</span></span></label>
+        <Button type="submit" disabled={busy === "profile"}>{busy === "profile" ? <Loader2 className="animate-spin" /> : <Check />}Salvar</Button>
       </form>
     </Section> : null}
   </div>

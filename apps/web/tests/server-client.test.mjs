@@ -8,7 +8,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const modulesSource = readFileSync(new URL("../src/lib/modules.ts", import.meta.url), "utf8");
 const modulesExports = {};
 new Function("exports", ts.transpileModule(modulesSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(modulesExports);
-const ALL = ["leads", "whatsapp", "chat", "automation"];
+const ALL = ["leads", "whatsapp", "chat", "marketing"];
 function client(response, { admin = true, signedIn = true, modules = admin ? ALL : ["leads"] } = {}) {
   const exports = {};
   class AuthenticationRequiredError extends Error {}
@@ -45,8 +45,8 @@ test("integration access is rejected before forwarding for ordinary and signed-o
   }
 });
 
-test("Chat, WhatsApp and Automation only reach the backend for accounts given that module", async () => {
-  for (const path of ["/v1/chat/messages", "/v1/chat/status", "/v1/whatsapp-web/config", "/v1/whatsapp-web/analysis", "/v1/automation/flows"]) {
+test("Chat, WhatsApp and Marketing only reach the backend for accounts given that module", async () => {
+  for (const path of ["/v1/chat/messages", "/v1/chat/status", "/v1/whatsapp-web/config", "/v1/whatsapp-web/analysis", "/v1/attendance/flows", "/v1/marketing"]) {
     const denied = await client(Response.json({ text: "must-never-be-returned" }), { admin: false })(path);
     assert.equal(denied.status, 403);
     assert.equal((await denied.json()).error.code, "module_not_enabled");

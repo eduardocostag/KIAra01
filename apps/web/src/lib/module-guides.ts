@@ -61,17 +61,17 @@ export const guides: Record<string, ModuleGuide> = {
           "A Meta cobra direto de você, por mensagem. Em Custos da Meta você vê quanto pagou e quanto a Kiara economizou."],
       },
       {
-        icon: "SlidersHorizontal", title: "2. Configurar atendimento", text: "Diga o seu ramo, serviços, preços, horários e quando chamar uma pessoa.",
+        icon: "SlidersHorizontal", title: "2. Seu negócio e preços", text: "Diga o seu ramo, serviços, preços, horários e quando chamar uma pessoa.",
         points: ["Escolha o seu nicho: a Kiara já sabe as perguntas certas e completa o que faltar.",
           "Tudo o que você escrever aqui vale para as respostas da IA."],
-        action: { label: "Configurar atendimento", href: "/app/whatsapp/atendimento" },
+        action: { label: "Seu negócio e preços", href: "/app/whatsapp/atendimento" },
       },
       {
-        icon: "Workflow", title: "3. IA que responde", text: "Em Automação você liga a IA e escolhe como ela trabalha.",
+        icon: "Workflow", title: "3. IA que responde", text: "Em Follow-ups você liga a IA e escolhe como ela trabalha.",
         points: ["Modo aprovação: a IA prepara a resposta e você aprova antes de sair.",
           "Modo automático: a IA responde sozinha e chama você quando o cliente está pronto, pede uma pessoa ou pergunta algo que ela não sabe.",
           "Quem pede para parar nunca mais recebe mensagem."],
-        action: { label: "Abrir Automação", href: "/app/whatsapp/automacao" },
+        action: { label: "Abrir Follow-ups", href: "/app/whatsapp/automacao" },
       },
       {
         icon: "Inbox", title: "4. Conversas", text: "Todas as conversas num só lugar, com temperatura e próximo passo de cada cliente.",
@@ -80,11 +80,11 @@ export const guides: Record<string, ModuleGuide> = {
         action: { label: "Ver conversas", href: "/app/whatsapp" },
       },
     ],
-    start: { label: "Configurar atendimento", href: "/app/whatsapp/atendimento" },
+    start: { label: "Seu negócio e preços", href: "/app/whatsapp/atendimento" },
   },
   automation: {
-    id: "automation", module: "KIARA Automation", title: "Como funciona o KIARA Automation",
-    intro: "Atendimento automático no WhatsApp com menus, coleta de dados e IA, e rotinas que fazem o CRM andar sozinho.",
+    id: "automation", module: "KIARA WhatsApp", title: "Como funciona o atendimento automático",
+    intro: "A Kiara atende no WhatsApp com menus, coleta de dados e IA, e passa para a sua equipe quando precisa.",
     steps: [
       {
         icon: "MessagesSquare", title: "1. Fluxos de atendimento", text: "Monte o caminho da conversa com blocos, como um mapa.",
@@ -179,16 +179,16 @@ export const guides: Record<string, ModuleGuide> = {
         points: ["Escolha o modo no seletor acima da caixa de mensagem.", "Vídeos levam alguns minutos e ficam salvos na conversa."],
       },
     ],
-    start: { label: "Começar uma conversa", href: "/app/chat" },
+    start: { label: "Ver os fluxos", href: "/app/atendimento" },
   },
 }
 
-/** Which guide belongs to a page (Atendimento pages are part of KIARA Automation). */
+/** Which guide belongs to a page (automatic service is part of KIARA WhatsApp, CRM routines of KIARA Leads). */
 export function guideForPath(pathname: string): ModuleGuide | null {
   const under = (path: string) => pathname === `/app/${path}` || pathname.startsWith(`/app/${path}/`)
   if (under("chat")) return guides.chat
-  if (under("automation") || under("atendimento")) return guides.automation
+  if (under("atendimento")) return guides.automation
   if (under("whatsapp") || under("inbox")) return guides.whatsapp
   if (under("marketing")) return guides.marketing
-  return ["leads", "hunter", "pipeline", "fila", "presencial", "empresa", "followups"].some(under) ? guides.leads : null
+  return ["leads", "hunter", "pipeline", "fila", "presencial", "empresa", "followups", "automation"].some(under) ? guides.leads : null
 }

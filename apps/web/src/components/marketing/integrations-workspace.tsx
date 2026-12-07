@@ -16,8 +16,7 @@ const errorText = (problem: unknown, fallback: string) => problem instanceof Err
 /** KIARA Marketing → Integrações: the agency connects its own Meta, Google Ads and (optional) Meta AI once. */
 export function IntegrationsWorkspace({ notice }: { notice?: string }) {
   return <div className="mx-auto w-full max-w-4xl space-y-6">
-    <PageHeader eyebrow="KIARA Marketing" title="Integrações"
-      description="Tudo aqui é opcional. Sem conectar nada, a Kiara avisa na hora de postar e você publica do celular em um toque. Conecte a Meta para ela postar sozinha e o Google Ads para acompanhar os anúncios." />
+    <PageHeader eyebrow="KIARA Marketing" title="Integrações" description="Opcional. Sem elas, a Kiara avisa e você posta do celular." />
     {notice ? <p className="rounded-xl bg-emerald-400/10 p-3 text-sm text-emerald-100">{notice}</p> : null}
     <MetaCard />
     <GoogleAdsCard />
@@ -34,6 +33,14 @@ function Card({ icon: Icon, title, subtitle, connected, children }: { icon: type
     </header>
     {children}
   </section>
+}
+
+/** Not connected yet: only a button; the how-to opens when the person decides to connect. */
+function Setup({ children }: { children: React.ReactNode }) {
+  return <details>
+    <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium hover:bg-muted/50 [&::-webkit-details-marker]:hidden"><Plug className="size-4" aria-hidden="true" />Conectar</summary>
+    <div className="mt-4 space-y-4">{children}</div>
+  </details>
 }
 
 function Steps({ items }: { items: React.ReactNode[] }) {
@@ -72,7 +79,7 @@ function MetaCard() {
     try { setStatus(await marketingCall<SocialStatus>("/social/connect", { method: "DELETE" })) } catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
   }
 
-  return <Card icon={Camera} title="Instagram e Facebook (Meta)" subtitle="Para a Kiara publicar posts, carrosséis, Reels e Stories nas contas da sua empresa." connected={status?.connected}>
+  return <Card icon={Camera} title="Instagram e Facebook (Meta)" subtitle="A Kiara posta sozinha no feed, Reels e Stories." connected={status?.connected}>
     {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : status.connected ? <div className="space-y-3">
       <p className="text-sm">Conectado como <span className="font-medium">{status.name || "usuário do sistema"}</span>{status.connected_at ? ` em ${formatDateTime(status.connected_at)}` : ""}.</p>
       <Problem text={status.problem} />
@@ -80,10 +87,9 @@ function MetaCard() {
         <ul className="grid gap-1.5 sm:grid-cols-2">{status.accounts.map((account) => <li key={account.page_id} className="rounded-xl border px-3 py-2 text-sm">
           <span className="block truncate font-medium">{account.page_name}</span>
           <span className="block truncate text-xs text-muted-foreground">{account.ig_user_id ? `Instagram @${account.ig_username || account.ig_user_id}` : "Sem Instagram profissional ligado"}</span></li>)}</ul></div>
-      <p className="text-xs text-muted-foreground">Cliente novo? Adicione a Página e o Instagram dele ao usuário do sistema no Gerenciador de Negócios; ele aparece aqui sozinho.</p>
       <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/automacao">Escolher as contas da empresa</Link></Button>
         <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button></div>
-    </div> : <div className="space-y-4">
+    </div> : <Setup>
       <Steps items={[
         <>No <A href="https://business.facebook.com/settings">Gerenciador de Negócios</A> da empresa, em Contas → Páginas e Contas do Instagram, confira se a Página e o Instagram da empresa estão lá. O Instagram precisa ser conta Profissional ligada à Página.</>,
         <>Em <A href="https://developers.facebook.com/apps">Meta for Developers</A>, crie um app do tipo <b>Empresa</b> ligado ao seu negócio (é da sua empresa; a Kiara não tem app próprio).</>,
@@ -99,7 +105,7 @@ function MetaCard() {
         <div className="flex items-end"><Button type="submit" disabled={busy || token.trim().length < 20}>{busy ? <LoaderCircle className="animate-spin" /> : <Plug />}Conectar Meta</Button></div>
       </form>
       <Problem text={error} />
-    </div>}
+    </Setup>}
     {status?.connected ? <Problem text={error} /> : null}
   </Card>
 }
@@ -137,8 +143,7 @@ function GoogleAdsCard() {
   }
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }))
 
-  return <Card icon={Megaphone} title="Google Ads" subtitle="Campanhas, investimento e resultados da sua empresa, sincronizados a cada 6 horas e no relatório mensal." connected={status?.connected}>
-    <p className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">Você paga os anúncios direto ao Google (cartão ou boleto em Faturamento, na sua conta Google Ads). A Kiara só lê os números e ajusta campanhas e orçamentos quando você pede.</p>
+  return <Card icon={Megaphone} title="Google Ads" subtitle="Campanhas e resultados no relatório." connected={status?.connected}>
     {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : <>
       {status.connected ? <div className="space-y-3">
         <p className="text-sm">Conectado{status.connected_at ? ` em ${formatDateTime(status.connected_at)}` : ""}{status.login_customer_id ? ` · conta de administrador ${status.login_customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}` : ""}.</p>
@@ -149,12 +154,13 @@ function GoogleAdsCard() {
         <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/automacao">Ligar a conta da empresa</Link></Button>
           <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button></div>
         <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Trocar as credenciais ou reconectar</summary><div className="pt-3">{googleForm()}</div></details>
-      </div> : googleForm()}
+      </div> : <Setup>{googleForm()}</Setup>}
     </>}
   </Card>
 
   function googleForm() {
     return <div className="space-y-4">
+      <p className="text-xs text-muted-foreground">Os anúncios são pagos direto ao Google. A Kiara só lê os números.</p>
       <Steps items={[
         <>No <A href="https://console.cloud.google.com/projectcreate">Google Cloud</A>, crie um projeto da empresa e ative a <A href="https://console.cloud.google.com/apis/library/googleads.googleapis.com">Google Ads API</A>.</>,
         <>Em APIs e serviços → <b>Tela de permissão OAuth</b>, escolha Externo, preencha o nome da empresa e clique em <b>Publicar app</b> (em modo teste o acesso expira em 7 dias).</>,
@@ -185,7 +191,7 @@ function GoogleAdsCard() {
 function MuseCard() {
   const [status, setStatus] = useState<AiStatus | null>(null)
   const [key, setKey] = useState("")
-  const [model, setModel] = useState("muse-spark-1.1")
+  const [model, setModel] = useState("muse-spark-1.1")  // the Meta default; admins see it in the status only
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
@@ -202,21 +208,20 @@ function MuseCard() {
     try { setStatus(await marketingCall<AiStatus>("/ai/connect", { method: "DELETE" })) } catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
   }
 
-  return <Card icon={Bot} title="Meta AI · Muse (opcional)" subtitle="Use o modelo da Meta para escrever legendas, calendários, planos e relatórios. Sem ela, a IA da Kiara escreve tudo." connected={status?.connected}>
+  return <Card icon={Bot} title="Meta AI (opcional)" subtitle="Textos escritos pela IA da Meta. Sem ela, a Kiara escreve." connected={status?.connected}>
     {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : status.connected ? <div className="space-y-3">
-      <p className="text-sm">Os textos do Marketing estão sendo escritos pela Muse (<code className="text-xs">{status.model}</code>){status.connected_at ? ` desde ${formatDateTime(status.connected_at)}` : ""}. Se ela falhar ou ficar sem crédito, a Kiara assume sozinha, sem parar as automações.</p>
+      <p className="text-sm">Conectada{status.connected_at ? ` desde ${formatDateTime(status.connected_at)}` : ""}. Se ela falhar, a Kiara assume.</p>
       <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Voltar para a IA da Kiara</Button>
-    </div> : <div className="space-y-3">
+    </div> : <Setup>
       <Steps items={[
-        <>Crie a conta da empresa em <A href="https://dev.meta.ai">dev.meta.ai</A> (o uso é pago direto à Meta).</>,
-        <>Gere uma <b>chave de API</b> e cole abaixo. O modelo padrão é o muse-spark-1.1; troque só se a Meta indicar outro.</>,
+        <>Crie a conta da empresa em <A href="https://dev.meta.ai">dev.meta.ai</A> (pago direto à Meta).</>,
+        <>Gere uma <b>chave de API</b> e cole abaixo.</>,
       ]} />
-      <form onSubmit={connect} className="grid gap-3 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+      <form onSubmit={connect} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <div className="space-y-1.5"><Label htmlFor="muse-key">Chave da Meta AI</Label><Input id="muse-key" value={key} onChange={(event) => setKey(event.target.value)} required minLength={10} autoComplete="off" /></div>
-        <div className="space-y-1.5"><Label htmlFor="muse-model">Modelo</Label><Input id="muse-model" value={model} onChange={(event) => setModel(event.target.value)} /></div>
         <Button type="submit" disabled={busy || key.trim().length < 10}>{busy ? <LoaderCircle className="animate-spin" /> : <Plug />}Conectar</Button>
       </form>
-    </div>}
+    </Setup>}
     <Problem text={error} />
   </Card>
 }

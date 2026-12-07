@@ -5,16 +5,15 @@
  *
  * Shared by the proxy, server pages and the admin screen, so nothing here may import server-only code.
  */
-export type ModuleKey = "leads" | "whatsapp" | "chat" | "automation" | "marketing"
+export type ModuleKey = "leads" | "whatsapp" | "chat" | "marketing"
 
 export type ModuleInfo = { key: ModuleKey; label: string; description: string; href: string }
 
 export const MODULES: readonly ModuleInfo[] = [
   { key: "leads", label: "KIARA Leads", description: "Pesquisa, CRM e Pipeline.", href: "/app/leads" },
-  { key: "whatsapp", label: "KIARA WhatsApp", description: "Conexão, análise e automação.", href: "/app/whatsapp" },
+  { key: "whatsapp", label: "KIARA WhatsApp", description: "Conversas, atendimento automático e follow-ups.", href: "/app/whatsapp" },
   { key: "chat", label: "KIARA Chat", description: "Conversa, voz e criação com IA.", href: "/app/chat" },
-  { key: "automation", label: "KIARA Automation", description: "Atendimento automático no WhatsApp e rotinas do CRM.", href: "/app/atendimento" },
-  { key: "marketing", label: "KIARA Marketing", description: "O marketing da sua empresa: calendário de posts, artes e legendas com IA, piloto automático e relatórios.", href: "/app/marketing" },
+  { key: "marketing", label: "KIARA Marketing", description: "Posts, artes e legendas com IA, no piloto automático.", href: "/app/marketing" },
 ]
 
 export const MODULE_KEYS: readonly ModuleKey[] = MODULES.map((item) => item.key)
@@ -43,7 +42,9 @@ export function isModuleKey(value: unknown): value is ModuleKey {
 export function storedModules(appMetadata: unknown): ModuleKey[] {
   const raw = appMetadata && typeof appMetadata === "object" ? (appMetadata as { modules?: unknown }).modules : undefined
   if (!Array.isArray(raw)) return [...DEFAULT_MODULES]
-  return MODULE_KEYS.filter((key) => raw.includes(key) && !ADMIN_ONLY_MODULES.includes(key))
+  // KIARA Automation was split into the modules it served (2026-12-07): service flows went to WhatsApp, CRM routines to Leads.
+  const keys = raw.includes("automation") ? [...raw, "whatsapp", "leads"] : raw
+  return MODULE_KEYS.filter((key) => keys.includes(key) && !ADMIN_ONLY_MODULES.includes(key))
 }
 
 /** What an account may open: administrators everything, everyone else what the administrator chose. */
@@ -57,15 +58,15 @@ const LEADS_PAGES = ["leads", "hunter", "pipeline", "concorrencia", "conteudo", 
 export function moduleForPage(pathname: string): ModuleKey | null {
   const under = (path: string) => pathname === `/app/${path}` || pathname.startsWith(`/app/${path}/`)
   if (under("chat")) return "chat"
-  if (under("automation")) return "automation"
-  if (under("atendimento")) return "automation"  // WhatsApp service flows are part of KIARA Automation
+  if (under("automation")) return "leads"  // CRM routines are part of KIARA Leads
+  if (under("atendimento")) return "whatsapp"  // automatic service flows are part of KIARA WhatsApp
   if (under("whatsapp") || under("inbox")) return "whatsapp"
   if (under("marketing")) return "marketing"
   return LEADS_PAGES.some(under) ? "leads" : null
 }
 
 const API_MODULES: readonly (readonly [string, ModuleKey])[] = [
-  ["/v1/chat", "chat"], ["/v1/whatsapp-web", "whatsapp"], ["/v1/automation", "automation"], ["/v1/attendance", "automation"],
+  ["/v1/chat", "chat"], ["/v1/whatsapp-web", "whatsapp"], ["/v1/automation", "leads"], ["/v1/attendance", "whatsapp"],
   ["/v1/marketing", "marketing"],
 ]
 
