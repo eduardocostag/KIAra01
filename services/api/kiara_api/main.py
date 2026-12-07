@@ -474,7 +474,13 @@ def create_app(
                                                 also_tick=minute_ticks))
     if config.database_url:
         app.include_router(create_unified_inbox_router(UnifiedInboxRepository(PostgresRepository(config.database_url), IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key) if config.integration_encryption_key else None)))
-        app.include_router(create_hunter_router(HunterRepository(PostgresRepository(config.database_url)), usage=usage_service, learning=learning_service))
+        from .instagram_discovery import InstagramDiscovery
+
+        instagram_discovery = InstagramDiscovery(
+            IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
+            if config.integration_encryption_key else None)
+        app.include_router(create_hunter_router(HunterRepository(PostgresRepository(config.database_url)), usage=usage_service,
+                                                learning=learning_service, instagram=instagram_discovery))
         app.include_router(create_knowledge_router(knowledge_repository))
         app.include_router(create_memory_router(memory_repository))
         app.include_router(create_learning_router(learning_service))

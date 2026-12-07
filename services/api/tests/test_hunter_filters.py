@@ -80,7 +80,7 @@ def test_every_source_combination_executes_without_contract_or_orchestration_err
     async def maps(_query, _limit):
         return [maps_result("Resultado Maps")]
 
-    async def no_inspection(_rows):
+    async def no_inspection(_rows, _lookup=None):
         return None
 
     monkeypatch.setattr(hunter, "public_search", public)

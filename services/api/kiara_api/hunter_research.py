@@ -551,13 +551,17 @@ def lead_requirement_gaps(item: dict[str, Any], search: dict[str, Any]) -> list[
     if len(str(label)) > 140:
         has_name = False
     missing = [] if has_name else ["name"]
-    if not phone_number(data.get("phone")) and not whatsapp_link(data.get("whatsapp_url")):
+    # A professional Instagram profile confirmed through Meta's official API is itself a way to reach the
+    # business: the person sends the prepared message by direct.
+    official_profile = (item.get("source") == "instagram" and data.get("official_profile") is True
+                        and data.get("bio_status") == "verified_public_profile" and bool(data.get("profile_handle")))
+    if not phone_number(data.get("phone")) and not whatsapp_link(data.get("whatsapp_url")) and not official_profile:
         missing.append("phone_or_whatsapp")
 
     address = clean_summary(data.get("address"), 300)
     verified_source_address = bool(address) and (
         item.get("source") == "google_maps" and data.get("detail_inspected") is True
-        or item.get("source") == "web" and data.get("address_evidence") == "verified_public_page"
+        or item.get("source") in {"web", "instagram"} and data.get("address_evidence") == "verified_public_page"
     )
     if verified_source_address:
         verified_source_address = address_matches_location(address, search.get("location"))
@@ -814,7 +818,9 @@ def filter_results(items: list[dict[str, Any]], search: dict[str, Any]) -> tuple
             and (
                 data.get("bio_status") not in {"verified_public_profile", "verified_public_page"}
                 or not data.get("bio_niche_evidence")
-                or (search.get("location") and not data.get("bio_location_evidence"))
+                or (search.get("location") and not data.get("bio_location_evidence")
+                    and not (data.get("address_evidence") == "verified_public_page"
+                             and address_matches_location(str(data.get("address") or ""), search.get("location"))))
             )
         )
         data["criterion_status"] = ("not_verified" if options["unsupported_criterion"] or is_social_publication or is_social_missing_evidence else
@@ -887,9 +893,13 @@ def apply_lead_tier(item: dict[str, Any], tier: str, specialty: list[str] | None
     # The specialty the user asked for, seen in the business's own name or description, matters more
     # to a salesperson than another review: "Advocacia Previdenciária" beats a generic law firm.
     focused = specialty_match(item, specialty or [])
-    score = max(0, min(100, fit["score"] + 20 - TIER_PENALTY[tier] + (25 if focused else 0)))
+    # An Instagram profile that posts and has an audience is a business that invests in being seen.
+    days, followers = data.get("days_since_post"), data.get("followers_count") or 0
+    active = (8 if isinstance(days, int) and days <= 31 else 0) + (5 if followers >= 1000 else 0)
+    score = max(0, min(100, fit["score"] + 20 - TIER_PENALTY[tier] + (25 if focused else 0) + active))
     temperature = "hot" if score >= 55 else "warm" if score >= 30 else "cold"
-    reasons = [reason["text"] for reason in fit["reasons"] if reason["points"] > 0][:3]
+    reasons = [*(data.get("profile_signals") or [])[:2],
+               *[reason["text"] for reason in fit["reasons"] if reason["points"] > 0][:3]]
     if focused:
         reasons.insert(0, "Especialidade pedida aparece no nome ou na descrição")
     data["specialty_match"] = focused

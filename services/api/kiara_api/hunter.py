@@ -52,6 +52,8 @@ from .hunter_research import (
     research_options,
     safe_public_url,
     website_opportunity,
+    phone_number,
+    whatsapp_link,
 )
 from .scraping_adapters import (
     analyze_with_scrapegraph,
@@ -977,8 +979,47 @@ async def _inspect_social_description(url: str, source: str, reader: Any, use_fa
         return ""
 
 
-async def inspect_instagram_bios(rows: list[dict[str, Any]]) -> None:
-    """Verify public profile bios where Instagram serves them without login."""
+_BIO_PHONE = re.compile(r"(?<!\d)(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9[\s.-]?\d{4}[\s.-]?\d{4}(?!\d)")
+
+
+def apply_instagram_profile(row: dict[str, Any], found: dict[str, Any]) -> None:
+    """Official profile facts (Business Discovery) onto a lead: bio, site, contacts and activity."""
+    from .instagram_discovery import profile_facts
+
+    data = row.setdefault("public_data", {})
+    facts = profile_facts(found)
+    link = facts.pop("bio_link", None)
+    bio = facts["profile_bio"]
+    evidence = ". ".join(part for part in (facts["display_name"], bio) if part)
+    data.update(facts)
+    data.update({"profile_bio": evidence[:1200], "bio_status": "verified_public_profile",
+                 "provider": "instagram_business_discovery", "official_profile": True})
+    contacts = extract_contacts(bio, [link] if link else [])
+    if not contacts.get("phone"):
+        match = _BIO_PHONE.search(bio)
+        contacts["phone"] = phone_number(match.group()) if match else None
+    contacts.pop("instagram_url", None)
+    merge_public_contacts(data, contacts)
+    safe_link = safe_public_url(link) if link else None
+    if safe_link and not whatsapp_link(safe_link) and not data.get("website_url"):
+        host = (urlsplit(safe_link).hostname or "").lower().removeprefix("www.")
+        if host not in {"instagram.com", "facebook.com", "fb.com"}:
+            data["website_url"] = safe_link  # read later like any site: link pages (Linktree) carry WhatsApp
+    if facts["display_name"]:
+        row["title"] = facts["display_name"]
+    row["summary"] = clean_summary(bio) or row.get("summary")
+    reasons = list(data.get("profile_signals") or [])
+    if facts["followers_count"]:
+        reasons.append(f"{facts['followers_count']:,} seguidores".replace(",", "."))
+    days = facts.get("days_since_post")
+    if days is not None:
+        reasons.append("Postou nesta semana" if days <= 7 else "Postou neste mês" if days <= 31 else f"Sem posts há {days} dias")
+    data["profile_signals"] = reasons
+
+
+async def inspect_instagram_bios(rows: list[dict[str, Any]], lookup: Any = None) -> None:
+    """Verify profile bios: through the official Business Discovery API when the workspace connected its
+    Instagram, otherwise where Instagram serves the public page without login."""
     slots = asyncio.Semaphore(4)
 
     async def inspect(row: dict[str, Any], index: int) -> None:
@@ -990,6 +1031,16 @@ async def inspect_instagram_bios(rows: list[dict[str, Any]]) -> None:
             return
         data = row.setdefault("public_data", {})
         data["profile_handle"] = path
+        if lookup is not None:
+            async with slots:
+                try:
+                    found = await asyncio.wait_for(lookup(path), timeout=20)
+                except Exception as exc:  # noqa: BLE001 - the public reading below still runs
+                    logger.info("hunter.instagram_discovery.lookup_failed", extra={"error_class": type(exc).__name__})
+                    found = None
+            if found:
+                apply_instagram_profile(row, found)
+                return
         async with slots:
             bio = await _inspect_social_description(url, "instagram", _read_public_instagram_bio, index < 8)
         data["bio_status"] = "verified_public_profile" if bio else "indexed_excerpt_only"
@@ -1309,7 +1360,8 @@ async def native_enrich_results(results: list[dict[str, Any]]) -> None:
                 contacts = extract_contacts(combined_content, combined_links)
                 merge_public_contacts(item["public_data"], contacts)
                 _remember_people(item["public_data"], combined_content)
-                if item.get("source") == "web":
+                # The site of an official Instagram profile also proves where the business is.
+                if item.get("source") == "web" or item["public_data"].get("official_profile") is True:
                     item["public_data"].update(address)
                 quality, signals = website_opportunity(target, combined_content, combined_links)
                 item["public_data"].update({
@@ -2041,7 +2093,8 @@ def _instagram_profile_matches(row: dict[str, Any], search: dict[str, Any]) -> b
         return False
     options = research_options(search)
     plan = understand_search(options["provider_query"], search.get("location"))
-    semantic_terms = [plan.get("entity") or "", *plan.get("services", []), *plan.get("alternatives", [])]
+    # The words the person typed always count ("confeitaria" must not become only "Alimentação").
+    semantic_terms = [options["provider_query"], plan.get("entity") or "", *plan.get("services", []), *plan.get("alternatives", [])]
     niche = [word.rstrip("s") for word in re.findall(r"[a-z]{4,}", folded(" ".join(semantic_terms) or options["provider_query"]))
              if word not in {"para", "com", "sem", "quero", "buscar", "encontrar"}]
     indexed = folded(" ".join(str(row.get(key) or "") for key in ("title", "summary")) + " " + (segments[0] if profile else ""))
@@ -2083,7 +2136,8 @@ def _facebook_profile_matches(row: dict[str, Any], search: dict[str, Any]) -> bo
         return False
     options = research_options(search)
     plan = understand_search(options["provider_query"], search.get("location"))
-    semantic_terms = [plan.get("entity") or "", *plan.get("services", []), *plan.get("alternatives", [])]
+    # The words the person typed always count ("confeitaria" must not become only "Alimentação").
+    semantic_terms = [options["provider_query"], plan.get("entity") or "", *plan.get("services", []), *plan.get("alternatives", [])]
     niche = [word.rstrip("s") for word in re.findall(r"[a-z]{4,}", folded(" ".join(semantic_terms) or options["provider_query"]))
              if word not in {"para", "com", "sem", "quero", "buscar", "encontrar"}]
     indexed = folded(" ".join(str(row.get(key) or "") for key in ("title", "summary")) + " " + (segments[0] if profile else ""))
@@ -2174,7 +2228,8 @@ def combine_same_business(candidates: list[dict[str, Any]]) -> tuple[list[dict[s
     return combined, merged
 
 
-async def execute_research(search: dict[str, Any], known: set[str] | None = None) -> dict[str, Any]:
+async def execute_research(search: dict[str, Any], known: set[str] | None = None,
+                           instagram_lookup: Any = None) -> dict[str, Any]:
     """Bound provider work, retain partial successes, then apply hard filters.
 
     `known` holds identities (place, phone, website) of businesses this workspace already found: they are
@@ -2245,7 +2300,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
                 warnings.append(f"{SOURCE_LABELS[source]} retornou dados inválidos. Os resultados das outras fontes foram preservados.")
     instagram_rows = [row for row in candidates if row.get("source") == "instagram"]
     if instagram_rows:
-        await inspect_instagram_bios(instagram_rows)
+        await inspect_instagram_bios(instagram_rows, instagram_lookup)
         for row in instagram_rows:
             _instagram_profile_matches(row, search)
         if any(row.get("public_data", {}).get("bio_status") == "indexed_excerpt_only" for row in candidates):
@@ -2366,7 +2421,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     return {"results": results, "validation": validation, "warnings": warnings, "error": error}
 
 
-def create_hunter_router(repository: HunterRepository, usage=None, learning=None) -> APIRouter:
+def create_hunter_router(repository: HunterRepository, usage=None, learning=None, instagram=None) -> APIRouter:
     router = APIRouter(prefix="/v1/hunter", tags=["hunter"])
 
     async def run_leased_search(context: RequestContext, search_id: str) -> dict[str, Any]:
@@ -2380,7 +2435,13 @@ def create_hunter_router(repository: HunterRepository, usage=None, learning=None
             logger.warning("hunter.known_identities_unavailable", extra={"error_class": type(exc).__name__})
             known = set()
         try:
-            outcome = await execute_research(search, known)
+            lookup = None
+            if instagram is not None and "instagram" in (search.get("sources") or []):
+                try:  # the workspace's own connected Instagram confirms the profiles (official API)
+                    lookup = await instagram.for_organization(context.organization_id)
+                except Exception as exc:  # noqa: BLE001 - the public reading remains
+                    logger.info("hunter.instagram_discovery.unavailable", extra={"error_class": type(exc).__name__})
+            outcome = await execute_research(search, known, lookup)
         except Exception as exc:  # noqa: BLE001 — the durable boundary must requeue unknown transient failures
             logger.warning("hunter.research.unexpected_error", extra={"error_class": type(exc).__name__})
             outcome = {"results": [], "error": "transient_worker_error", "validation": {},

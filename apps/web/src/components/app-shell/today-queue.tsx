@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, Check, Clock3, Copy, Flame, Loader2, MapPin, MessageCircle, Phone, RotateCcw, SkipForward, Sparkles, Star } from "lucide-react"
+import { ArrowRight, AtSign, Check, Clock3, Copy, Flame, Loader2, MapPin, MessageCircle, Phone, RotateCcw, SkipForward, Sparkles, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { growth, whatsappLink } from "@/lib/api/growth"
 import { addressCity, leadDisplayName, type PipelineEntry } from "@/lib/api/pipeline"
@@ -17,6 +17,12 @@ const ADJUSTMENTS = ["Mais curta", "Mais formal", "Mais descontraída", "Mencion
 const DAY = 86_400_000
 
 /** Today's work, in order: follow-ups that are due, stalled negotiations, then new leads (best first). */
+/** Direct message screen of a public Instagram profile (the person pastes and sends). */
+export function instagramDirect(username?: string | null): string | null {
+  const handle = String(username || "").replace(/^@/, "").trim()
+  return /^[A-Za-z0-9_.]{1,30}$/.test(handle) ? `https://ig.me/m/${handle}` : null
+}
+
 export function buildQueue(entries: PipelineEntry[], now: number): Item[] {
   const items: Item[] = []
   for (const entry of entries) {
@@ -98,7 +104,9 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
 
   async function record(status: "opened" | "sent") {
     if (!current) return
-    await salesRequest("/api/sales/activities", { method: "POST", body: JSON.stringify({ pipeline_entry_id: current.entry.id, channel: "whatsapp", status, body: message, follow_up_hours: status === "sent" ? profile?.follow_up_hours ?? 48 : null }) })
+    const channel = whatsappLink(message, current.entry.consumer.whatsapp_url, current.entry.consumer.phone) ? "whatsapp"
+      : instagramDirect(current.entry.consumer.instagram_username) ? "instagram" : "phone"
+    await salesRequest("/api/sales/activities", { method: "POST", body: JSON.stringify({ pipeline_entry_id: current.entry.id, channel, status, body: message, follow_up_hours: status === "sent" ? profile?.follow_up_hours ?? 48 : null }) })
   }
 
   async function markSent() {
@@ -123,6 +131,7 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
 
   const consumer = current.entry.consumer
   const link = whatsappLink(message, consumer.whatsapp_url, consumer.phone)
+  const direct = instagramDirect(consumer.instagram_username)
   const facts = [consumer.website_status === "not_listed" ? "Sem site" : null, consumer.rating ? `Nota ${consumer.rating.toFixed(1).replace(".", ",")} (${consumer.user_rating_count ?? 0})` : null,
     ...(consumer.fit?.reasons.slice(0, 3).map((reason) => reason.text) ?? [])].filter(Boolean) as string[]
 
@@ -174,11 +183,17 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
       <div className="kiara-mobile-sticky flex items-center gap-2 border-t pt-4">
         {!message.trim() ? <Button type="button" size="lg" disabled className="flex-1 sm:flex-none"><MessageCircle />Abrir no WhatsApp</Button>
           : link ? <Button asChild size="lg" className="flex-1 bg-emerald-500 text-white shadow-[0_10px_30px_-10px_rgb(16_185_129/.8)] hover:bg-emerald-600 sm:flex-none"><a href={link} target="_blank" rel="noopener noreferrer" onClick={() => { setOpened(true); void record("opened").catch(() => undefined) }}><MessageCircle />Abrir no WhatsApp</a></Button>
+          : direct ? <Button asChild size="lg" className="flex-1 bg-fuchsia-600 text-white hover:bg-fuchsia-700 sm:flex-none"><a href={direct} target="_blank" rel="noopener noreferrer" onClick={() => {
+              // Instagram does not accept a ready text in the link: the message goes to the clipboard, the person pastes it.
+              void navigator.clipboard.writeText(message).catch(() => undefined)
+              setOpened(true); void record("opened").catch(() => undefined)
+            }}><AtSign />Copiar e abrir no Instagram</a></Button>
           : <Button type="button" size="lg" variant="outline" className="flex-1 sm:flex-none" onClick={() => void navigator.clipboard.writeText(message).then(() => setOpened(true))}><Copy />Copiar mensagem</Button>}
         <Button type="button" size="lg" variant={opened ? "default" : "outline"} disabled={saving || !message.trim()} onClick={() => void markSent()}>{saving ? <Loader2 className="animate-spin" /> : <Check />}Enviei</Button>
         <Button type="button" variant="ghost" aria-label="Pular" className="px-2 text-muted-foreground sm:ml-auto" onClick={() => setIndex((value) => (value + 1) % Math.max(1, pending.length))}><SkipForward /><span className="hidden sm:inline">Pular</span></Button>
       </div>
-      {!link ? <p className="text-xs text-muted-foreground">Este lead não tem WhatsApp público: copie a mensagem e use outro canal.</p> : null}
+      {!link && direct ? <p className="text-xs text-muted-foreground">Sem WhatsApp público: a mensagem é copiada e o direct do Instagram abre. É só colar e enviar.</p>
+        : !link ? <p className="text-xs text-muted-foreground">Este lead não tem WhatsApp público: copie a mensagem e use outro canal.</p> : null}
     </section>
   </div>
 }
