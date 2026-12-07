@@ -194,7 +194,43 @@ def extract_contacts(text: str, links: list[str] | None = None) -> dict[str, Any
     result = {"phone": tel, "whatsapp_url": whatsapp}
     if email:
         result["email"] = email
+    result.update(social_profile_links(links))
     return result
+
+
+_SOCIAL_RESERVED = frozenset({
+    "p", "reel", "reels", "tv", "explore", "stories", "accounts", "direct", "about", "legal", "developer",
+    "sharer", "sharer.php", "share", "share.php", "plugins", "tr", "dialog", "login", "watch", "events", "groups",
+    "hashtag", "help", "policies", "privacy", "pages", "people", "photo", "photo.php", "story.php", "home.php",
+})
+
+
+def social_profile_links(links: list[str] | None) -> dict[str, str]:
+    """The business's own Instagram and Facebook profiles, from links on its site or Maps panel.
+
+    Only a profile address counts (instagram.com/handle, facebook.com/page or profile.php?id=); share
+    buttons, posts and embeds are not a profile.
+    """
+    found: dict[str, str] = {}
+    for link in links or []:
+        if not isinstance(link, str) or not link.lower().startswith(("http://", "https://")):
+            continue
+        parts = urlsplit(link.strip())
+        host = (parts.hostname or "").lower().removeprefix("www.").removeprefix("m.").removeprefix("pt-br.")
+        segments = [segment for segment in parts.path.split("/") if segment]
+        if host == "instagram.com" and "instagram_url" not in found and len(segments) == 1:
+            handle = segments[0]
+            if re.fullmatch(r"[A-Za-z0-9_.]{1,30}", handle) and handle.lower() not in _SOCIAL_RESERVED:
+                found["instagram_url"] = f"https://www.instagram.com/{handle}/"
+        elif host in {"facebook.com", "fb.com"} and "facebook_url" not in found:
+            if segments == ["profile.php"]:
+                page_id = (parse_qs(parts.query).get("id") or [""])[0]
+                if page_id.isdigit():
+                    found["facebook_url"] = f"https://www.facebook.com/profile.php?id={page_id}"
+            elif len(segments) == 1 and re.fullmatch(r"[A-Za-z0-9_.-]{2,60}", segments[0]) \
+                    and segments[0].lower() not in _SOCIAL_RESERVED:
+                found["facebook_url"] = f"https://www.facebook.com/{segments[0]}"
+    return found
 
 
 def merge_public_contacts(data: dict[str, Any], contacts: dict[str, Any]) -> None:

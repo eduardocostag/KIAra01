@@ -1248,10 +1248,16 @@ def _fetch_public_page(url: str) -> tuple[str, list[str], str]:
         return " ".join(parser.text)[:40000], parser.links[:500], "python_html_parser"
 
 
+NATIVE_ENRICH_MAX_SITES = 24  # was 12: a search for 15 leads read barely half of their sites (measured 2026-12-07)
+NATIVE_ENRICH_CONCURRENCY = 6
+
+
 async def native_enrich_results(results: list[dict[str, Any]]) -> None:
     """Zero-config, bounded HTML enrichment that runs inside the Kiara API."""
     candidates: list[dict[str, Any]] = []
-    for item in results:
+    # Businesses already confirmed on Maps first: their site is where e-mail, WhatsApp and the owner's name are.
+    ordered = sorted(results, key=lambda item: item.get("public_data", {}).get("detail_inspected") is not True)
+    for item in ordered:
         data = item.setdefault("public_data", {})
         if data.get("enrichment") == "completed" and (
             item.get("source") != "web" or data.get("address_evidence") == "verified_public_page"
@@ -1260,10 +1266,10 @@ async def native_enrich_results(results: list[dict[str, Any]]) -> None:
         target = safe_public_url(data.get("website_url")) or (safe_public_url(item.get("url")) if item.get("source") == "web" else None)
         host = (urlsplit(target).hostname or "").lower().removeprefix("www.") if target else ""
         is_meta = host in {"instagram.com", "facebook.com", "fb.com"} or host.endswith((".instagram.com", ".facebook.com"))
-        if target and not is_meta and len(candidates) < 12:
+        if target and not is_meta and len(candidates) < NATIVE_ENRICH_MAX_SITES:
             data["enrichment_url"] = target
             candidates.append(item)
-    slots = asyncio.Semaphore(4)
+    slots = asyncio.Semaphore(NATIVE_ENRICH_CONCURRENCY)
 
     async def enrich(item: dict[str, Any]) -> None:
         async with slots:
@@ -1568,23 +1574,76 @@ async def maps_search(query: str, limit: int) -> list[dict[str, Any]]:
 MAPS_BROWSER_QUEUE_SECONDS = 80
 
 
-async def _read_kiara_browser(endpoint: str, query: str, limit: int, headers: dict[str, str]) -> list[dict[str, Any]]:
+async def _in_browser_line(operation: Any, queue_seconds: float) -> Any:
     """Kiara's own Maps browser serves a few searches at a time; when it is busy (HTTP 503 before the
     handshake) wait in line a little instead of falling back to weaker sources."""
-    from .cdp_maps import read_maps
-
-    deadline = time.monotonic() + MAPS_BROWSER_QUEUE_SECONDS
+    deadline = time.monotonic() + queue_seconds
     delay = 2.0
     while True:
         try:
-            return await read_maps(endpoint, maps_search_url(query), min(limit, HUNTER_MAX_RESULTS),
-                                   MAPS_DETAIL_SCRIPT, maps_detail_result, headers=headers)
+            return await operation()
         except Exception as exc:  # noqa: BLE001 - only "busy" is retried; anything else falls back
             if "503" not in str(exc) or time.monotonic() + delay > deadline:
                 raise
             logger.info("hunter.maps_browser.queued")
             await asyncio.sleep(delay)
             delay = min(delay * 1.5, 8.0)
+
+
+async def _read_kiara_browser(endpoint: str, query: str, limit: int, headers: dict[str, str]) -> list[dict[str, Any]]:
+    from .cdp_maps import read_maps
+
+    return await _in_browser_line(lambda: read_maps(endpoint, maps_search_url(query), min(limit, HUNTER_MAX_RESULTS),
+                                                    MAPS_DETAIL_SCRIPT, maps_detail_result, headers=headers),
+                                  MAPS_BROWSER_QUEUE_SECONDS)
+
+
+MAPS_RECHECK_MAX_SECONDS = 60
+# The API function lives 300 s; site reading (45 s), owner lookup (25 s) and saving need the rest.
+HUNTER_RESEARCH_BUDGET_SECONDS = 200
+MAPS_RECHECK_MIN_SECONDS = 20
+
+
+def unverified_maps_panels(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Maps places listed by the browser whose panel did not load in time (not index snippets)."""
+    return [row for row in rows if row.get("source") == "google_maps"
+            and row.get("public_data", {}).get("detail_inspected") is not True
+            and row.get("public_data", {}).get("provider") != "maps_public_index"
+            and "/maps/place/" in str(row.get("url") or "")]
+
+
+async def recheck_maps_panels(rows: list[dict[str, Any]], budget: float) -> int:
+    """Look again at Maps panels that timed out while the browser was busy; rows are updated in place.
+    Returns how many were confirmed on this second look."""
+    connection = _obscura_connection()
+    if not connection or not rows or budget < MAPS_RECHECK_MIN_SECONDS:
+        return 0
+    from .cdp_maps import read_panels
+
+    endpoint, headers = connection
+    items = [{"title": row.get("title") or "", "url": row["url"]} for row in rows]
+    started = time.monotonic()
+
+    async def attempt() -> list[dict[str, Any]]:
+        remaining = budget - (time.monotonic() - started)
+        if remaining < MAPS_RECHECK_MIN_SECONDS:
+            raise RuntimeError("maps_recheck_no_time")
+        return await read_panels(endpoint, items, MAPS_DETAIL_SCRIPT, maps_detail_result, headers=headers,
+                                 budget=remaining - 5)
+
+    try:
+        fresh = await asyncio.wait_for(_in_browser_line(attempt, budget / 2), timeout=budget)
+    except Exception as exc:  # noqa: BLE001 - a second look is a bonus; the first pass stands
+        logger.info("hunter.maps.recheck_unavailable %s", _safe_error(exc))
+        return 0
+    confirmed = 0
+    for row, new in zip(rows, fresh, strict=False):
+        if new.get("public_data", {}).get("detail_inspected") is True:
+            row.clear()
+            row.update(new)
+            confirmed += 1
+    logger.info("hunter.maps.recheck_done", extra={"rechecked": len(rows), "confirmed": confirmed})
+    return confirmed
 
 
 async def _read_maps_remote(connect_url: str, query: str, limit: int, *, headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
@@ -2121,6 +2180,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     skipped so a new search brings new companies.
     """
     options = research_options(search)
+    started = time.monotonic()
     logger.info("hunter.research.started", extra={
         "sources": search["sources"], "result_limit": search["result_limit"],
         "has_location": bool(search.get("location")), "research_mode": search.get("research_mode", "broad"),
@@ -2196,6 +2256,24 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
             _facebook_profile_matches(row, search)
         if any(row.get("public_data", {}).get("page_status") == "indexed_excerpt_only" for row in candidates):
             warnings.append("Páginas do Facebook sem descrição atual verificável foram excluídas; confirme o acesso público ou pesquise outra fonte.")
+    # Businesses this workspace already has are dropped before any site is read: no time spent on repeats.
+    skipped = 0
+    if known:
+        fresh = [item for item in candidates if not (lead_identities(item) & known)]
+        skipped, candidates = len(candidates) - len(fresh), fresh
+    # Maps panels that timed out while the shared browser was busy get a second look, when the first pass
+    # did not confirm enough businesses and there is time left (measured 2026-12-07: with 4 searches at once,
+    # 16-31 panels per search timed out and a search for 15 leads delivered 3).
+    if "google_maps" in search["sources"]:
+        verified_maps = sum(row.get("source") == "google_maps" and row.get("public_data", {}).get("detail_inspected") is True
+                            for row in candidates)
+        pending_panels = unverified_maps_panels(candidates)[:max(0, per_source - verified_maps)]
+        if pending_panels:
+            budget = min(MAPS_RECHECK_MAX_SECONDS, HUNTER_RESEARCH_BUDGET_SECONDS - (time.monotonic() - started))
+            await recheck_maps_panels(pending_panels, budget)
+            if known:  # a confirmed panel may reveal a phone or site already in the CRM
+                fresh = [item for item in candidates if not (lead_identities(item) & known)]
+                skipped, candidates = skipped + len(candidates) - len(fresh), fresh
     # Enrich eligible public websites even in broad searches. This fills phone,
     # WhatsApp, e-mail and technical website evidence before CRM sync. A search
     # explicitly requesting businesses without a website remains zero-crawl:
@@ -2210,12 +2288,11 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
             warnings.append("O enriquecimento não foi concluído; os resultados originais foram preservados.")
     candidates, combined_count = combine_same_business(candidates)
     # (same business in two sources: merged silently; it is not something the client needs to act on)
-    if known:
+    if known:  # the site may have revealed a phone or WhatsApp already in the CRM
         fresh = [item for item in candidates if not (lead_identities(item) & known)]
-        skipped = len(candidates) - len(fresh)
-        candidates = fresh
-        if skipped:
-            warnings.append(f"{skipped} empresa(s) que você já tinha encontrado antes foram puladas.")
+        skipped, candidates = skipped + len(candidates) - len(fresh), fresh
+    if skipped:
+        warnings.append(f"{skipped} empresa(s) que você já tinha encontrado antes foram puladas.")
     results, validation = filter_results(candidates, search)
     validation["source_failures"] = len(failures)
     # The requested amount is filled in order of confidence (filter_results already sorts

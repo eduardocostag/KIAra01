@@ -33,6 +33,8 @@ export type HunterPublicData = {
   decision_maker?: { name: string; role?: string; source?: "receita" | "site" | "maps" }
   email?: string | null
   whatsapp_url?: string | null
+  instagram_url?: string | null
+  facebook_url?: string | null
   whatsapp_probable?: boolean
   website_quality_score?: number | null
   website_quality_signals?: string[]

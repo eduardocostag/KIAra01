@@ -124,15 +124,24 @@ export function HunterClient() {
     setWebsiteFilter("any"); setContactFilter("any")
     document.getElementById("hunter-query")?.focus()
   }
-  async function search() {
-    if (inFlight.current || !canSearch) return
+  // Same search again for the leads still missing: companies already found are skipped by the server.
+  function searchMore(job: Job) {
+    const missing = Math.max(1, Math.min(HUNTER_MAX_RESULTS, job.result_limit - job.results.length))
+    void run({ market: job.market, query: job.query, location: job.location || null, sources: job.sources, result_limit: missing,
+      research_mode: "broad", objective: job.objective ?? "", website_filter: job.website_filter ?? "any", contact_filter: job.contact_filter ?? "any" })
+  }
+  function search() {
+    if (!canSearch) return
+    void run({ market, query: query.trim(), location: location.trim() || null, sources: effectiveSources, result_limit: limit, research_mode: "broad", objective: "", website_filter: effectiveWebsite, contact_filter: contactFilter })
+  }
+  async function run(body: Record<string, unknown>) {
+    if (inFlight.current || busy) return
     inFlight.current = true
     ++requestVersion.current
     setLoading(false); setStage("Registrando a busca…"); setBusy(true); setError("")
     try {
       const job = parseHunterJob(await requestHunter("/api/hunter/searches", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ market, query: query.trim(), location: location.trim() || null, sources: effectiveSources, result_limit: limit, research_mode: "broad", objective: "", website_filter: effectiveWebsite, contact_filter: contactFilter }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       }))
       setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)])
       setSelectedId(job.id)
@@ -214,7 +223,7 @@ export function HunterClient() {
     {!mapUnavailable && (busy || mapLeads.length) ? <button type="button" onClick={toggleMap} className="-mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><MapIcon className="size-3.5" aria-hidden="true" />{showMap ? "Ocultar mapa 3D" : "Mostrar mapa 3D"}</button> : null}
 
     {busy ? <section className="rounded-xl border bg-card"><HunterActivity stage={stage} query={latest?.query || query} location={latest?.location ?? location} sources={latest?.sources ?? effectiveSources} foundCount={latest?.results.length ?? 0} /></section>
-      : <HunterResults jobs={jobs} selected={latest} loading={loading || clearing} onRefresh={() => void load()} onClear={() => setClearReview(true)} onSelect={setSelectedId} onBroaden={broaden} />}
+      : <HunterResults jobs={jobs} selected={latest} loading={loading || clearing} onRefresh={() => void load()} onClear={() => setClearReview(true)} onSelect={setSelectedId} onBroaden={broaden} onSearchMore={searchMore} />}
 
     <Dialog open={clearReview} onOpenChange={setClearReview}>
       <DialogContent className="sm:max-w-md">

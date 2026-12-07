@@ -162,10 +162,12 @@ def _hunter_metadata(search: dict[str, Any], result: dict[str, Any], previous: A
     for key in ("detail_inspected", "bio_location_evidence", "bio_niche_evidence", "manual_lead_selection"):
         if isinstance(data.get(key), bool):
             metadata[key] = data[key]
-    for key in ("website_url", "whatsapp_url"):
+    allowed_hosts = {"whatsapp_url": {"wa.me", "api.whatsapp.com", "www.whatsapp.com", "whatsapp.com"},
+                     "instagram_url": {"www.instagram.com", "instagram.com"},
+                     "facebook_url": {"www.facebook.com", "facebook.com"}}
+    for key in ("website_url", "whatsapp_url", "instagram_url", "facebook_url"):
         value = _public_url(data.get(key))
-        if value and (key != "whatsapp_url" or (urlsplit(value).hostname or "").lower()
-                      in {"wa.me", "api.whatsapp.com", "www.whatsapp.com", "whatsapp.com"}):
+        if value and (key not in allowed_hosts or (urlsplit(value).hostname or "").lower() in allowed_hosts[key]):
             metadata[key] = value
     # Failure to find a contact again is not proof it no longer exists. Keep
     # previous observed contact details, but never carry over criterion claims.

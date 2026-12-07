@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, type CSSProperties } from "react"
-import { BadgeCheck, Check, ExternalLink, Flame, Globe2, Loader2, Mail, MapPin, MessageCircle, Phone, Plus, RefreshCw, Snowflake, Star, Sun, Trash2, TriangleAlert, UserRound } from "lucide-react"
+import { AtSign, BadgeCheck, Check, ExternalLink, Flame, Globe2, Loader2, Mail, MapPin, MessageCircle, Phone, Plus, RefreshCw, Search, Snowflake, Star, Sun, Trash2, TriangleAlert, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { burst } from "@/components/fx/fx"
 import { displayPhone, hunterEvidenceLabel, hunterMissingEvidence, hunterResultLocation, publicEmail, publicPhone, publicWebsiteUrl, publicWhatsappUrl, type HunterJob, type HunterResult } from "@/lib/api/hunter-client"
@@ -138,6 +138,7 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
 
   const temperatureClass = data?.temperature === "hot" ? "fx-hot" : data?.temperature === "warm" ? "fx-hot fx-warm" : data?.temperature === "cold" ? "fx-hot fx-cold" : ""
   const tags = reasonTags(data, Boolean(whatsapp), website)
+  const instagram = typeof data?.instagram_url === "string" && /^https:\/\/(www\.)?instagram\.com\/[\w.]{1,30}\/?$/.test(data.instagram_url) ? data.instagram_url : null
   return <li id={`lead-${result.id}`} style={{ "--i": index } as CSSProperties} className={`fx-rise fx-spot flex scroll-mt-24 flex-col gap-3 px-4 py-4 transition-colors sm:gap-4 sm:px-5 hover:bg-muted/20 sm:flex-row sm:items-start ${temperatureClass}`}>
     <div className="flex min-w-0 flex-1 gap-3 sm:gap-4">
       <ScoreRing data={data} />
@@ -157,6 +158,7 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
           {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-1.5 hover:underline"><Phone className="size-3.5 text-muted-foreground" aria-hidden="true" />{displayPhone(phone)}{data?.phone_kind ? <span className="text-xs text-muted-foreground">· {data.phone_kind}</span> : null}</a> : null}
           {email ? <a href={`mailto:${encodeURIComponent(email)}`} className="inline-flex min-h-8 items-center gap-1.5 hover:underline"><Mail className="size-3.5 text-muted-foreground" aria-hidden="true" />{email}</a> : null}
           {website ? <a href={website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1.5 hover:underline"><Globe2 className="size-3.5 text-muted-foreground" aria-hidden="true" />Site</a> : null}
+          {instagram ? <a href={instagram} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1.5 hover:underline"><AtSign className="size-3.5 text-muted-foreground" aria-hidden="true" />Instagram</a> : null}
           {!phone && !whatsapp && !email ? <span className="text-muted-foreground">Sem telefone público</span> : null}
         </div>
         {tags.length ? <ul className="flex flex-wrap gap-1.5" aria-label="Por que este lead">{tags.map((tag) => <li key={tag.text} className={`rounded-full border px-2 py-0.5 text-[11px] ${toneClass[tag.tone]}`}>{tag.text}</li>)}</ul> : null}
@@ -175,9 +177,10 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
   </li>
 }
 
-export function HunterResults({ jobs, selected, loading, onRefresh, onClear, onSelect, onBroaden }: {
+export function HunterResults({ jobs, selected, loading, onRefresh, onClear, onSelect, onBroaden, onSearchMore }: {
   jobs: HunterJob[]; selected?: HunterJob; loading: boolean
   onRefresh: () => void; onClear: () => void; onSelect: (id: string) => void; onBroaden: (job: HunterJob) => void
+  onSearchMore: (job: HunterJob) => void
 }) {
   if (loading && !selected) return <div role="status" aria-label="Carregando buscas" className="space-y-3 rounded-xl border bg-card p-5">{[0, 1, 2, 3].map((row) => <div key={row} className="space-y-2"><div className="fx-skeleton h-4 w-1/3" /><div className="fx-skeleton h-3 w-2/3" /></div>)}</div>
   if (!selected) return <p className="py-12 text-center text-sm text-muted-foreground">Os leads encontrados aparecem aqui.</p>
@@ -214,7 +217,11 @@ export function HunterResults({ jobs, selected, loading, onRefresh, onClear, onS
       <p className="mt-1 text-sm text-muted-foreground">{selected.warnings?.length ? "As fontes não forneceram dados públicos suficientes para confirmar os leads. Confira os avisos abaixo ou ajuste a busca." : "Tente outra região ou ajuste os filtros."}</p>
       <Button variant="outline" className="mt-4" onClick={() => onBroaden(selected)}>Ajustar busca</Button>
     </div> : null}
-    {selected.status === "completed" && Boolean(selected.warnings?.length) ? <details className="border-t px-5 py-4 text-sm" open={!selected.results.length}><summary className="cursor-pointer font-medium">Limitações das fontes consultadas</summary><ul className="mt-2 list-disc space-y-2 pl-5 text-xs leading-5 text-muted-foreground">{selected.warnings?.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}</ul></details> : null}
+    {selected.status === "completed" && selected.results.length > 0 && selected.results.length < selected.result_limit ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-primary/5 px-5 py-3 text-sm">
+      <p className="min-w-0 flex-1">Encontrei {selected.results.length} de {selected.result_limit}. Quer que eu continue procurando?</p>
+      <Button size="sm" onClick={() => onSearchMore(selected)}><Search />Buscar mais {selected.result_limit - selected.results.length}</Button>
+    </div> : null}
+    {selected.status === "completed" && Boolean(selected.warnings?.length) ? <details className="border-t px-5 py-4 text-sm" open={!selected.results.length}><summary className="cursor-pointer font-medium text-muted-foreground">Detalhes da busca</summary><ul className="mt-2 list-disc space-y-2 pl-5 text-xs leading-5 text-muted-foreground">{selected.warnings?.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}</ul></details> : null}
     {selected.results.length ? <ul className="divide-y">{selected.results.map((result, index) => <LeadRow key={result.id} index={index} result={result} searchId={selected.id} location={selected.location} />)}</ul> : null}
   </section>
 }

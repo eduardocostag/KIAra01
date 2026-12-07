@@ -164,30 +164,46 @@ async def read_maps(connect_url: str, search_url: str, limit: int, detail_script
                 items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
         finally:
             await tab.close()
-        slots = asyncio.Semaphore(4)
-
-        async def inspect(item: dict[str, Any]) -> dict[str, Any]:
-            async with slots:
-                detail_tab = await Tab.open(cdp)
-                try:
-                    await detail_tab.goto(item["url"])
-                    if not await detail_tab.wait_for(DETAIL_READY, 12):
-                        return to_result(item, {})
-                    detail = await detail_tab.evaluate(f"({detail_script})()")
-                    return to_result(item, detail if isinstance(detail, dict) else {})
-                except (CdpError, TimeoutError, ValueError, TypeError):
-                    return to_result(item, {})
-                finally:
-                    await detail_tab.close()
-
-        tasks = [asyncio.create_task(inspect(item)) for item in items]
-        if not tasks:
-            return []
-        done, pending = await asyncio.wait(tasks, timeout=75)
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        return [task.result() if task in done and not task.cancelled() and task.exception() is None
-                else to_result(item, {}) for item, task in zip(items, tasks, strict=True)]
+        return await _inspect_panels(cdp, items, detail_script, to_result, budget=75, concurrency=4, ready_seconds=12)
     finally:
         await cdp.close()
+
+
+async def read_panels(connect_url: str, items: list[dict[str, Any]], detail_script: str, to_result: Any, *,
+                      headers: dict[str, str] | None = None, budget: float = 45) -> list[dict[str, Any]]:
+    """Second look at business panels that did not load in time on the first pass (the shared browser was
+    busy): fewer tabs at once and more patience per panel."""
+    cdp = await CdpConnection.connect(connect_url, headers)
+    try:
+        return await _inspect_panels(cdp, items, detail_script, to_result, budget=budget, concurrency=3, ready_seconds=20)
+    finally:
+        await cdp.close()
+
+
+async def _inspect_panels(cdp: CdpConnection, items: list[dict[str, Any]], detail_script: str, to_result: Any, *,
+                          budget: float, concurrency: int, ready_seconds: float) -> list[dict[str, Any]]:
+    slots = asyncio.Semaphore(concurrency)
+
+    async def inspect(item: dict[str, Any]) -> dict[str, Any]:
+        async with slots:
+            detail_tab = await Tab.open(cdp)
+            try:
+                await detail_tab.goto(item["url"])
+                if not await detail_tab.wait_for(DETAIL_READY, ready_seconds):
+                    return to_result(item, {})
+                detail = await detail_tab.evaluate(f"({detail_script})()")
+                return to_result(item, detail if isinstance(detail, dict) else {})
+            except (CdpError, TimeoutError, ValueError, TypeError):
+                return to_result(item, {})
+            finally:
+                await detail_tab.close()
+
+    tasks = [asyncio.create_task(inspect(item)) for item in items]
+    if not tasks:
+        return []
+    done, pending = await asyncio.wait(tasks, timeout=budget)
+    for task in pending:
+        task.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
+    return [task.result() if task in done and not task.cancelled() and task.exception() is None
+            else to_result(item, {}) for item, task in zip(items, tasks, strict=True)]

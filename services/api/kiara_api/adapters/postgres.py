@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -444,6 +445,11 @@ class PostgresRepository:
         consumer = {"id": str(row["consumer_id"]),
                     "display_name": row["display_name"] or "Contato sem nome",
                     "instagram_username": row["instagram_username"] or None}
+        # Instagram found on the company's site or Maps panel; shown only (never used to merge contacts:
+        # branches of one business can share a profile).
+        found = re.fullmatch(r"https://www\.instagram\.com/([A-Za-z0-9_.]{1,30})/", str(hunter.get("instagram_url") or ""))
+        if not consumer["instagram_username"] and found:
+            consumer["instagram_username"] = found.group(1)
         if isinstance(notes, str):
             consumer["notes"] = notes
         for key in ("phone", "email", "whatsapp_url", "source_url", "source", "website_status",
