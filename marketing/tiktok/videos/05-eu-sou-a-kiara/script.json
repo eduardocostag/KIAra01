@@ -1,0 +1,69 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#c4a1ff",
+      "text": "Oi! Eu sou a Kiara. Em trinta segundos eu te mostro o que eu faço.",
+      "words": [
+        {
+          "text": "Oi,",
+          "cue": "Oi"
+        },
+        {
+          "text": "eu sou a Kiara",
+          "cue": "Kiara"
+        }
+      ]
+    },
+    {
+      "id": "encontro",
+      "layout": "photo",
+      "photo": "busca.png",
+      "kicker": "1 · Encontro clientes",
+      "accent": "#38bdf8",
+      "text": "Eu encontro clientes pra você na internet."
+    },
+    {
+      "id": "cartao",
+      "layout": "photo",
+      "photo": "presencial.png",
+      "kicker": "2 · Leio cartões",
+      "accent": "#f0abfc",
+      "text": "Transformo cartão de visita em contato no seu CRM."
+    },
+    {
+      "id": "atendo",
+      "layout": "photo",
+      "photo": "whatsapp.png",
+      "kicker": "3 · Atendo no WhatsApp",
+      "accent": "#34d399",
+      "text": "Atendo o seu WhatsApp vinte e quatro horas por dia."
+    },
+    {
+      "id": "acompanho",
+      "layout": "photo",
+      "photo": "contatos.png",
+      "kicker": "4 · Acompanho a venda",
+      "accent": "#facc15",
+      "text": "E acompanho cada negociação até fechar."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Sua equipe comercial. Com inteligência artificial.",
+      "text": "Me conhece melhor no link da bio."
+    }
+  ]
+}

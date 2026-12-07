@@ -1,0 +1,69 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#c4a1ff",
+      "text": "Para de perder horas caçando cliente no Google.",
+      "words": [
+        {
+          "text": "Pare de",
+          "cue": "Para"
+        },
+        {
+          "text": "caçar cliente",
+          "cue": "caçando"
+        }
+      ]
+    },
+    {
+      "id": "busca",
+      "layout": "photo",
+      "photo": "busca.png",
+      "kicker": "KIARA Leads",
+      "accent": "#38bdf8",
+      "text": "Você escreve quem procura. Tipo: dentistas sem site em Porto Alegre."
+    },
+    {
+      "id": "confere",
+      "layout": "photo",
+      "photo": "busca.png",
+      "kicker": "Só contato de verdade",
+      "accent": "#38bdf8",
+      "text": "Eu vasculho o Google Maps e a internet, confiro telefone e endereço, e só te mostro quem dá pra chamar."
+    },
+    {
+      "id": "ficha",
+      "layout": "photo",
+      "photo": "dossie.png",
+      "kicker": "Ficha completa",
+      "accent": "#38bdf8",
+      "text": "Cada empresa vira uma ficha: de onde veio, telefone, site e endereço."
+    },
+    {
+      "id": "mensagem",
+      "layout": "photo",
+      "photo": "primeiro-contato.png",
+      "kicker": "Primeira mensagem pronta",
+      "accent": "#34d399",
+      "text": "E eu ainda escrevo a primeira mensagem pra você mandar no WhatsApp."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Menos procura. Mais conversa.",
+      "text": "Eu sou a Kiara. Me conhece no link da bio."
+    }
+  ]
+}

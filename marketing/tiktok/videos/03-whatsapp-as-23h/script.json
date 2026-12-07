@@ -1,0 +1,69 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#34d399",
+      "text": "Onze da noite. Um cliente pergunta o preço no seu WhatsApp. E quem responde?",
+      "words": [
+        {
+          "text": "23h",
+          "cue": "Onze"
+        },
+        {
+          "text": "e ela respondeu",
+          "cue": "responde"
+        }
+      ]
+    },
+    {
+      "id": "resposta",
+      "layout": "photo",
+      "photo": "whatsapp.png",
+      "kicker": "KIARA WhatsApp",
+      "accent": "#34d399",
+      "text": "Sou eu. Com o preço certo e do jeito do seu negócio."
+    },
+    {
+      "id": "nicho",
+      "layout": "photo",
+      "photo": "niche.png",
+      "kicker": "Configura em minutos",
+      "accent": "#34d399",
+      "text": "Você conta o seu ramo, seus serviços e valores. O que ficar em branco, eu completo com o padrão do seu nicho."
+    },
+    {
+      "id": "fluxo",
+      "layout": "photo",
+      "photo": "fluxos.png",
+      "kicker": "Atendimento automático",
+      "accent": "#34d399",
+      "text": "Escolhe um modelo de atendimento, testa e liga."
+    },
+    {
+      "id": "humano",
+      "layout": "photo",
+      "photo": "whatsapp.png",
+      "kicker": "Você no controle",
+      "accent": "#34d399",
+      "text": "E quando o cliente precisa de uma pessoa, eu chamo você."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Seu WhatsApp atende. Até de madrugada.",
+      "text": "Pela API oficial do WhatsApp. Link na bio."
+    }
+  ]
+}

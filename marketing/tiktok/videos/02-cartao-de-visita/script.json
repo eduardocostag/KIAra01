@@ -1,0 +1,61 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#f0abfc",
+      "text": "Sabe aquele cartão de visita que você guardou e esqueceu na gaveta?",
+      "words": [
+        {
+          "text": "Esse cartão",
+          "cue": "cartão"
+        },
+        {
+          "text": "na gaveta?",
+          "cue": "gaveta"
+        }
+      ]
+    },
+    {
+      "id": "foto",
+      "layout": "photo",
+      "photo": "presencial.png",
+      "kicker": "KIARA Presencial",
+      "accent": "#f0abfc",
+      "text": "Tira uma foto dele aqui comigo. Pode ser cartão, crachá ou até a fachada da loja."
+    },
+    {
+      "id": "le",
+      "layout": "photo",
+      "photo": "dossie.png",
+      "kicker": "Eu leio tudo",
+      "accent": "#f0abfc",
+      "text": "Eu leio os dados, encontro a empresa e salvo o contato no seu CRM."
+    },
+    {
+      "id": "mensagem",
+      "layout": "photo",
+      "photo": "primeiro-contato.png",
+      "kicker": "Mensagem pronta",
+      "accent": "#34d399",
+      "text": "E já preparo a primeira mensagem no WhatsApp, lembrando onde vocês se conheceram."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Feira, visita, reunião. Nenhum contato perdido.",
+      "text": "Eu sou a Kiara. Link na bio."
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#facc15",
+      "text": "Quantas vendas você já perdeu só porque esqueceu de dar retorno?",
+      "words": [
+        {
+          "text": "Quanto cliente",
+          "cue": "Quantas"
+        },
+        {
+          "text": "você esqueceu?",
+          "cue": "esqueceu"
+        }
+      ]
+    },
+    {
+      "id": "funil",
+      "layout": "photo",
+      "photo": "contatos.png",
+      "kicker": "CRM com funil",
+      "accent": "#facc15",
+      "text": "Comigo, cada contato tem uma etapa: novo, qualificado, em contato, oportunidade."
+    },
+    {
+      "id": "fila",
+      "layout": "photo",
+      "photo": "home.png",
+      "kicker": "Sua fila do dia",
+      "accent": "#facc15",
+      "text": "Todo dia eu monto a sua fila: quem chamar primeiro e o que dizer."
+    },
+    {
+      "id": "manda",
+      "layout": "photo",
+      "photo": "primeiro-contato.png",
+      "kicker": "Um toque",
+      "accent": "#34d399",
+      "text": "Você confere a mensagem e manda no WhatsApp."
+    },
+    {
+      "id": "followup",
+      "layout": "photo",
+      "photo": "whatsapp.png",
+      "kicker": "Follow-up",
+      "accent": "#34d399",
+      "text": "E se o cliente sumir, eu faço o follow-up no horário certo."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Nenhum cliente esquecido.",
+      "text": "Eu sou a Kiara. Link na bio."
+    }
+  ]
+}

@@ -63,3 +63,7 @@ marketing/demo-video/build/
 marketing/demo-video/shots/
 data/videos/
 marketing/demo-video/out/
+marketing/tiktok/screens/
+marketing/tiktok/out/
+marketing/tiktok/videos/*/build/
+marketing/tiktok/videos/*/images/
