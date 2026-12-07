@@ -5,7 +5,11 @@
 import type { Deliverable, DeliverableKind } from "@/lib/marketing"
 
 export type PackFile = { url: string; name: string }
-export type PackPost = { item: Deliverable; number: number; date: string; time: string; files: PackFile[] }
+export type PackPost = { item: Deliverable; number: number; date: string; time: string; files: PackFile[]; scheduled: boolean }
+
+/** Note left on a post once it is scheduled in Business Suite; it also keeps the time (publish_at is cleared then). */
+export const SCHEDULED_NOTE = "Agendado no Meta Business Suite"
+export const scheduledNote = (date: string, time: string) => `${SCHEDULED_NOTE} para ${date.slice(8, 10)}/${date.slice(5, 7)} às ${time}.`
 export type MonthPack = { posts: PackPost[]; waiting: number; text: string }
 
 const SOCIAL_KINDS: readonly DeliverableKind[] = ["post", "reels", "stories", "campaign"]
@@ -31,17 +35,18 @@ export function buildMonthPack(items: Deliverable[], month: string, options: { r
   let waiting = 0
   const dated = items.flatMap((item) => {
     if (!SOCIAL_KINDS.includes(item.kind) || item.status === "published" || item.publish_status === "published") return []
-    const moment = item.publish_at ? brasilia(item.publish_at) : item.due_date ? { date: item.due_date, time: defaultTime } : null
+    const noted = /Agendado no Meta Business Suite para \d{2}\/\d{2} às (\d{2}:\d{2})/.exec(item.notes)
+    const moment = item.publish_at ? brasilia(item.publish_at) : item.due_date ? { date: item.due_date, time: noted?.[1] ?? defaultTime } : null
     if (!moment || !moment.date.startsWith(month) || !(item.caption.trim() || item.media.length)) return []
     if (options.requireApproval && item.status !== "approved") { waiting += 1; return [] }
-    return [{ item, ...moment }]
+    return [{ item, ...moment, scheduled: Boolean(noted) }]
   }).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
 
-  const posts = dated.map(({ item, date, time }, index) => {
+  const posts = dated.map(({ item, date, time, scheduled }, index) => {
     const number = index + 1
     const base = `${String(number).padStart(2, "0")} - ${date.slice(8, 10)}-${date.slice(5, 7)} ${time.replace(":", "h")} - ${clean(item.channel || "Instagram")}`
     const files = item.media.map((media, at) => ({ url: media.url, name: `${base}${item.media.length > 1 ? ` (${at + 1})` : ""}.${extension(media.url, media.type)}` }))
-    return { item, number, date, time, files }
+    return { item, number, date, time, files, scheduled }
   })
 
   const lines = [

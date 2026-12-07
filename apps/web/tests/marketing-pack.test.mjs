@@ -43,6 +43,13 @@ test("with review turned on, only approved posts go in the pack; the rest are co
   assert.equal(result.posts[0].time, "18:00");
 });
 
+test("a post already scheduled in Business Suite is flagged and keeps the time from its note", () => {
+  const note = pack.scheduledNote("2026-12-10", "10:15");
+  const result = pack.buildMonthPack([post({ id: "s", status: "approved", notes: `obs
+${note}` }), post({ id: "n", due_date: "2026-12-11" })], "2026-12", { requireApproval: false });
+  assert.deepEqual(result.posts.map((item) => [item.item.id, item.time, item.scheduled]), [["s", "10:15", true], ["n", "18:00", false]]);
+});
+
 test("zip: standard CRC-32 and a well-formed archive", () => {
   assert.equal(zip.crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
   const bytes = zip.zipBytes([{ name: "01 - legenda.txt", data: new TextEncoder().encode("olá") }, { name: "02.bin", data: new Uint8Array([1, 2, 3]) }]);

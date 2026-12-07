@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
-  AlertTriangle, Archive, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, LoaderCircle, Megaphone, Plus,
+  AlertTriangle, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, LoaderCircle, Megaphone, Plus,
   RefreshCw, Save, Send, Sparkles, Trash2, type LucideIcon,
 } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
@@ -73,7 +73,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
 
   const actions = <>
     <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} aria-label="Atualizar">{loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button>
-    {view === "posts" ? <Button size="sm" variant="outline" onClick={() => setPackOpen(true)} disabled={!brand}><Archive />Pacote do mês</Button> : null}
+    {view === "posts" ? <Button size="sm" variant="outline" onClick={() => setPackOpen(true)} disabled={!brand}><CalendarCheck />Agendar o mês</Button> : null}
     {view !== "automation" ? <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)} disabled={!brand}><Sparkles />Calendário com IA</Button> : null}
     {view !== "automation" ? <Button size="sm" onClick={() => setPostForm({})} disabled={!brand}><Plus />Novo post</Button> : null}
   </>
