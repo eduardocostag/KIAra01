@@ -1,5 +1,6 @@
 "use client";
 
+import { KiaraOrb } from "@/components/brand/kiara-orb"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
@@ -242,7 +243,7 @@ export function AppShell({
               <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-primary/90">{modulePrefix === "/app/leads" ? "Kiara Leads" : modulePrefix === "/app/marketing" ? "Kiara Marketing" : "Kiara"}</p>
               <p className="truncate text-[15px] font-semibold leading-tight">{currentLabel}</p>
             </div>
-            <Link href="/app" aria-label="Trocar módulo" className="kiara-mobile-orb"><span className="kiara-orb kiara-orb-sm" aria-hidden="true" /></Link>
+            <Link href="/app" aria-label="Trocar módulo" className="kiara-mobile-orb"><KiaraOrb size="sm" /></Link>
           </header>
         ) : null}
         <SheetContent

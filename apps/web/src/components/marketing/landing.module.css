@@ -42,19 +42,10 @@
   width: 38%;
   aspect-ratio: 1;
   place-items: center;
-  border: 1px solid rgb(212 157 255 / .55);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 42% 14%, rgb(249 220 255 / .86), transparent 15%),
-    radial-gradient(circle at 39% 30%, #c698ff 1%, #a061ef 25%, #6522bf 56%, #2e135e 86%);
-  box-shadow: inset 18px 16px 40px rgb(253 216 255 / .2), inset -40px -44px 64px rgb(26 5 59 / .72), 0 0 60px rgb(127 56 242 / .75), 0 0 140px rgb(95 38 187 / .45);
   transform: translate(calc(-50% + var(--px) * -10px), calc(-50% + var(--py) * -8px));
   transition: transform .3s ease-out;
   animation: float 6s ease-in-out infinite;
 }
-.orb::before { position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(from 0deg, transparent 0 62%, rgb(255 255 255 / .14) 72%, transparent 82%); content: ""; animation: spin 10s linear infinite; }
-.face { position: relative; display: flex; width: 24%; gap: 24%; justify-content: center; transform: translate(calc(-10% + var(--px) * 26%), calc(-4% + var(--py) * 22%)); transition: transform .2s ease-out; }
-.face i { display: block; width: 30%; aspect-ratio: .68; border-radius: 50%; background: #10041f; transform: rotate(11deg); animation: blink 5s infinite; }
 
 .card {
   position: absolute;
@@ -188,10 +179,6 @@
   aspect-ratio: 1;
   margin: 0 auto 2rem;
   place-items: center;
-  border: 1px solid rgb(212 157 255 / .55);
-  border-radius: 50%;
-  background: radial-gradient(circle at 42% 16%, rgb(249 220 255 / .85), transparent 16%), radial-gradient(circle at 39% 30%, #c698ff 1%, #a061ef 25%, #6522bf 56%, #2e135e 86%);
-  box-shadow: inset -14px -16px 26px rgb(26 5 59 / .7), 0 0 40px rgb(127 56 242 / .8), 0 0 100px rgb(95 38 187 / .5);
   transform: translate(calc(var(--px, 0) * 8px), calc(var(--py, 0) * 8px));
   transition: transform .3s ease-out;
   animation: float 5s ease-in-out infinite;
@@ -207,7 +194,6 @@
 @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 @keyframes breathe { 0%, 100% { opacity: .75; scale: 1; } 50% { opacity: 1; scale: 1.06; } }
 @keyframes drift { 0%, 100% { translate: 0 0; } 50% { translate: 0 -9px; } }
-@keyframes blink { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 .1; } }
 @keyframes marquee { to { transform: translateX(-50%); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
@@ -217,8 +203,8 @@
 @keyframes dash { to { stroke-dashoffset: -12; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ctaOrb, .rotatorWord, .halo, .ring, .orb, .orb::before, .face i, .card, .live, .marqueeTrack, .leadRow, .bubble, .typing i, .voiceOrb, .voiceOrb::before, .voiceOrb::after, .wave i, .flowPath { animation: none !important; }
-  .stage, .face, .tiltInner { transform: none !important; transition: none; }
+  .ctaOrb, .rotatorWord, .halo, .ring, .orb, .card, .live, .marqueeTrack, .leadRow, .bubble, .typing i, .voiceOrb, .voiceOrb::before, .voiceOrb::after, .wave i, .flowPath { animation: none !important; }
+  .stage, .tiltInner { transform: none !important; transition: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .timelineFill { transform: scaleX(1); transition: none; }
 }

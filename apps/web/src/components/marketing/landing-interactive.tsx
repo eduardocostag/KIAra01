@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { ListChecks, MessageCircle, ScanLine, Search } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { KiaraParticles } from "@/components/brand/kiara-particles"
 import styles from "./landing.module.css"
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
-/** Hero: Kiara's orb with rings and floating module cards; the scene and the eyes follow the pointer. */
+/** Hero: Kiara (particle sphere) with rings and floating module cards; the scene leans toward the pointer. */
 export function HeroScene() {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -31,7 +32,7 @@ export function HeroScene() {
       <span className={styles.ring} />
       <span className={cn(styles.ring, styles.ring2)} />
       <span className={cn(styles.ring, styles.ring3)} />
-      <span className={styles.orb}><span className={styles.face}><i /><i /></span></span>
+      <span className={styles.orb}><KiaraParticles className="kiara-orb-canvas" /></span>
       <div className={cn(styles.card, styles.cardA)}><span className={styles.cardIcon}><Search /></span><span><strong>12 leads encontrados</strong><small>Dentistas · Porto Alegre</small></span></div>
       <div className={cn(styles.card, styles.cardB)}><span className={styles.cardIcon}><MessageCircle /></span><span><strong>Respondendo no WhatsApp</strong><small>Contato autorizado</small></span><i className={styles.live} /></div>
       <div className={cn(styles.card, styles.cardC)}><span className={styles.cardIcon}><ScanLine /></span><span><strong>Cartão virou lead</strong><small>Ana Souza · Expo Sul</small></span></div>
@@ -88,7 +89,7 @@ export function CtaOrb() {
     window.addEventListener("pointermove", move, { passive: true })
     return () => { window.removeEventListener("pointermove", move); cancelAnimationFrame(frame) }
   }, [])
-  return <span ref={ref} className={styles.ctaOrb} aria-hidden="true"><span className={styles.face}><i /><i /></span></span>
+  return <span ref={ref} className={styles.ctaOrb} aria-hidden="true"><KiaraParticles className="kiara-orb-canvas" density={.8} /></span>
 }
 
 /** Fades content in once it scrolls into view. */
