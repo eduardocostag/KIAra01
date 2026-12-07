@@ -35,7 +35,7 @@ paralelo (`KIARA_VIDEO_WORKERS` define quantos processos; padrão = núcleos ÷ 
 {
   "voice": "pt-BR-FranciscaNeural",
   "rate": "+2%",
-  "meta": {"audience": ["Ana", "Pedro"], "cta": "Conheça a Kiara · kiaralead.vercel.app",
+  "meta": {"audience": ["Ana", "Pedro"], "cta": "Conheça a Kiara · kiaraleads.com.br",
            "pronunciation": {"Termo": "como se fala"}},
   "scenes": [
     {"id": "ola", "layout": "hello", "text": "Olá, Ana e Pedro! ...",

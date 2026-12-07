@@ -27,7 +27,7 @@ própria Kiara (um orbe animado com rosto) narra em primeira pessoa, em portugu�
 
 Responda SOMENTE com um objeto JSON, sem texto antes ou depois, neste formato:
 {
-  "meta": {"audience": ["Nome1", "Nome2"], "cta": "Conheça a Kiara · kiaralead.vercel.app", "pronunciation": {"Nome": "Nóme"}},
+  "meta": {"audience": ["Nome1", "Nome2"], "cta": "Conheça a Kiara · kiaraleads.com.br", "pronunciation": {"Nome": "Nóme"}},
   "scenes": [
     {"id": "ola", "layout": "hello", "accent": "#c4a1ff", "text": "Olá, Nome1 e Nome2! ...", "words": [{"text": "Nome1", "cue": "Nome1"}, {"text": "Nome2", "cue": "Nome2"}]},
     {"id": "abertura", "layout": "orb", "accent": "#a78bfa", "text": "...", "words": [{"text": "Frase curta", "cue": "palavra"}]},
@@ -82,7 +82,7 @@ def parse_script(raw: str, audience: list[str], shots_dir: Path = LIBRARY_SHOTS)
     meta = script.setdefault("meta", {}) if isinstance(script, dict) else {}
     if audience:
         meta["audience"] = audience
-    meta.setdefault("cta", "Conheça a Kiara · kiaralead.vercel.app")
+    meta.setdefault("cta", "Conheça a Kiara · kiaraleads.com.br")
     for scene in script.get("scenes", []) if isinstance(script, dict) else []:
         if isinstance(scene, dict) and scene.get("layout") == "shot":
             for shot in scene.get("shots") or []:

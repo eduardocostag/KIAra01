@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-WEB = "https://kiaralead.vercel.app"
+WEB = "https://kiaraleads.com.br"
 API = "https://kiara-api-rouge.vercel.app"
 ROOT = Path(__file__).resolve().parents[1]
 

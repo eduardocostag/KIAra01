@@ -14,7 +14,7 @@ from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "evidence/social-leads-authenticated/report.json"
-WEB = "https://kiaralead.vercel.app"
+WEB = "https://kiaraleads.com.br"
 
 
 def save(report: dict) -> None:
