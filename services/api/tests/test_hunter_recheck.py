@@ -94,3 +94,18 @@ def test_repeats_are_dropped_before_reading_sites(monkeypatch):
     outcome = asyncio.run(execute_research(search, known={"phone:51988776655"}))
     assert enriched == ["Nova"]
     assert any("já tinha encontrado" in warning for warning in outcome["warnings"])
+
+
+def test_google_block_pauses_maps_reading(monkeypatch):
+    import time
+
+    monkeypatch.setattr(cdp_maps, "_blocked_until", time.monotonic() + 60)
+    monkeypatch.setattr(hunter, "_obscura_connection", lambda: ("wss://browser.test/cdp", {}))
+    assert cdp_maps.maps_paused()
+    assert asyncio.run(hunter.recheck_maps_panels([place("Lenta", loaded=False)], budget=60)) == 0
+    try:
+        asyncio.run(cdp_maps.read_maps("wss://browser.test/cdp", "https://maps.test", 5, "", maps_detail_result))
+    except cdp_maps.CdpError as error:
+        assert str(error) == "maps_rate_limited"
+    else:
+        raise AssertionError("expected a pause")

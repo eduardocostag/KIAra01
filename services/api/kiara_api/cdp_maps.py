@@ -38,6 +38,32 @@ class CdpError(RuntimeError):
     pass
 
 
+# Google's "unusual traffic" page (/sorry). When it shows, every further request only extends the block:
+# Maps reading pauses for a while instead of insisting (measured 2026-12-07 after 16 searches in a row).
+BLOCKED_PAGE = "location.pathname.startsWith('/sorry')"
+MAPS_BLOCK_PAUSE_SECONDS = 30 * 60
+_blocked_until = 0.0
+
+
+def maps_paused() -> bool:
+    return time.monotonic() < _blocked_until
+
+
+def _note_block() -> None:
+    global _blocked_until
+    _blocked_until = time.monotonic() + MAPS_BLOCK_PAUSE_SECONDS
+
+
+async def _blocked(tab: Tab) -> bool:
+    try:
+        if await tab.evaluate(BLOCKED_PAGE, timeout=5):
+            _note_block()
+            return True
+    except (CdpError, TimeoutError):
+        pass
+    return False
+
+
 class CdpConnection:
     """Minimal CDP client: browser-level socket with flattened per-tab sessions."""
 
@@ -145,6 +171,8 @@ class Tab:
 async def read_maps(connect_url: str, search_url: str, limit: int, detail_script: str,
                     to_result: Any, *, headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """List businesses for a Maps search and read each business panel; same output as Playwright."""
+    if maps_paused():
+        raise CdpError("maps_rate_limited")
     cdp = await CdpConnection.connect(connect_url, headers)
     try:
         tab = await Tab.open(cdp)
@@ -154,7 +182,7 @@ async def read_maps(connect_url: str, search_url: str, limit: int, detail_script
             if await tab.evaluate(ACCEPT_CONSENT):
                 await asyncio.sleep(2)
             if not await tab.wait_for(LIST_READY, 14):
-                raise CdpError("maps_results_unavailable")
+                raise CdpError("maps_rate_limited" if await _blocked(tab) else "maps_results_unavailable")
             await tab.wait_for("!!document.querySelector('a[href*=\"/maps/place/\"], h1.DUwDvf')", 6)
             items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
             attempts = 0
@@ -173,6 +201,8 @@ async def read_panels(connect_url: str, items: list[dict[str, Any]], detail_scri
                       headers: dict[str, str] | None = None, budget: float = 45) -> list[dict[str, Any]]:
     """Second look at business panels that did not load in time on the first pass (the shared browser was
     busy): fewer tabs at once and more patience per panel."""
+    if maps_paused():
+        raise CdpError("maps_rate_limited")
     cdp = await CdpConnection.connect(connect_url, headers)
     try:
         return await _inspect_panels(cdp, items, detail_script, to_result, budget=budget, concurrency=3, ready_seconds=20)
@@ -186,10 +216,13 @@ async def _inspect_panels(cdp: CdpConnection, items: list[dict[str, Any]], detai
 
     async def inspect(item: dict[str, Any]) -> dict[str, Any]:
         async with slots:
+            if maps_paused():  # blocked meanwhile: the remaining panels are not requested
+                return to_result(item, {})
             detail_tab = await Tab.open(cdp)
             try:
                 await detail_tab.goto(item["url"])
                 if not await detail_tab.wait_for(DETAIL_READY, ready_seconds):
+                    await _blocked(detail_tab)
                     return to_result(item, {})
                 detail = await detail_tab.evaluate(f"({detail_script})()")
                 return to_result(item, detail if isinstance(detail, dict) else {})

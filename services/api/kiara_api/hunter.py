@@ -1615,10 +1615,11 @@ def unverified_maps_panels(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def recheck_maps_panels(rows: list[dict[str, Any]], budget: float) -> int:
     """Look again at Maps panels that timed out while the browser was busy; rows are updated in place.
     Returns how many were confirmed on this second look."""
+    from .cdp_maps import maps_paused, read_panels
+
     connection = _obscura_connection()
-    if not connection or not rows or budget < MAPS_RECHECK_MIN_SECONDS:
+    if not connection or not rows or budget < MAPS_RECHECK_MIN_SECONDS or maps_paused():
         return 0
-    from .cdp_maps import read_panels
 
     endpoint, headers = connection
     items = [{"title": row.get("title") or "", "url": row["url"]} for row in rows]
@@ -2348,7 +2349,11 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     short = len(results) < search["result_limit"]
     if short and any(item.get("public_data", {}).get("enrichment") == "unavailable" for item in candidates):
         warnings.append("Algumas páginas não permitiram enriquecimento; dados indisponíveis não foram inventados.")
-    if short and any(item.get("public_data", {}).get("provider") == "maps_public_index" for item in candidates):
+    from .cdp_maps import maps_paused
+
+    if short and "google_maps" in search["sources"] and maps_paused():
+        warnings.append("O Google Maps limitou as consultas por alguns minutos. Tente de novo em cerca de meia hora para completar a busca.")
+    elif short and any(item.get("public_data", {}).get("provider") == "maps_public_index" for item in candidates):
         warnings.append("O Google Maps não mostrou todas as fichas a tempo; trechos sem ficha comercial confirmada foram excluídos. Tente de novo em alguns minutos ou divida a busca por bairro ou cidade vizinha.")
     unverified_maps = sum(item.get("source") == "google_maps" and item.get("public_data", {}).get("detail_inspected") is not True for item in candidates)
     if short and unverified_maps:
