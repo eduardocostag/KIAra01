@@ -30,7 +30,7 @@ def test_searches_teach_tools_and_words_across_workspaces(monkeypatch):
 
     async def scenario():
         first = await service.search_hints(search)
-        assert first == {"skip": frozenset(), "terms": {}}
+        assert first["skip"] == frozenset() and first["terms"] == {}
         for index in range(search_learning.MIN_RUNS):
             await service.record_search(str(uuid4()) if index else "org-a", search, useless)
         hints = await service.search_hints(search)
@@ -59,3 +59,48 @@ def test_browser_roles_cannot_read_the_learning_tables():
             for role in ("anon", "authenticated"):
                 allowed = connection.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, table)).fetchone()[0]
                 assert allowed is False
+
+
+def test_tick_trains_the_lead_model_from_real_outcomes_and_searches_receive_it(monkeypatch):
+    from kiara_api.learning import model_note
+    from psycopg.types.json import Jsonb
+
+    orgs = []
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        for name in ("Modelo A", "Modelo B"):
+            org, user = uuid4(), uuid4()
+            db.execute("INSERT INTO organizations(id,slug,name) VALUES(%s,%s,%s)", (org, f"m-{org}", name))
+            db.execute("INSERT INTO users(id,identity_provider,external_subject) VALUES(%s,'test',%s)", (user, str(user)))
+            search = db.execute("""INSERT INTO hunter_searches(organization_id,requested_by,query,market,sources,result_limit,status)
+                                   VALUES(%s,%s,'Padarias','b2b',ARRAY['google_maps'],20,'completed') RETURNING id""", (org, user)).fetchone()[0]
+            for i in range(60):
+                consumer = db.execute("INSERT INTO consumers(organization_id,display_name) VALUES(%s,%s) RETURNING id",
+                                      (org, f"Padaria {i}")).fetchone()[0]
+                entry = db.execute("INSERT INTO pipeline_entries(organization_id,consumer_id,stage) VALUES(%s,%s,'contacted') RETURNING id",
+                                   (org, consumer)).fetchone()[0]
+                whatsapp = i % 2 == 0
+                data = {"whatsapp_url": "https://wa.me/1" if whatsapp else "", "lead_tier": "confirmed",
+                        "rule_score": (i * 37) % 100, "lead_score": (i * 37) % 100, "pipeline_entry_id": str(entry)}
+                db.execute("""INSERT INTO hunter_results(organization_id,search_id,source,title,url,public_data,created_at)
+                              VALUES(%s,%s,'google_maps',%s,%s,%s,now() - interval '30 days')""",
+                           (org, search, f"Padaria {i}", f"https://maps.example/{org}/{i}", Jsonb(data)))
+                db.execute("""INSERT INTO outreach_activities(organization_id,pipeline_entry_id,actor_user_id,channel,status,created_at)
+                              VALUES(%s,%s,%s,'whatsapp','sent',now() - interval '20 days')""", (org, entry, user))
+                if (whatsapp and i % 8 != 0) or (not whatsapp and i % 10 == 1):
+                    db.execute("""INSERT INTO outreach_activities(organization_id,pipeline_entry_id,actor_user_id,channel,status,created_at)
+                                  VALUES(%s,%s,%s,'whatsapp','replied',now() - interval '19 days')""", (org, entry, user))
+            orgs.append(str(org))
+
+    service = LearningService(PostgresRepository(URL))
+    for org in orgs:
+        asyncio.run(service.touch(org))
+    summary = asyncio.run(service.tick())
+    model = summary["lead_model"]
+    assert model["samples"] >= 120 and model["positives"] >= 40 and model["workspaces"] >= 2
+    assert model["status"] in {"shadow", "active"} and model["metrics"]["model_auc"] is not None
+    stored = asyncio.run(service.lead_model())
+    assert stored["weights"]["whatsapp"] > 0
+    hints = asyncio.run(service.search_hints({"query": "padarias", "sources": ["google_maps"]}))
+    assert (hints["lead_model"] is not None) == (stored["status"] == "active")
+    note = model_note(stored)
+    assert "Padaria" not in note and orgs[0] not in note

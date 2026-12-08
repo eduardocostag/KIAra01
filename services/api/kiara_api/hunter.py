@@ -64,6 +64,7 @@ from .scraping_adapters import (
     parse_with_scrapling,
     protected_emails,
 )
+from .lead_model import ACTIVE_MODEL
 from .search_learning import bio_terms, learned_query, tally
 
 ALLOWED_SOURCES = {"web", "google_maps", "instagram", "facebook"}
@@ -2433,6 +2434,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     hints = hints or {}
     _SKIP_TOOLS.set(frozenset(hints.get("skip") or ()))
     _LEARNED_TERMS.set(dict(hints.get("terms") or {}))
+    ACTIVE_MODEL.set(hints.get("lead_model"))  # Kiara's own lead model, only once it beat the fixed rules
     asked: set[tuple[str, str]] = set()
     _TOOLS_ASKED.set(asked)
     options = research_options(search)

@@ -19,6 +19,7 @@ Chat history stays in each person's browser; what Kiara learns from chats comes 
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
@@ -36,6 +37,9 @@ from .adapters.postgres import PostgresRepository, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
+from .lead_model import MODEL_NAME, NEGATIVE_AFTER_DAYS
+from .lead_model import features as lead_features
+from .lead_model import fit as fit_lead_model
 from .search_learning import (
     ALL_NICHES,
     MIN_TERM_PROFILES,
@@ -82,6 +86,44 @@ LEFT JOIN pipeline_entries p ON p.organization_id = s.organization_id
 WHERE s.organization_id = %s AND s.status = 'completed' AND s.created_at > now() - interval '180 days'
 GROUP BY s.query, coalesce(s.location, '')
 """
+
+
+# Leads found by Kiara that a salesperson approached, with what happened next (lead_model). Read per workspace,
+# inside its own RLS transaction; only the business traits and the outcome leave it.
+LEAD_OUTCOMES = f"""
+WITH touched AS (
+  SELECT pipeline_entry_id, min(created_at) AS first_at FROM outreach_activities
+   WHERE organization_id=%(org)s AND status IN ('sent', 'replied', 'no_response') GROUP BY pipeline_entry_id
+  UNION ALL
+  SELECT pipeline_entry_id, min(created_at) FROM pipeline_stage_events
+   WHERE organization_id=%(org)s AND to_stage='contacted' GROUP BY pipeline_entry_id
+), first_touch AS (SELECT pipeline_entry_id, min(first_at) AS first_at FROM touched GROUP BY pipeline_entry_id),
+answered AS (
+  SELECT pipeline_entry_id FROM outreach_activities WHERE organization_id=%(org)s AND status='replied'
+  UNION
+  SELECT e.pipeline_entry_id FROM pipeline_stage_events e JOIN first_touch f USING (pipeline_entry_id)
+   WHERE e.organization_id=%(org)s AND (e.to_stage IN ('opportunity', 'won') OR (e.to_stage='qualified' AND e.created_at >= f.first_at))
+)
+SELECT DISTINCT ON (f.pipeline_entry_id) r.source, r.public_data, f.first_at, (a.pipeline_entry_id IS NOT NULL) AS answered
+FROM first_touch f
+JOIN hunter_results r ON r.organization_id=%(org)s AND r.public_data->>'pipeline_entry_id' = f.pipeline_entry_id::text
+LEFT JOIN answered a ON a.pipeline_entry_id = f.pipeline_entry_id
+WHERE r.created_at > now() - interval '365 days'
+  AND (a.pipeline_entry_id IS NOT NULL OR f.first_at < now() - interval '{NEGATIVE_AFTER_DAYS} days')
+ORDER BY f.pipeline_entry_id, r.created_at DESC
+LIMIT 3000
+"""
+
+
+def lead_examples(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Outcome rows -> model examples: traits, replied or not, and the score the fixed rules gave."""
+    examples = []
+    for row in rows:
+        data = row.get("public_data") if isinstance(row.get("public_data"), dict) else {}
+        rule = data.get("rule_score", data.get("lead_score"))
+        examples.append({"at": str(row.get("first_at") or ""), "features": lead_features(data, str(row.get("source") or "")),
+                         "label": int(bool(row.get("answered"))), "rule": rule if isinstance(rule, (int, float)) else 0})
+    return examples
 
 
 def _plain(text: str) -> str:
@@ -314,6 +356,8 @@ class LearningService:
             registry = await (await connection.execute(
                 "SELECT organization_id FROM learning_workspaces ORDER BY last_activity_at DESC LIMIT %s", (MAX_WORKSPACES,))).fetchall()
         per_workspace, taught = [], 0
+        examples: list[dict[str, Any]] = []
+        contributors = 0
         for row in registry:
             organization_id = str(row["organization_id"])
             try:
@@ -327,6 +371,15 @@ class LearningService:
                             """INSERT INTO kiara_memories(organization_id,fact,source) VALUES(%s,%s,'learned')
                                ON CONFLICT (organization_id, lower(btrim(fact))) DO UPDATE SET updated_at=now()""", (org, fact))
                     await connection.execute("UPDATE learning_workspaces SET learned_at=now() WHERE organization_id=%s", (org,))
+                    try:
+                        async with connection.transaction():  # savepoint: a missing table never undoes the lessons
+                            outcomes = [dict(item) for item in await (await connection.execute(LEAD_OUTCOMES, {"org": org})).fetchall()]
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("learning.lead_outcomes_failed", extra={"error_class": type(exc).__name__})
+                        outcomes = []
+                    found = lead_examples(outcomes)
+                    examples.extend(found)
+                    contributors += int(bool(found))
                 per_workspace.append(rows)
                 taught += int(bool(facts))
             except Exception:  # noqa: BLE001 - one workspace never stops the others
@@ -339,8 +392,35 @@ class LearningService:
                     """INSERT INTO kiara_patterns(niche,city,searches,results,with_whatsapp,without_website,added,advanced,won,workspaces)
                        VALUES(%(niche)s,%(city)s,%(searches)s,%(results)s,%(with_whatsapp)s,%(without_website)s,%(added)s,%(advanced)s,%(won)s,%(workspaces)s)""",
                     item)
+        model = await self._train_lead_model(examples, contributors)
         return {"workspaces": len(registry), "learned": len(per_workspace), "with_lessons": taught, "patterns": len(patterns),
-                "shared_patterns": sum(1 for item in patterns if item["workspaces"] >= MIN_WORKSPACES)}
+                "shared_patterns": sum(1 for item in patterns if item["workspaces"] >= MIN_WORKSPACES),
+                "lead_model": model}
+
+    async def _train_lead_model(self, examples: list[dict[str, Any]], contributors: int) -> dict[str, Any]:
+        """Retrains Kiara's lead model on every tick; stores progress even while there is too little to learn from."""
+        model = await asyncio.to_thread(fit_lead_model, examples, contributors) or {
+            "name": MODEL_NAME, "status": "collecting", "weights": {}, "metrics": {},
+            "samples": len(examples), "positives": sum(item["label"] for item in examples), "workspaces": contributors}
+        try:
+            async with await self.postgres._connect() as connection, connection.transaction():
+                await connection.execute(
+                    """INSERT INTO kiara_models(name,status,weights,metrics,samples,positives,workspaces,trained_at)
+                       VALUES(%(name)s,%(status)s,%(weights)s,%(metrics)s,%(samples)s,%(positives)s,%(workspaces)s,now())
+                       ON CONFLICT (name) DO UPDATE SET status=EXCLUDED.status, weights=EXCLUDED.weights, metrics=EXCLUDED.metrics,
+                         samples=EXCLUDED.samples, positives=EXCLUDED.positives, workspaces=EXCLUDED.workspaces, trained_at=now()""",
+                    {**model, "weights": json.dumps(model["weights"]), "metrics": json.dumps(model["metrics"])})
+        except Exception as exc:  # noqa: BLE001 - the lessons and patterns above are already saved
+            logger.warning("learning.lead_model_save_failed", extra={"error_class": type(exc).__name__})
+        return {key: model[key] for key in ("status", "samples", "positives", "workspaces", "metrics")}
+
+    async def lead_model(self) -> dict[str, Any] | None:
+        if self.postgres is None:
+            return None
+        async with await self.postgres._connect() as connection:
+            row = await (await connection.execute(
+                "SELECT status,weights,metrics,samples,positives,workspaces,trained_at FROM kiara_models WHERE name=%s", (MODEL_NAME,))).fetchone()
+        return dict(row) if row else None
 
     async def guides(self) -> list[dict[str, Any]]:
         if self.postgres is None:
@@ -396,7 +476,13 @@ class LearningService:
         for row in words:
             if len(terms.setdefault(row["source"], [])) < TERMS_PER_SEARCH:
                 terms[row["source"]].append(row["term"])
-        return {"skip": skip_paid_tools([dict(row) for row in stats]), "terms": terms}
+        try:
+            model = await self.lead_model()
+        except Exception as exc:  # noqa: BLE001 - the rules alone still score the leads
+            logger.warning("learning.lead_model_unavailable", extra={"error_class": type(exc).__name__})
+            model = None
+        return {"skip": skip_paid_tools([dict(row) for row in stats]), "terms": terms,
+                "lead_model": model if model and model.get("status") == "active" else None}
 
     async def record_search(self, organization_id: str, search: dict[str, Any], learned: dict[str, Any] | None) -> None:
         """Adds one search to the tool scoreboard and the search vocabulary (numbers and market words only)."""
@@ -457,6 +543,10 @@ class LearningService:
             guides = []
         files = vault_notes(patterns, int(row["total"]), guides=guides)
         try:
+            files["Kiara/Modelo de leads.md"] = model_note(await self.lead_model())
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("learning.model_note_failed", extra={"error_class": type(exc).__name__})
+        try:
             files["Kiara/Ferramentas de busca.md"] = tools_note(await self.tool_report())
         except Exception as exc:  # noqa: BLE001 - the other notes still go out if the scoreboard is missing
             logger.warning("learning.tool_report_failed", extra={"error_class": type(exc).__name__})
@@ -487,6 +577,31 @@ def tools_note(report: dict[str, Any], now: datetime | None = None) -> str:
         "| Fonte | Ferramenta | Buscas | Candidatos | Viraram lead | Só ela achou | Vezes pulada |\n|---|---|---|---|---|---|---|\n"
         f"{rows}\n\n## Palavras que acham bons perfis\n\nTiradas das bios dos perfis entregues como lead e usadas nas buscas grátis "
         f"(entre parênteses, em quantos perfis apareceram).\n\n{words}\n\nVeja também [[Como a Kiara aprende]].\n")
+
+
+def model_note(model: dict[str, Any] | None, now: datetime | None = None) -> str:
+    """Vault note: how far Kiara's own lead model got and whether it beats the fixed rules."""
+    from .lead_model import AUC_MARGIN, MIN_POSITIVES, MIN_SAMPLES
+    from .lead_model import MIN_WORKSPACES as MODEL_WORKSPACES
+
+    stamp = (now or datetime.now(UTC)).strftime("%d/%m/%Y %H:%M UTC")
+    model = model or {"status": "collecting", "samples": 0, "positives": 0, "workspaces": 0, "metrics": {}, "weights": {}}
+    metrics = model.get("metrics") if isinstance(model.get("metrics"), dict) else {}
+    status = {"collecting": "Juntando exemplos", "shadow": "Treinado, em teste (ainda não mexe nas notas)",
+              "active": "Em uso: ajusta as notas dos leads"}.get(model.get("status"), "—")
+    weights = model.get("weights") if isinstance(model.get("weights"), dict) else {}
+    ranked = sorted(((name, value) for name, value in weights.items() if name != "_bias"), key=lambda pair: -abs(pair[1]))[:8]
+    traits = "\n".join(f"- {name}: {'+' if value >= 0 else ''}{value:.2f}" for name, value in ranked) or "- Ainda sem pesos."
+    compare = (f"Nos leads mais recentes ({metrics.get('test_samples')} testados), o modelo acertou {metrics.get('model_auc')} "
+               f"contra {metrics.get('rule_auc')} das regras fixas (1,0 = perfeito, 0,5 = sorte). Ele só entra em uso quando "
+               f"supera as regras por {AUC_MARGIN}.") if metrics.get("model_auc") is not None else \
+        f"Precisa de {MIN_SAMPLES} leads abordados ({MIN_POSITIVES} que responderam) de {MODEL_WORKSPACES} empresas para treinar."
+    return (
+        f"---\ntags: [kiara]\natualizado: {stamp}\n---\n# Modelo de leads\n\n"
+        "Modelo próprio da Kiara que aprende, com os leads que os vendedores abordaram, quais respondem. "
+        "Só usa características do negócio (WhatsApp, avaliações, site, anúncios, fonte), nunca nomes ou mensagens.\n\n"
+        f"- **Situação:** {status}\n- **Exemplos:** {model.get('samples', 0)} leads abordados, {model.get('positives', 0)} responderam, "
+        f"de {model.get('workspaces', 0)} empresas\n\n{compare}\n\n## O que mais pesa\n\n{traits}\n\nVeja também [[Como a Kiara aprende]].\n")
 
 
 def _worker(request: Request) -> None:

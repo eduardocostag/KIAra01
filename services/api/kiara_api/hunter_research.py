@@ -1011,6 +1011,15 @@ def apply_lead_tier(item: dict[str, Any], tier: str, specialty: list[str] | None
     if focused:
         reasons.insert(0, "Especialidade pedida aparece no nome ou na descrição")
     data["specialty_match"] = focused
+    # Kiara's own model (lead_model), once it proved better than these rules on real replies, adjusts the score.
+    from .lead_model import adjust
+
+    seen = {**data, "lead_tier": tier, "phone_kind": data.get("phone_kind") or phone_kind(data.get("phone"))}
+    data["rule_score"] = score  # kept apart: the model is always judged against the rules alone
+    score, learned_reason = adjust(seen, str(item.get("source") or ""), score)
+    if learned_reason:
+        reasons.insert(0, learned_reason)
+    temperature = "hot" if score >= 55 else "warm" if score >= 30 else "cold"
     if tier == "probable":
         reasons.append("Endereço ou critério ainda não confirmado")
     elif tier == "to_review":
