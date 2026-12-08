@@ -258,7 +258,7 @@ export function ApprovalCenter({ preview, canAutomate = true }: { preview?: Acti
               <CheckCheck className="mx-auto size-8 text-emerald-400" aria-hidden="true" />
               <p className="mt-3 font-medium">{tab === "pending" ? "Tudo em dia." : "Nenhuma decisão ainda."}</p>
               <p className="mt-1 text-sm text-muted-foreground">{tab === "pending" ? "Quando a Kiara preparar uma mensagem para um lead ou um aviso, ele aparece aqui." : "As ações aprovadas, recusadas e feitas aparecem aqui."}</p>
-              {tab === "pending" && canAutomate ? <Link href="/app/automation" className="mt-4 inline-block text-sm text-primary hover:underline">Criar uma automação</Link> : null}
+              {tab === "pending" && canAutomate ? <Link href="/app/automation" className="mt-4 inline-block text-sm text-primary hover:underline">Ligar uma rotina</Link> : null}
             </div>}
     </section>
   </main>

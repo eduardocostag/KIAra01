@@ -39,7 +39,8 @@ DECIDERS = {"owner", "admin"}
 SERVER_KINDS = {"trigger.manual", "trigger.schedule", "trigger.lead", "ai.generate", "ai.classify",
                 "logic.condition", "logic.delay", "logic.notify", "crm.read", "crm.drafts", "web.http"}
 # "Kiara prepara mensagens do CRM": one WhatsApp draft per lead, each waiting in the approval center.
-DRAFT_KINDS = {"first_contact": "Primeira mensagem", "follow_up": "Follow-up", "reactivation": "Retomar negociação"}
+DRAFT_KINDS = {"first_contact": "Primeira mensagem", "follow_up": "Follow-up", "reactivation": "Retomar negociação",
+               "customers": "Mensagem para clientes"}
 PHONE_TEXT = re.compile(r"(?:\+?55[\s-]?)?\(?0?\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}")
 APPROVAL_KINDS = {
     "messages.whatsapp": ("whatsapp", "Enviar WhatsApp"),
@@ -681,6 +682,12 @@ class AutomationRepository:
         # Negotiations with no news for 7 days.
         "reactivation": "p.stage IN ('qualified','opportunity') AND p.updated_at < now() - interval '7 days'",
     }
+    # "Mensagem para clientes": who receives it (fixed SQL per choice, never built from user text).
+    CUSTOMER_AUDIENCES: ClassVar[dict[str, str]] = {
+        "won": "p.stage='won'",
+        "negotiating": "p.stage IN ('qualified','opportunity')",
+        "active": "p.stage <> 'lost'",
+    }
 
     async def _draft_messages(self, organization_id: str, org: Any, flow_id: Any, run_id: Any, node: dict[str, Any],
                               kind: str, limit: int) -> str:
@@ -689,6 +696,11 @@ class AutomationRepository:
         from .outreach_ai import _met_kind, clean_message, draft_prompt, lead_facts
         from .outreach_ai import default_ask as draft_ask
 
+        config = node.get("config") or {}
+        audience = str(config.get("audience") or "won")
+        where = (self.CUSTOMER_AUDIENCES.get(audience, self.CUSTOMER_AUDIENCES["won"]) if kind == "customers"
+                 else self.DRAFT_QUERIES[kind])
+        topic = str(config.get("note") or "").strip()[:500] if kind == "customers" else ""
         store = self._store()
         async with store._transaction(organization_id) as connection:
             rows = await (await connection.execute(
@@ -697,7 +709,7 @@ class AutomationRepository:
                                 AND a.pipeline_entry_id=p.id AND a.status='sent' AND a.body<>'' ORDER BY a.created_at) AS history
                    FROM pipeline_entries p JOIN consumers c ON c.organization_id=p.organization_id AND c.id=p.consumer_id
                    WHERE p.organization_id=%s AND c.lifecycle_status='active' AND c.consent_status NOT IN ('revoked','opted_out')
-                     AND {self.DRAFT_QUERIES[kind]}
+                     AND {where}
                      AND NOT EXISTS (SELECT 1 FROM action_requests r WHERE r.organization_id=p.organization_id AND r.kind='whatsapp'
                                      AND r.status IN ('pending','approved') AND r.payload->>'pipeline_entry_id'=p.id::text)
                    ORDER BY p.updated_at DESC LIMIT %s""", (org, limit * 3))).fetchall()
@@ -721,7 +733,7 @@ class AutomationRepository:
             history = [str(item) for item in (row["history"] or [])]
             try:
                 text = clean_message(await draft_ask(draft_prompt(kind, dict(profile), knowledge, lead_facts(row["display_name"] or "", attributes),
-                                                                  history, "", met=_met_kind(attributes))))
+                                                                  history, topic, met=_met_kind(attributes))))
             except Exception:  # noqa: BLE001 - one lead's failure does not stop the others
                 text = ""
             if not text:

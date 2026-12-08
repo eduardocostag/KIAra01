@@ -1,11 +1,10 @@
 // Settings and administration live outside the modules (opened from the module selector).
-const leadPaths = ["leads", "hunter", "pipeline", "concorrencia", "conteudo", "followups", "fila", "presencial", "empresa", "equipe", "plano"]
+const leadPaths = ["leads", "hunter", "pipeline", "concorrencia", "conteudo", "followups", "fila", "presencial", "empresa", "equipe", "plano", "automation"]
 // Conversations belong to the attendance side (WhatsApp), not to prospecting.
 const whatsappPaths = ["whatsapp", "inbox"]
 
 export function modulePrefixForPath(pathname: string): string | null {
   if (pathname === "/app/chat" || pathname.startsWith("/app/chat/")) return "/app/chat"
-  if (pathname === "/app/automation" || pathname.startsWith("/app/automation/")) return "/app/automation"
   if (whatsappPaths.some((path) => pathname === `/app/${path}` || pathname.startsWith(`/app/${path}/`))) return "/app/whatsapp"
   if (pathname === "/app/atendimento" || pathname.startsWith("/app/atendimento/")) return "/app/atendimento"
   if (pathname === "/app/marketing" || pathname.startsWith("/app/marketing/")) return "/app/marketing"

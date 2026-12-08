@@ -226,7 +226,6 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={saving || !changed}>{saving ? <Loader2 className="animate-spin" /> : <Check />}Salvar</Button>
         {notice && !changed ? <span role="status" className="text-sm text-muted-foreground">{notice}</span> : null}
-        <Link href={`/app/leads/${encodeURIComponent(entry.consumer.id)}`} className="ml-auto inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">Ficha completa<ArrowRight className="size-3.5" /></Link>
       </div>
     </form>
   </aside>

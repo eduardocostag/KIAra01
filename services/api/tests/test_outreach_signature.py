@@ -75,3 +75,11 @@ def test_old_default_templates_are_upgraded_but_custom_ones_stay():
     templates = current_templates({"first_contact": old, "follow_up": "Meu texto próprio"})
     assert templates["first_contact"] == DEFAULT_TEMPLATES["first_contact"] and templates["follow_up"] == "Meu texto próprio"
     assert not any("fonte consultada" in text or "Meu nome é" in text or "—" in text for text in DEFAULT_TEMPLATES.values())
+
+
+def test_customers_message_uses_the_topic_and_is_not_a_cold_opener():
+    from kiara_api.outreach_ai import draft_prompt
+    messages = draft_prompt("customers", {"business_name": "Ana Doces", "sender_name": "Ana"}, "", ["Cliente: Padaria Sol"], [],
+                            "10% de desconto até sexta")
+    assert "já conhece você" in messages[0]["content"]
+    assert "Assunto da mensagem, pedido por quem vai enviar: 10% de desconto até sexta" in messages[1]["content"]
