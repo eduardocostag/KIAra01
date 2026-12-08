@@ -35,6 +35,8 @@ def test_website_discovery_uses_observed_links_without_promoting_them_to_verifie
     assert rows[0]["url"] == "https://instagram.com/clinica/"
     assert rows[0]["public_data"] == {
         "provider": "website_profile_link", "discovery_url": "https://clinic.example/",
+        # the only profile on the page: the clinic's own site (its contacts would be kept too)
+        "website_url": "https://clinic.example/", "site_owned_profile": True,
     }
     assert not hunter._instagram_profile_matches(rows[0], {"query": "clínicas", "location": "RS"})
 

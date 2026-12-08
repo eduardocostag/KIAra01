@@ -169,8 +169,11 @@ class Tab:
 
 
 async def read_maps(connect_url: str, search_url: str, limit: int, detail_script: str,
-                    to_result: Any, *, headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
-    """List businesses for a Maps search and read each business panel; same output as Playwright."""
+                    to_result: Any, *, headers: dict[str, str] | None = None, skip: Any = None) -> list[dict[str, Any]]:
+    """List businesses for a Maps search and read each business panel; same output as Playwright.
+
+    `skip(item)` marks places the workspace already has: they are left out before any panel is opened, so
+    the list scrolls further for new businesses and Google is not asked about known ones."""
     if maps_paused():
         raise CdpError("maps_rate_limited")
     cdp = await CdpConnection.connect(connect_url, headers)
@@ -184,12 +187,16 @@ async def read_maps(connect_url: str, search_url: str, limit: int, detail_script
             if not await tab.wait_for(LIST_READY, 14):
                 raise CdpError("maps_rate_limited" if await _blocked(tab) else "maps_results_unavailable")
             await tab.wait_for("!!document.querySelector('a[href*=\"/maps/place/\"], h1.DUwDvf')", 6)
-            items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
+            async def collect() -> list[dict[str, Any]]:
+                listed = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")]
+                return [item for item in listed if not (skip and skip(item))][:limit]
+
+            items = await collect()
             attempts = 0
             while len(items) < limit and attempts < 20 and await tab.evaluate(SCROLL_FEED):
                 attempts += 1
                 await asyncio.sleep(0.7)
-                items = [item for item in (await tab.evaluate(COLLECT_ITEMS) or []) if isinstance(item, dict) and item.get("url")][:limit]
+                items = await collect()
         finally:
             await tab.close()
         return await _inspect_panels(cdp, items, detail_script, to_result, budget=75, concurrency=4, ready_seconds=12)

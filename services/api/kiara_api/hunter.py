@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import importlib.util
 import hmac
 import ipaddress
@@ -785,13 +786,21 @@ async def website_social_search(query: str, source: str, limit: int) -> list[dic
             return []
         async with slots:
             try:
-                _, links, _ = await asyncio.to_thread(_fetch_public_page, url)
+                text, links, _ = await asyncio.to_thread(_fetch_public_page, url)
             except (OSError, ValueError, RuntimeError):
                 return []
-        return [{"source": source, "title": row.get("title") or "Perfil público",
+        profiles = list(dict.fromkeys(profile for link in links if (profile := _social_profile_url(link, source))))
+        # One profile on the page: it is the business's own site, whose phone, WhatsApp, e-mail and address
+        # belong to that profile. Several: a guide or directory, whose contacts and title belong to nobody listed.
+        own_site = len(profiles) == 1
+        contacts = {key: value for key, value in extract_contacts(text, links).items()
+                    if key in {"phone", "whatsapp_url", "email"} and value} if own_site else {}
+        return [{"source": source,
+                 "title": (row.get("title") or "Perfil público") if own_site else "@" + urlsplit(profile).path.strip("/").split("/")[0],
                  "url": profile, "summary": "", "public_data": {
                      "provider": "website_profile_link", "discovery_url": url,
-                 }} for link in links if (profile := _social_profile_url(link, source))]
+                     **({"website_url": url, "site_owned_profile": True, **contacts} if own_site else {}),
+                 }} for profile in profiles]
 
     batches = await asyncio.gather(*(links_from(row) for row in websites))
     seen: set[str] = set()
@@ -1361,7 +1370,8 @@ async def native_enrich_results(results: list[dict[str, Any]]) -> None:
                 merge_public_contacts(item["public_data"], contacts)
                 _remember_people(item["public_data"], combined_content)
                 # The site of an official Instagram profile also proves where the business is.
-                if item.get("source") == "web" or item["public_data"].get("official_profile") is True:
+                if (item.get("source") == "web" or item["public_data"].get("official_profile") is True
+                        or item["public_data"].get("site_owned_profile") is True):
                     item["public_data"].update(address)
                 quality, signals = website_opportunity(target, combined_content, combined_links)
                 item["public_data"].update({
@@ -1642,11 +1652,26 @@ async def _in_browser_line(operation: Any, queue_seconds: float) -> Any:
             delay = min(delay * 1.5, 8.0)
 
 
+# Maps places ("place:<id>") the workspace already has, set for the duration of one search.
+_KNOWN_PLACES: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar("hunter_known_places", default=frozenset())
+_PLACE_TOKEN = re.compile(r"!1s([^!/?&]+)")
+
+
+def known_place(item: dict[str, Any]) -> bool:
+    """A listed Maps place this workspace already found (its id is in the list link): no panel is opened for it."""
+    known = _KNOWN_PLACES.get()
+    if not known:
+        return False
+    token = _PLACE_TOKEN.search(unquote(str(item.get("url") or "")))
+    return bool(token) and f"place:{token.group(1).lower()}" in known
+
+
 async def _read_kiara_browser(endpoint: str, query: str, limit: int, headers: dict[str, str]) -> list[dict[str, Any]]:
     from .cdp_maps import read_maps
 
     return await _in_browser_line(lambda: read_maps(endpoint, maps_search_url(query), min(limit, HUNTER_MAX_RESULTS),
-                                                    MAPS_DETAIL_SCRIPT, maps_detail_result, headers=headers),
+                                                    MAPS_DETAIL_SCRIPT, maps_detail_result, headers=headers,
+                                                    skip=known_place),
                                   MAPS_BROWSER_QUEUE_SECONDS)
 
 
@@ -2243,6 +2268,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     })
     # Filter after recall: never spend the user's result allowance on rejects.
     per_source = min(HUNTER_MAX_RESULTS, search["result_limit"] * 3)
+    _KNOWN_PLACES.set(frozenset(key for key in (known or ()) if key.startswith("place:")))
     def source_task(source: str) -> asyncio.Task[list[dict[str, Any]]]:
         operation = maps_search_cities(search, per_source) if source == "google_maps" else web_search_cities(search, source, per_source)
         return asyncio.create_task(operation)
@@ -2258,6 +2284,18 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     for task in pending:
         task.cancel()
     await asyncio.gather(*pending, return_exceptions=True)
+    # Google paused Maps reading (too many queries): the businesses' own sites keep the search going.
+    from .cdp_maps import maps_paused
+
+    if "google_maps" in search["sources"] and "web" not in tasks and maps_paused():
+        backup = asyncio.create_task(web_search_cities(search, "web", per_source))
+        await asyncio.wait([backup], timeout=SOURCE_RETRY_TIMEOUT_SECONDS)
+        if not backup.done():
+            backup.cancel()
+            await asyncio.gather(backup, return_exceptions=True)
+        elif valid_task(backup):
+            tasks["web"] = backup
+            logger.info("hunter.research.maps_paused_web_backup")
     retry_sources = [source for source, task in tasks.items() if not valid_task(task)]
     if retry_sources:
         retries = {source: source_task(source) for source in retry_sources}
@@ -2407,7 +2445,9 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     from .cdp_maps import maps_paused
 
     if short and "google_maps" in search["sources"] and maps_paused():
-        warnings.append("O Google Maps limitou as consultas por alguns minutos. Tente de novo em cerca de meia hora para completar a busca.")
+        warnings.append("O Google Maps limitou as consultas por alguns minutos"
+                        + (", então busquei também nos sites das empresas" if "web" not in search["sources"] and "web" in tasks else "")
+                        + ". Tente de novo em cerca de meia hora para completar a busca.")
     elif short and any(item.get("public_data", {}).get("provider") == "maps_public_index" for item in candidates):
         warnings.append("O Google Maps não mostrou todas as fichas a tempo; trechos sem ficha comercial confirmada foram excluídos. Tente de novo em alguns minutos ou divida a busca por bairro ou cidade vizinha.")
     unverified_maps = sum(item.get("source") == "google_maps" and item.get("public_data", {}).get("detail_inspected") is not True for item in candidates)
