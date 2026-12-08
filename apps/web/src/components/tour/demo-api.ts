@@ -1,6 +1,9 @@
 import type { PipelineEntry } from "@/lib/api/pipeline"
 import type { SalesProfile } from "@/lib/api/sales"
 import type { HunterJob, HunterResult } from "@/lib/api/hunter-client"
+import type { InboxConversationDTO, InboxMessageDTO } from "@/lib/api/inbox-contract"
+import type { ServerFlow } from "@/lib/attendance/api"
+import { templates } from "@/lib/attendance/catalog"
 
 /**
  * Demonstration data for the live tour. While the tour runs, every request to this site's /api/ is answered here:
@@ -86,6 +89,68 @@ function job(status: HunterJob["status"], query: string, location: string): Hunt
   }
 }
 
+
+// ---- KIARA WhatsApp: a dental clinic's official number, with Kiara answering. ----
+
+const clock = (iso: string) => new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso))
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+function message(id: string, from: InboxMessageDTO["from"], text: string, minutes: number): InboxMessageDTO {
+  const at = minutesAgo(minutes)
+  return { id, from, text, at, time: clock(at), status: from === "operator" ? "confirmed" : undefined }
+}
+function conversation(id: string, name: string, phone: string, temperature: string, score: number, messages: InboxMessageDTO[], extra: Partial<InboxConversationDTO> = {}): InboxConversationDTO {
+  const last = messages.at(-1)!
+  return {
+    id, consumerId: `demo-wa-${id}`, channel: "whatsapp", name, handle: phone, excerpt: last.text, time: last.time, lastAt: last.at,
+    unread: 0, status: "open", score, temperature, messages, intent: "Agendar atendimento", confidence: "92% de confiança", owner: "Kiara",
+    qualifiedAt: last.time, facts: [], gaps: [], nextAction: "", suggestedDraft: "", automationEnabled: true, handoff: false, savedDraft: null, ...extra,
+  }
+}
+function freshInbox(): InboxConversationDTO[] {
+  return [
+    conversation("carla", "Carla Mendes", "+55 51 99812-4410", "hot", 91, [
+      message("c1", "lead", "Oi! Quanto custa o clareamento?", 46),
+      message("c2", "operator", "Oi, Carla! O clareamento a laser sai por R$ 890, em até 6x sem juros, com avaliação gratuita antes. Quer que eu veja um horário para você esta semana?", 46),
+      message("c3", "lead", "Quero sim! Pode ser amanhã de manhã?", 3),
+    ], { unread: 1, intent: "Agendar clareamento", facts: ["Perguntou o valor e aceitou na hora", "Quer horário amanhã de manhã", "Respondeu em menos de 1 minuto"], nextAction: "Confirmar o horário de amanhã às 10h." }),
+    conversation("rafael", "Rafael Souza", "+55 51 98440-1872", "warm", 68, [
+      message("r1", "lead", "Vocês atendem convênio?", 95),
+      message("r2", "operator", "Atendemos Unimed Odonto e Odontoprev, Rafael. Qual é o seu?", 95),
+    ], { facts: ["Perguntou sobre convênio"], nextAction: "Aguardar a resposta sobre o convênio." }),
+    conversation("juliana", "Juliana Prado", "+55 51 99107-3358", "hot", 84, [
+      message("j1", "lead", "Quebrei um dente agora, consigo atendimento hoje?", 180),
+      message("j2", "operator", "Sinto muito, Juliana! Já chamei a recepção para encaixar você hoje.", 179),
+    ], { automationEnabled: false, handoff: true, facts: ["Urgência: dente quebrado"], nextAction: "Recepção encaixar hoje." }),
+    conversation("pedro", "Pedro Lima", "+55 51 99655-2093", "cold", 35, [
+      message("p1", "lead", "Vocês abrem sábado?", 1440),
+      message("p2", "operator", "Abrimos, Pedro! Sábado das 8h às 12h.", 1440),
+    ], { facts: ["Perguntou o horário"], nextAction: "Nenhuma ação agora." }),
+    conversation("marina", "Marina Costa", "+55 51 98213-6620", "warm", 62, [
+      message("m1", "lead", "Queria remarcar minha limpeza de quinta", 2900),
+      message("m2", "operator", "Claro, Marina! Remarquei para segunda às 15h. Até lá!", 2899),
+    ], { facts: ["Remarcou a limpeza"], nextAction: "Lembrar na véspera." }),
+  ]
+}
+
+let inbox = freshInbox()
+const inboxListeners = new Set<() => void>()
+const changed = () => inboxListeners.forEach((listener) => listener())
+export const demoInbox = {
+  get: () => inbox,
+  subscribe(listener: () => void) { inboxListeners.add(listener); return () => { inboxListeners.delete(listener) } },
+  reset() { inbox = freshInbox(); changed() },
+}
+function updateConversation(id: string, change: (item: InboxConversationDTO) => InboxConversationDTO) {
+  inbox = inbox.map((item) => item.id === id ? change(item) : item); changed()
+}
+
+const clinic = templates.find((item) => item.id === "clinic")!.build()
+const flows: ServerFlow[] = [
+  { id: "demo-flow-clinic", name: "Agendamento da clínica", enabled: false, version: 3, updated_at: minutesAgo(60 * 26), definition: clinic.definition, blocks: clinic.definition.nodes.length },
+  { id: "demo-flow-urgency", name: "Urgência fora do horário", enabled: true, version: 5, updated_at: minutesAgo(60 * 72), definition: { nodes: [], edges: [] }, blocks: 6 },
+]
+const firstOf = (type: string) => clinic.definition.nodes.find((node) => node.type === type)
+
 type Json = Record<string, unknown> | unknown[]
 
 /** Gates the tour opens at the right moment (e.g. the search finishes when Kiara says "Encontrei!"). */
@@ -115,6 +180,37 @@ async function answer(path: string, method: string, body: Record<string, unknown
   const flow = path.match(/^\/api\/automation\/flows\/([^/]+)$/)
   if (flow && method === "PUT") return [200, { id: decodeURIComponent(flow[1]), name: body.name, ...(body.definition as object), enabled: body.enabled, next_run_at: null, version: 1, updatedAt: now }]
   if (path === "/api/approvals") return [200, { items: [] }]
+  const thread = path.match(/^\/api\/inbox\/([^/]+)\/(read|automation|messages)$/)
+  if (thread) {
+    const [, id, kind] = thread
+    if (kind === "read") updateConversation(id, (item) => ({ ...item, unread: 0 }))
+    if (kind === "automation") updateConversation(id, (item) => ({ ...item, automationEnabled: Boolean(body.enabled) }))
+    if (kind === "messages") {
+      await pause(700)
+      const sent = message(`sent-${Date.now()}`, "operator", String(body.text ?? ""), 0)
+      updateConversation(id, (item) => ({ ...item, messages: [...item.messages, sent], excerpt: sent.text, time: sent.time, lastAt: sent.at }))
+      return [200, { status: "sent" }]
+    }
+    return [200, { ok: true }]
+  }
+  if (path === "/api/attendance/flows" && method === "GET") return [200, { items: flows }]
+  const flowPath = path.match(/^\/api\/attendance\/flows\/([^/]+)$/)
+  if (flowPath) {
+    const flow = flows.find((item) => item.id === flowPath[1]) ?? flows[0]
+    return [200, method === "PUT" ? { ...flow, enabled: Boolean(body.enabled) } : flow]
+  }
+  if (path === "/api/attendance/settings") return [200, { queues: [{ id: "recepcao", name: "Recepção", description: "Agenda e confirmações" }], hours: { days: [1, 2, 3, 4, 5, 6], start: "08:00", end: "19:00" } }]
+  if (path === "/api/attendance/overview") return [200, { counts: { waiting: 4, handoff: 1, done: 23 }, queues: { Recepção: 1 }, items: [] }]
+  if (path === "/api/attendance/simulate") {
+    await pause(900)
+    const text = String(body.text ?? "").toLowerCase()
+    const menu = firstOf("menu"), ask = clinic.definition.nodes.find((node) => node.type === "collect")
+    if (text.includes("agendar")) return [200, { state: { status: "waiting", node: ask?.id }, effects: [{ type: "send", text: "Qual o nome completo do paciente?" }] }]
+    return [200, { state: { status: "waiting", node: menu?.id, timeout_at: null }, effects: [
+      { type: "send", text: "Olá! Aqui é a assistente da clínica." },
+      { type: "send", text: "Como posso ajudar?", menu: { body: "Como posso ajudar?", options: ["Agendar consulta", "Remarcar ou cancelar", "Valores e convênios", "Falar com a recepção"] } },
+    ] }]
+  }
   // Anything else: an empty, successful answer. Writes never reach the server during the tour.
   return [200, method === "GET" ? { items: [] } : { ok: true }]
 }

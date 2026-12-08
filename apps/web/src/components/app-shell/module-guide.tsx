@@ -7,12 +7,16 @@ import { ArrowLeft, ArrowRight, Blocks, Building2, Cable, CircleHelp, Clock3, Fi
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { guideForPath } from "@/lib/module-guides"
+import { TourInvite } from "@/components/app-shell/welcome-tour"
 import { cn } from "@/lib/utils"
 
 const icons: Record<string, LucideIcon> = { Blocks, Building2, Cable, Clock3, FileBarChart, Headset, Inbox, ListChecks, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow }
 const OPEN_EVENT = "kiara:guide"
-/** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page). */
-const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads" }
+/** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page) and the first-visit invite. */
+const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads", whatsapp: "/tour/whatsapp", automation: "/tour/whatsapp" }
+const INVITES: Record<string, { title: string; text: string }> = {
+  "/tour/whatsapp": { title: "Quer me ver atendendo?", text: "Eu mesma mostro, nas telas de verdade, como atendo seus clientes no WhatsApp e passo para você o que precisa de você." },
+}
 
 /** Opens the current module's guide (from any "Como funciona" button). */
 export function openModuleGuide() {
@@ -32,15 +36,23 @@ export function ModuleGuide({ userId, previewPath }: { userId: string; /** Devel
   const [step, setStep] = useState(0)
   const key = guide ? `kiara-guide:v1:${userId}:${guide.id}` : ""
   const router = useRouter()
+  const tour = guide ? LIVE_TOURS[guide.id] : undefined
+  // One invite per demonstration (WhatsApp and its automatic answers share one).
+  const inviteKey = tour ? `kiara-guide:v1:${userId}:${tour}` : ""
+  const [invite, setInvite] = useState(false)
 
   useEffect(() => {
-    // KIARA Leads has the live demonstration instead (offered on the first visit, opened by "Como funciona").
-    if (!guide || LIVE_TOURS[guide.id]) return
+    if (!guide) return
+    // Modules with a live demonstration offer it instead of the guide; KIARA Leads is offered on the home screen.
+    const storeKey = tour ? inviteKey : key
+    if (tour && !INVITES[tour]) return
     let seen = true
-    try { seen = localStorage.getItem(key) === "done" } catch { /* storage blocked: do not insist */ }
+    try { seen = localStorage.getItem(storeKey) === "done" } catch { /* storage blocked: do not insist */ }
+    if (seen) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- first visit to a module opens its guide once
-    if (!seen) { setStep(0); setOpenId(guide.id) }
-  }, [guide, key])
+    if (tour) setInvite(true)
+    else { setStep(0); setOpenId(guide.id) }
+  }, [guide, key, tour, inviteKey])
 
   useEffect(() => {
     const reopen = () => {
@@ -58,6 +70,8 @@ export function ModuleGuide({ userId, previewPath }: { userId: string; /** Devel
     try { localStorage.setItem(key, "done") } catch { /* optional */ }
   }
 
+  if (invite && tour && INVITES[tour]) return <TourInvite open href={tour} {...INVITES[tour]}
+    onClose={() => { setInvite(false); try { localStorage.setItem(inviteKey, "done") } catch { /* optional */ } }} />
   if (!guide || openId !== guide.id) return null
   const current = guide.steps[step]
   const last = step === guide.steps.length - 1

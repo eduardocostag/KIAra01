@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 import { ArrowRight, Pause, Play, RotateCcw, SkipBack, SkipForward, Subtitles, Volume2, VolumeX, X } from "lucide-react"
 import { AppShell, ShellPathProvider } from "@/components/app-shell/app-shell"
 import { LeadsDashboard } from "@/components/app-shell/leads-dashboard"
@@ -11,11 +11,15 @@ import { InboxHub } from "@/components/app-shell/inbox-hub"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Routines } from "@/components/automation/routines"
 import { HunterClient } from "@/app/(app)/app/(leads-module)/hunter/hunter-client"
+import { WhatsAppInbox } from "@/components/app-shell/whatsapp-inbox"
+import { AttendanceHome } from "@/components/attendance/attendance-home"
+import { FlowEditor } from "@/components/attendance/flow-editor"
 import { KiaraParticles, type KiaraMood } from "@/components/brand/kiara-particles"
 import { burst } from "@/components/fx/fx"
-import { DemoGates, demoEntries, installDemoApi } from "./demo-api"
+import { DemoGates, demoEntries, demoInbox, installDemoApi } from "./demo-api"
 import { TourSound } from "./tour-sound"
 import leadsTour from "./tours/leads.json"
+import whatsappTour from "./tours/whatsapp.json"
 import "./tour.css"
 
 type Step = {
@@ -24,15 +28,27 @@ type Step = {
   action?: "spot" | "click" | "type" | "release"; value?: string; at?: "start" | "end"
   go?: string; wait?: string; gate?: string; close?: boolean
 }
-type Tour = { id: string; title: string; module: string; finish: { label: string; href: string }; steps: Step[] }
+type Tour = {
+  id: string; title: string; module: string; finish: { label: string; href: string }; steps: Step[]
+  /** Opening card: the person's first name goes before `headline`. */
+  opening?: { headline: string; sub: string }
+}
 type Voice = Record<string, { src: string; duration: number; words: { w: string; s: number; e: number }[] }>
 type Rect = { x: number; y: number; w: number; h: number }
 
-const TOURS: Record<string, Tour> = { leads: leadsTour as Tour }
+const TOURS: Record<string, Tour> = { leads: leadsTour as Tour, whatsapp: whatsappTour as Tour }
 const SCENE_PATH: Record<string, string> = { intro: "/app/leads", dashboard: "/app/leads", hunter: "/app/hunter", fila: "/app/fila", contatos: "/app/pipeline", rotinas: "/app/automation", outro: "/app/leads" }
 const CINEMA = new Set(["intro", "outro"])
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** KIARA WhatsApp screens: they bring their own full-height shell; the conversations follow the demo store. */
+function WhatsAppScene({ name }: { name: string }) {
+  const conversations = useSyncExternalStore(demoInbox.subscribe, demoInbox.get, demoInbox.get)
+  if (name === "flows") return <AttendanceHome />
+  if (name === "editor") return <FlowEditor flowId="demo-flow-clinic" />
+  return <WhatsAppInbox conversations={conversations} canSend official />
+}
 
 function Scene({ name }: { name: string }) {
   if (name === "hunter") return <HunterClient />
@@ -270,6 +286,7 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
     const run = ++runRef.current
     const alive = () => runRef.current === run
     const current = tour.steps[index]
+    let typing: Promise<void> | null = null
     void (async () => {
       if (current.close) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       if (current.scene !== scene) {
@@ -295,7 +312,7 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
         sound().whoosh(0.8)
         await hold(700, alive)
         if (!alive()) return
-        if (element && current.action === "type" && current.value) void typeInto(element, current.value, alive)
+        if (element && current.action === "type" && current.value) typing = typeInto(element, current.value, alive)
         if (current.action === "release" && current.gate) gates.release(current.gate)
         if (element && current.action === "click" && current.at === "start") click(element)
         // The click opens a window (e.g. the proposal): the spotlight moves onto it.
@@ -311,7 +328,9 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
         }
       }
       await say(current.id, alive)
-      if (!current.say) await hold(current.value ? current.value.length * 80 + 500 : 600, alive)
+      // The next step may press a button that only works once the text is complete.
+      if (typing) await typing
+      await hold(current.say ? 0 : 600, alive)
       if (!alive()) return
       const element = targetRef.current
       if (element && current.action === "click" && current.at !== "start") { click(element); await hold(350, alive) }
@@ -329,7 +348,7 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
     // Unlock the voice player inside the tap (phones block sound that starts later).
     const audio = audioRef.current
     if (audio) { audio.muted = true; void audio.play().catch(() => undefined).finally(() => { audio.pause(); audio.muted = muted }) }
-    gates.reset(); setIndex(0); setScene("intro"); place(null, true); setPhase("playing")
+    gates.reset(); demoInbox.reset(); setIndex(0); setScene("intro"); place(null, true); setPhase("playing")
   }
   const togglePause = useCallback(() => {
     if (phase === "playing") { pausedRef.current = true; audioRef.current?.pause(); setPhase("paused") }
@@ -376,7 +395,8 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
   return <ShellPathProvider value={SCENE_PATH[scene] ?? "/app/leads"}>
     <div className={`kt-root ${cinema || phase === "ready" ? "kt-cinema" : ""}`}>
       <div className="kt-stage" aria-hidden="true">
-        {installed ? <AppShell previewModule={tour.module}><div key={scene} className="kt-scene"><Scene name={scene} /></div></AppShell> : null}
+        {installed ? tour.id === "whatsapp" ? <div key={scene} className="kt-scene"><WhatsAppScene name={scene} /></div>
+          : <AppShell previewModule={tour.module}><div key={scene} className="kt-scene"><Scene name={scene} /></div></AppShell> : null}
       </div>
 
       {/* Everything below belongs to the tour itself. */}
@@ -399,8 +419,8 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
 
         {phase === "ready" ? <section className="kt-opening" aria-labelledby="kt-title">
           <p className="kt-eyebrow">Ao vivo · 2 minutos · com voz</p>
-          <h1 id="kt-title">{firstName ? `${firstName}, conheça a Kiara` : "Conheça a Kiara"}</h1>
-          <p className="kt-sub">Eu mesma vou te mostrar, nas telas de verdade, como encontro clientes e cuido de cada um até o fechamento.</p>
+          <h1 id="kt-title">{tour.opening ? (firstName ? `${firstName}, ${tour.opening.headline}` : tour.opening.headline.replace(/^./, (letter) => letter.toUpperCase())) : firstName ? `${firstName}, conheça a Kiara` : "Conheça a Kiara"}</h1>
+          <p className="kt-sub">{tour.opening?.sub ?? "Eu mesma vou te mostrar, nas telas de verdade, como encontro clientes e cuido de cada um até o fechamento."}</p>
           <div className="kt-actions">
             <button type="button" className="kt-primary" onClick={start}><Play className="size-5" aria-hidden="true" />Começar</button>
             <button type="button" className="kt-ghost" onClick={() => { setMuted(true); start() }}><VolumeX className="size-4" aria-hidden="true" />Sem som</button>

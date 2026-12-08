@@ -1,0 +1,167 @@
+{
+  "id": "whatsapp",
+  "title": "KIARA WhatsApp",
+  "module": "/app/whatsapp",
+  "opening": {
+    "headline": "veja a Kiara atendendo",
+    "sub": "Eu mesma vou te mostrar como atendo seus clientes no WhatsApp oficial, de dia e de noite, e chamo você quando precisa."
+  },
+  "finish": {
+    "label": "Conectar meu WhatsApp",
+    "href": "/app/whatsapp"
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "scene": "intro",
+      "chapter": "Boas-vindas",
+      "say": "Agora, o WhatsApp. Eu atendo os seus clientes no número oficial da sua empresa, a qualquer hora, e te chamo só quando precisa de você."
+    },
+    {
+      "id": "lista",
+      "scene": "inbox",
+      "chapter": "Conversas",
+      "target": "ul[aria-label=Conversas]",
+      "action": "spot",
+      "say": "Aqui chegam todas as conversas. Quem escreve é atendido na hora, e já vira contato no seu CRM."
+    },
+    {
+      "id": "conversa",
+      "scene": "inbox",
+      "chapter": "Conversas",
+      "target": "[role=log]",
+      "action": "spot",
+      "say": "Olha a Carla: ela perguntou o valor do clareamento tarde da noite. Eu respondi com os seus preços e já ofereci um horário."
+    },
+    {
+      "id": "leitura",
+      "scene": "inbox",
+      "chapter": "Leitura do cliente",
+      "target": "button[aria-label='Detalhes do contato']",
+      "action": "click",
+      "at": "start",
+      "wait": "[role=dialog]",
+      "say": "E eu leio cada conversa: digo se o cliente está quente, o que ele quer e qual é o próximo passo."
+    },
+    {
+      "id": "assumir",
+      "scene": "inbox",
+      "chapter": "Você no controle",
+      "close": true,
+      "target": "button",
+      "text": "Assumir conversa",
+      "action": "click",
+      "at": "start",
+      "say": "Quer falar você mesmo? Um toque em Assumir conversa, e eu paro de responder."
+    },
+    {
+      "id": "responder",
+      "scene": "inbox",
+      "chapter": "Você no controle",
+      "target": "#wa-reply",
+      "action": "type",
+      "value": "Carla, aqui é a Dra. Paula! Tenho amanhã às 10h para você. Pode ser?",
+      "say": "Você responde daqui mesmo, e a mensagem sai do número oficial da sua empresa."
+    },
+    {
+      "id": "enviar",
+      "scene": "inbox",
+      "chapter": "Você no controle",
+      "target": "button[aria-label='Enviar resposta']",
+      "action": "click",
+      "at": "start",
+      "say": "Pronto. Fica tudo no histórico do cliente."
+    },
+    {
+      "id": "go-fluxos",
+      "scene": "inbox",
+      "chapter": "Respostas automáticas",
+      "target": "a[href='/app/atendimento']",
+      "within": "aside",
+      "action": "click",
+      "go": "flows",
+      "say": "Agora, as respostas automáticas: menus e fluxos que atendem sozinhos."
+    },
+    {
+      "id": "modelos",
+      "scene": "flows",
+      "chapter": "Respostas automáticas",
+      "target": "section[aria-labelledby=novo-fluxo]",
+      "action": "spot",
+      "say": "Você escolhe um modelo pronto, como suporte, agendamento de clínica ou atendimento com inteligência artificial. Ou monta do zero."
+    },
+    {
+      "id": "abrir",
+      "scene": "flows",
+      "chapter": "Respostas automáticas",
+      "target": "section[aria-labelledby=meus-fluxos] a",
+      "text": "Abrir",
+      "action": "click",
+      "go": "editor",
+      "say": "Vou abrir o fluxo de agendamento da clínica."
+    },
+    {
+      "id": "blocos",
+      "scene": "editor",
+      "chapter": "Fluxo",
+      "target": "[data-tour=flow-canvas]",
+      "action": "spot",
+      "say": "Cada bloco é um passo da conversa: boas-vindas, menu de opções, nome e dia do paciente, e a passagem para a recepção, com tudo anotado."
+    },
+    {
+      "id": "testar",
+      "scene": "editor",
+      "chapter": "Teste",
+      "target": "button",
+      "text": "Testar",
+      "action": "click",
+      "at": "start",
+      "wait": "[role=dialog] input",
+      "say": "Antes de ligar, você testa como se fosse o cliente."
+    },
+    {
+      "id": "cliente",
+      "scene": "editor",
+      "chapter": "Teste",
+      "target": "input[aria-label='Mensagem do cliente']",
+      "action": "type",
+      "value": "Oi, quero marcar uma consulta"
+    },
+    {
+      "id": "cliente-envia",
+      "scene": "editor",
+      "chapter": "Teste",
+      "target": "button[aria-label=Enviar]",
+      "within": "[role=dialog]",
+      "action": "click",
+      "at": "start",
+      "say": "Eu respondo na hora, com o menu da clínica, e o bloco que está atendendo acende no fluxo."
+    },
+    {
+      "id": "opcao",
+      "scene": "editor",
+      "chapter": "Teste",
+      "target": "[aria-label='Tocar numa opção'] button",
+      "text": "Agendar consulta",
+      "action": "click",
+      "at": "start",
+      "say": "O cliente toca numa opção, e eu sigo o caminho certo, perguntando só o que falta."
+    },
+    {
+      "id": "ligar",
+      "scene": "editor",
+      "chapter": "Ligar",
+      "close": true,
+      "target": "button[role=switch]",
+      "action": "click",
+      "at": "start",
+      "say": "Gostou? Um toque, e o fluxo começa a atender no seu WhatsApp."
+    },
+    {
+      "id": "outro",
+      "scene": "outro",
+      "chapter": "Sua vez",
+      "say": "É isso! Conecte o WhatsApp oficial da sua empresa em cinco passos, e eu começo a atender hoje mesmo."
+    }
+  ]
+}

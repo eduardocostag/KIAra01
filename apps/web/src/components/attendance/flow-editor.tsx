@@ -136,7 +136,7 @@ export function FlowEditor({ flowId }: { flowId: string }) {
   return <ImmersiveShell label="Respostas automáticas" sidebar={(close) => <AttendanceNav onNavigate={close} />} topBar={topBar}>
     {loadError ? <p role="alert" className="m-6 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">{loadError}</p>
       : !flow ? <p className="m-6 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Abrindo o fluxo…</p>
-        : <div ref={areaRef} className="relative flex min-h-0 flex-1">
+        : <div ref={areaRef} data-tour="flow-canvas" className="relative flex min-h-0 flex-1">
           <AttendanceCanvas definition={flow.definition} onChange={change} view={view} onViewChange={setView} selectedId={selectedId} onSelect={setSelectedId} onOpen={setOpenId} liveId={liveId} />
           <div className="absolute left-3 top-3 z-10 flex flex-col gap-2">
             <Button onClick={() => setPickerOpen((open) => !open)} aria-expanded={pickerOpen} className="self-start shadow-lg"><Plus />Adicionar bloco</Button>
