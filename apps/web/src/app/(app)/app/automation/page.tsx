@@ -12,7 +12,7 @@ export default async function AutomationPage() {
   return <div className="mx-auto w-full max-w-5xl space-y-6">
     <header>
       <h1 className="text-3xl font-medium tracking-tight">Rotinas</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Ligue o que a Kiara faz por você. Ela prepara as mensagens, você revisa e envia.</p>
+      <p className="mt-1 text-sm text-muted-foreground">A Kiara prepara, você só aperta enviar.</p>
     </header>
     <Routines entries={entries} hasWhatsApp={modules.includes("whatsapp")} />
   </div>

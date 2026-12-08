@@ -4,6 +4,9 @@ import { WhatsAppInbox, WhatsAppSectionShell } from "@/components/app-shell/what
 import { AppShell } from "@/components/app-shell/app-shell"
 import { InboxHub } from "@/components/app-shell/inbox-hub"
 import { notFound } from "next/navigation"
+import { Routines } from "@/components/automation/routines"
+import type { ServerFlow } from "@/lib/automation/server"
+import type { PipelineEntry } from "@/lib/api/pipeline"
 import { ApprovalPortal } from "@/components/marketing/approval-portal"
 import { MarketingWorkspace } from "@/components/marketing/marketing-workspace"
 import { ReportEditor } from "@/components/marketing/report-editor"
@@ -105,6 +108,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
     ]
     const setup = view === "empty" ? EMPTY_SETUP : { ...EMPTY_SETUP, niche: "odontologia", services: [{ name: "Avaliação", price: "R$ 100" }, { name: "Clareamento", price: "a partir de R$ 900" }, { name: "Implante", price: "" }], hours: "Seg. a sex., 8h às 18h" }
     return <WhatsAppSectionShell title="Seu negócio e preços" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
+  }
+  if (workspace === "rotinas") {
+    const now = new Date().toISOString()
+    const flow = (kind: string, time: string): ServerFlow => ({ id: `rotina-${kind}`, name: kind, enabled: true, version: 1, next_run_at: null, updatedAt: 0, edges: [],
+      nodes: [{ id: "start", type: "trigger.schedule", x: 0, y: 0, config: { time } }, { id: "drafts", type: "crm.drafts", x: 0, y: 0, config: { limit: 10 } }] })
+    const ask = (id: string, lead: string, motivo: string, text: string, to: string) => ({ id, kind: "whatsapp", title: lead, status: "pending" as const, note: null, version: 1, flow_name: null,
+      created_at: now, decided_at: null, payload: { lead, motivo, text, to } })
+    const lead = (id: string, name: string, temperature: "hot" | "warm" | "cold", recommendation: string) => ({ id, stage: "contacted", next_action: null, version: 1, updated_at: now,
+      qualification: { score: 70, temperature, recommendation }, consumer: { id, display_name: name, instagram_username: null } }) as unknown as PipelineEntry
+    const entries = view === "empty" ? [] : [lead("1", "Sublime Pizzaria", "hot", "Pediu orçamento: responder hoje com valores."), lead("2", "Clínica Sorriso", "warm", "Quer saber prazos, mande um exemplo."), lead("3", "Auto Center Sul", "cold", "Disse que agora não é o momento.")]
+    const ready = view === "empty" ? [] : [ask("a", "Padaria Pão Quente", "Follow-up", "Oi! A ideia para a Padaria Pão Quente leva um minuto para ler e não tem compromisso. Se não for o momento, me avisa que eu não insisto.", "51991530226"),
+      ask("b", "Studio Bella", "Primeira mensagem", "Oi, tudo bem? Vi o Studio Bella no Google Maps com nota 4,9 e reparei que não aparece um site de vocês. Quer que eu te mostre como ficaria? Aqui é Eduardo.", "51998887766"),
+      ask("c", "Contabilidade Alfa", "Retomar negociação", "Oi! Conseguiram olhar a proposta? Posso ajustar o que precisar.", "5132764240")]
+    return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-5xl space-y-6"><header><h1 className="text-3xl font-medium tracking-tight">Rotinas</h1><p className="mt-1 text-sm text-muted-foreground">A Kiara prepara, você só aperta enviar.</p></header>
+      <Routines entries={entries} hasWhatsApp preview={{ flows: view === "empty" ? [] : [flow("follow-up", "09:00"), flow("first-contact", "11:00")], ready }} /></div></AppShell>
   }
   if (workspace === "simulador") return <SdrSimulator />
   if (workspace === "wa-official") return <div className="mx-auto w-full max-w-lg p-6"><WhatsAppOfficialPanel /></div>

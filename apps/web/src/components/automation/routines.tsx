@@ -1,10 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useState } from "react"
-import { Check, Flame, LoaderCircle, MessageCircle, RefreshCw, Send, Sparkles, X } from "lucide-react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
+import { Check, CheckCheck, Clock3, Flame, Handshake, LoaderCircle, MessageCircle, Pencil, Phone, RefreshCw, Repeat2, RotateCcw, Send, Snowflake, Sparkles, Sun, Trophy, UsersRound, X, Zap, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { CountUp, burst } from "@/components/fx/fx"
 import type { ActionRequest } from "@/components/approvals/approval-center"
 import { whatsappLink } from "@/lib/api/growth"
 import { leadDisplayName, type PipelineEntry } from "@/lib/api/pipeline"
@@ -15,24 +16,25 @@ import { cn } from "@/lib/utils"
 type Kind = "first_contact" | "follow_up" | "reactivation"
 type Audience = "won" | "negotiating" | "active"
 
-const ROUTINES: { kind: Kind; title: string; text: string }[] = [
-  { kind: "follow_up", title: "Follow-up", text: "Quem não respondeu recebe um novo contato no dia certo, até 3 vezes." },
-  { kind: "first_contact", title: "Primeira mensagem", text: "Leads novos ganham a primeira mensagem pronta." },
-  { kind: "reactivation", title: "Retomar negociações", text: "Negociações paradas há 7 dias ou mais voltam a andar." },
+const ROUTINES: { kind: Kind; title: string; hint: string; icon: LucideIcon; color: string }[] = [
+  { kind: "follow_up", title: "Follow-up", hint: "Quem não respondeu", icon: Repeat2, color: "#38bdf8" },
+  { kind: "first_contact", title: "Primeira mensagem", hint: "Leads novos", icon: Send, color: "#34d399" },
+  { kind: "reactivation", title: "Retomar", hint: "Paradas há 7 dias", icon: RotateCcw, color: "#fbbf24" },
 ]
-const AUDIENCES: { id: Audience; label: string }[] = [
-  { id: "won", label: "Clientes" },
-  { id: "negotiating", label: "Em negociação" },
-  { id: "active", label: "Todos os contatos" },
+const AUDIENCES: { id: Audience; label: string; icon: LucideIcon }[] = [
+  { id: "won", label: "Clientes", icon: Trophy },
+  { id: "negotiating", label: "Negociando", icon: Handshake },
+  { id: "active", label: "Todos", icon: UsersRound },
 ]
 const TIMES = ["08:00", "09:00", "11:00", "14:00", "17:00"]
-const temperature: Record<string, { label: string; className: string }> = {
-  hot: { label: "Quente", className: "bg-rose-500/15 text-rose-300" },
-  warm: { label: "Morno", className: "bg-amber-400/15 text-amber-300" },
-  cold: { label: "Frio", className: "bg-sky-400/15 text-sky-300" },
+const TEMPERATURE: Record<string, { label: string; icon: LucideIcon; color: string; fx: string }> = {
+  hot: { label: "Quente", icon: Flame, color: "#fb7185", fx: "fx-hot" },
+  warm: { label: "Morno", icon: Sun, color: "#fbbf24", fx: "fx-hot fx-warm" },
+  cold: { label: "Frio", icon: Snowflake, color: "#38bdf8", fx: "fx-hot fx-cold" },
 }
 
 const routineId = (kind: string) => `rotina-${kind.replace("_", "-")}`
+const initials = (name: string) => name.replace(/^@/, "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?"
 
 function routineFlow(kind: Kind | "customers", config: { time?: string; limit: number; audience?: Audience; note?: string }): Workflow {
   const title = ROUTINES.find((item) => item.kind === kind)?.title ?? "Mensagem para clientes"
@@ -54,14 +56,34 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T
 }
 
-function Toggle({ on, busy, onChange, label }: { on: boolean; busy: boolean; onChange: () => void; label: string }) {
+function IconBubble({ icon: Icon, color, size = "md", glow = false }: { icon: LucideIcon; color: string; size?: "md" | "lg"; glow?: boolean }) {
+  return <span className={cn("grid shrink-0 place-items-center rounded-2xl", size === "lg" ? "size-12" : "size-10")}
+    style={{ background: `color-mix(in oklab, ${color} 18%, transparent)`, color, boxShadow: glow ? `0 0 28px -6px ${color}` : undefined }}>
+    <Icon className={size === "lg" ? "size-6" : "size-5"} aria-hidden="true" />
+  </span>
+}
+
+function Stat({ icon, color, value, label, index }: { icon: LucideIcon; color: string; value: number; label: string; index: number }) {
+  return <div style={{ "--i": index } as CSSProperties} className="fx-rise fx-spot flex flex-col items-start gap-2 rounded-2xl border bg-card p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+    <IconBubble icon={icon} color={color} size="lg" glow={value > 0} />
+    <div className="min-w-0">
+      <CountUp value={value} className="block text-3xl font-semibold leading-none tabular-nums" />
+      <p className="mt-1 text-[11px] leading-tight text-muted-foreground sm:text-xs">{label}</p>
+    </div>
+  </div>
+}
+
+function Toggle({ on, busy, onChange, label, color }: { on: boolean; busy: boolean; onChange: () => void; label: string; color: string }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} onClick={onChange}
-    className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60", on ? "bg-emerald-500" : "bg-muted")}>
-    <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
+    className="relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60" style={{ background: on ? color : "var(--muted)" }}>
+    <span className={cn("absolute top-1 grid size-5 place-items-center rounded-full bg-white shadow transition-all", on ? "left-6" : "left-1")}>
+      {busy ? <LoaderCircle className="size-3 animate-spin text-neutral-500" aria-hidden="true" /> : null}
+    </span>
   </button>
 }
 
-function RoutineCard({ kind, title, text, flow, onSaved }: { kind: Kind; title: string; text: string; flow?: ServerFlow; onSaved: (flow: ServerFlow) => void }) {
+function RoutineCard({ routine, flow, index, onSaved }: { routine: typeof ROUTINES[number]; flow?: ServerFlow; index: number; onSaved: (flow: ServerFlow) => void }) {
+  const ref = useRef<HTMLLIElement>(null)
   const drafts = flow?.nodes.find((node) => node.type === "crm.drafts")
   const schedule = flow?.nodes.find((node) => node.type === "trigger.schedule")
   const [time, setTime] = useState(String(schedule?.config.time ?? "09:00"))
@@ -73,39 +95,46 @@ function RoutineCard({ kind, title, text, flow, onSaved }: { kind: Kind; title: 
   async function save(enabled: boolean, next: { time?: string; limit?: number } = {}) {
     setBusy(true); setError("")
     try {
-      onSaved(await saveServerFlow(routineFlow(kind, { time: next.time ?? time, limit: next.limit ?? limit }), enabled))
+      onSaved(await saveServerFlow(routineFlow(routine.kind, { time: next.time ?? time, limit: next.limit ?? limit }), enabled))
+      if (enabled && !on) burst(ref.current, routine.color, 18)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível salvar.")
     } finally { setBusy(false) }
   }
 
-  return <li className="space-y-3 rounded-xl border bg-card p-4">
-    <div className="flex items-start gap-3">
+  const select = "h-7 rounded-lg border-0 bg-background/70 px-1.5 text-xs font-medium text-foreground outline-none"
+  return <li ref={ref} style={{ "--i": index, borderColor: on ? `color-mix(in oklab, ${routine.color} 45%, transparent)` : undefined,
+    background: on ? `linear-gradient(160deg, color-mix(in oklab, ${routine.color} 12%, transparent), transparent 70%)` : undefined } as CSSProperties}
+    className={cn("fx-rise relative flex flex-col gap-4 rounded-2xl border bg-card p-4 transition-colors", !on && "opacity-80")}>
+    <div className="flex items-center gap-3">
+      <IconBubble icon={routine.icon} color={on ? routine.color : "#94a3b8"} glow={on} />
       <div className="min-w-0 flex-1">
-        <p className="font-medium">{title}</p>
-        <p className="text-sm text-muted-foreground">{text}</p>
+        <p className="font-semibold leading-tight">{routine.title}</p>
+        <p className="text-xs text-muted-foreground">{routine.hint}</p>
       </div>
-      <Toggle on={on} busy={busy} label={`${on ? "Desligar" : "Ligar"} ${title}`} onChange={() => void save(!on)} />
+      <Toggle on={on} busy={busy} color={routine.color} label={`${on ? "Desligar" : "Ligar"} ${routine.title}`} onChange={() => void save(!on)} />
     </div>
-    {on ? <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <span>Dias úteis às</span>
-      <select value={time} disabled={busy} onChange={(event) => { setTime(event.target.value); void save(true, { time: event.target.value }) }}
-        className="h-8 rounded-lg border bg-background px-2 text-foreground">{TIMES.map((item) => <option key={item}>{item}</option>)}</select>
-      <span>até</span>
-      <select value={limit} disabled={busy} onChange={(event) => { setLimit(Number(event.target.value)); void save(true, { limit: Number(event.target.value) }) }}
-        className="h-8 rounded-lg border bg-background px-2 text-foreground">{[5, 10, 20].map((item) => <option key={item} value={item}>{item}</option>)}</select>
-      <span>mensagens</span>
-      {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
-    </div> : null}
+    {on ? <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Clock3 className="size-3.5" aria-hidden="true" />
+      <select aria-label="Horário" value={time} disabled={busy} className={select}
+        onChange={(event) => { setTime(event.target.value); void save(true, { time: event.target.value }) }}>{TIMES.map((item) => <option key={item}>{item}</option>)}</select>
+      <span aria-hidden="true">·</span>
+      <select aria-label="Quantas mensagens" value={limit} disabled={busy} className={select}
+        onChange={(event) => { setLimit(Number(event.target.value)); void save(true, { limit: Number(event.target.value) }) }}>{[5, 10, 20].map((item) => <option key={item} value={item}>{item} msgs</option>)}</select>
+      <span className="ml-auto">dias úteis</span>
+    </div> : <p className="text-xs text-muted-foreground">Desligada</p>}
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
   </li>
 }
 
-function ReadyMessage({ item, onDone }: { item: ActionRequest; onDone: (id: string) => void }) {
+function ReadyMessage({ item, index, onDone }: { item: ActionRequest; index: number; onDone: (id: string) => void }) {
+  const ref = useRef<HTMLLIElement>(null)
   const [text, setText] = useState(String(item.payload.text ?? ""))
+  const [editing, setEditing] = useState(false)
+  const [opened, setOpened] = useState(false)
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
-  const [opened, setOpened] = useState(false)
+  const name = String(item.payload.lead ?? "Lead")
   const link = whatsappLink(text, null, String(item.payload.to ?? ""))
 
   async function decide(decision: "done" | "reject") {
@@ -117,66 +146,94 @@ function ReadyMessage({ item, onDone }: { item: ActionRequest; onDone: (id: stri
       if (decision === "done" && typeof item.payload.pipeline_entry_id === "string") {
         await call("/api/sales/activities", { method: "POST", body: JSON.stringify({ pipeline_entry_id: item.payload.pipeline_entry_id, channel: "whatsapp", status: "sent", body: text, follow_up_hours: 48 }) }).catch(() => undefined)
       }
-      onDone(item.id)
+      if (decision === "done") burst(ref.current, "#34d399", 22)
+      setTimeout(() => onDone(item.id), decision === "done" ? 350 : 0)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível registrar.")
       setBusy("")
     }
   }
 
-  return <li className="space-y-2 rounded-xl border bg-card p-4">
-    <p className="flex flex-wrap items-baseline gap-x-2 text-sm"><span className="font-medium">{String(item.payload.lead ?? "Lead")}</span><span className="text-xs text-muted-foreground">{String(item.payload.motivo ?? "")}</span></p>
-    <Textarea value={text} onChange={(event) => setText(event.target.value.slice(0, 1500))} rows={3} aria-label={`Mensagem para ${String(item.payload.lead ?? "o lead")}`} />
-    <div className="flex flex-wrap gap-2">
-      {link ? <Button asChild size="sm" className="bg-emerald-600 text-white hover:bg-emerald-500">
+  return <li ref={ref} style={{ "--i": index } as CSSProperties} className="fx-rise flex flex-col gap-3 rounded-2xl border bg-card p-4">
+    <div className="flex items-center gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-sm font-semibold text-emerald-300">{initials(name)}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{name}</p>
+        <p className="truncate text-xs text-muted-foreground">{String(item.payload.motivo ?? "")}</p>
+      </div>
+      <button type="button" onClick={() => setEditing((value) => !value)} aria-label={editing ? "Fechar edição" : "Editar mensagem"}
+        className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
+        {editing ? <Check className="size-4" /> : <Pencil className="size-4" />}
+      </button>
+    </div>
+    {editing ? <Textarea value={text} autoFocus onChange={(event) => setText(event.target.value.slice(0, 1500))} rows={4} aria-label={`Mensagem para ${name}`} />
+      : <p className="relative ml-2 whitespace-pre-line rounded-2xl rounded-tl-sm bg-emerald-900/35 px-3.5 py-2.5 text-sm leading-relaxed text-emerald-50/90 ring-1 ring-emerald-400/15">{text}</p>}
+    <div className="mt-auto flex items-center gap-2">
+      {link && !opened ? <Button asChild className="h-10 flex-1 bg-emerald-500 font-semibold text-emerald-950 hover:bg-emerald-400">
         <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}><MessageCircle aria-hidden="true" />Enviar no WhatsApp</a>
-      </Button> : null}
-      {opened || !link ? <Button size="sm" variant={link ? "outline" : "default"} disabled={Boolean(busy)} onClick={() => void decide("done")}><Check aria-hidden="true" />Enviei</Button> : null}
-      <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => void decide("reject")}><X aria-hidden="true" />Descartar</Button>
-      {busy ? <LoaderCircle className="size-4 animate-spin self-center text-muted-foreground" aria-hidden="true" /> : null}
+      </Button> : <Button className="h-10 flex-1 font-semibold" disabled={Boolean(busy)} onClick={() => void decide("done")}>
+        {busy === "done" ? <LoaderCircle className="animate-spin" /> : <CheckCheck />}{link ? "Enviei" : "Já enviei"}
+      </Button>}
+      {!link ? <Button asChild variant="outline" className="h-10"><a href={`tel:${String(item.payload.to ?? "").replace(/[^\d+]/g, "")}`}><Phone aria-hidden="true" />Ligar</a></Button> : null}
+      <Button variant="ghost" size="icon" className="size-10 text-muted-foreground" disabled={Boolean(busy)} onClick={() => void decide("reject")} aria-label={`Descartar mensagem para ${name}`}><X /></Button>
     </div>
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
   </li>
 }
 
 function CustomersMessage({ onQueued }: { onQueued: () => void }) {
+  const ref = useRef<HTMLElement>(null)
   const [audience, setAudience] = useState<Audience>("won")
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState("")
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
 
   async function prepare() {
-    setBusy(true); setStatus("")
+    setBusy(true); setStatus(null)
     try {
       const flow = routineFlow("customers", { limit: 20, audience, note: note.trim() })
       await saveServerFlow(flow, false)
       await runOnServer(flow.id)
-      setStatus("A Kiara está escrevendo uma mensagem para cada pessoa. Elas aparecem em Prontas para enviar em até 2 minutos.")
+      burst(ref.current, "#a78bfa", 20)
+      setStatus({ ok: true, text: "Escrevendo… aparecem em Prontas em até 2 min." })
+      setNote("")
       onQueued()
     } catch (cause) {
-      setStatus(cause instanceof Error ? cause.message : "Não foi possível preparar agora.")
+      setStatus({ ok: false, text: cause instanceof Error ? cause.message : "Não foi possível preparar agora." })
     } finally { setBusy(false) }
   }
 
-  return <section className="space-y-3 rounded-xl border bg-card p-4" aria-labelledby="clientes">
-    <div>
-      <h2 id="clientes" className="font-medium">Mensagem para clientes</h2>
-      <p className="text-sm text-muted-foreground">Uma novidade, promoção ou um oi. A Kiara escreve uma mensagem pessoal para cada um.</p>
+  return <section ref={ref} aria-labelledby="clientes" className="relative overflow-hidden rounded-2xl border bg-card p-5"
+    style={{ background: "radial-gradient(600px circle at 0% 0%, color-mix(in oklab, #a78bfa 16%, transparent), transparent 60%)" }}>
+    <div className="flex items-center gap-3">
+      <IconBubble icon={Sparkles} color="#a78bfa" size="lg" glow />
+      <div>
+        <h2 id="clientes" className="text-lg font-semibold leading-tight">Falar com seus clientes</h2>
+        <p className="text-xs text-muted-foreground">Uma mensagem pessoal para cada um</p>
+      </div>
     </div>
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Para quem">
-      {AUDIENCES.map((item) => <button key={item.id} type="button" role="radio" aria-checked={audience === item.id} onClick={() => setAudience(item.id)}
-        className={cn("h-8 rounded-full border px-3 text-sm", audience === item.id ? "border-primary bg-primary/15 text-foreground" : "text-muted-foreground hover:text-foreground")}>{item.label}</button>)}
+    <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Para quem">
+      {AUDIENCES.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="radio" aria-checked={audience === id} onClick={() => setAudience(id)}
+        className={cn("flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition-all",
+          audience === id ? "border-violet-400/60 bg-violet-400/15 text-foreground shadow-[0_0_24px_-10px_#a78bfa]" : "text-muted-foreground hover:bg-muted/40 hover:text-foreground")}>
+        <Icon className="size-5" aria-hidden="true" />{label}
+      </button>)}
     </div>
-    <Textarea value={note} onChange={(event) => setNote(event.target.value.slice(0, 500))} rows={2} placeholder="Sobre o quê? Ex.: 10% de desconto até sexta. Vazio = perguntar como estão." />
-    <Button size="sm" disabled={busy} onClick={() => void prepare()}>{busy ? <LoaderCircle className="animate-spin" /> : <Sparkles />}Preparar mensagens</Button>
-    {status ? <p role="status" className="text-xs text-muted-foreground">{status}</p> : null}
+    <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); void prepare() }}>
+      <input value={note} onChange={(event) => setNote(event.target.value.slice(0, 500))} aria-label="Assunto da mensagem"
+        placeholder="Assunto (ex.: 10% off até sexta) ou deixe vazio" className="h-11 min-w-0 flex-1 rounded-xl border bg-background/70 px-3 text-sm outline-none focus:border-violet-400/60" />
+      <Button type="submit" disabled={busy} className="h-11 bg-violet-500 px-4 font-semibold text-white hover:bg-violet-400">
+        {busy ? <LoaderCircle className="animate-spin" /> : <Zap />}<span className="hidden sm:inline">Preparar</span>
+      </Button>
+    </form>
+    {status ? <p role="status" className={cn("mt-2 text-xs", status.ok ? "text-violet-300" : "text-destructive")}>{status.text}</p> : null}
   </section>
 }
 
 /** Rotinas: what Kiara does every day with the leads, in plain switches. Messages are always sent by the person. */
-export function Routines({ entries, hasWhatsApp }: { entries: PipelineEntry[]; hasWhatsApp: boolean }) {
-  const [flows, setFlows] = useState<ServerFlow[] | null>(null)
-  const [ready, setReady] = useState<ActionRequest[] | null>(null)
+export function Routines({ entries, hasWhatsApp, preview }: { entries: PipelineEntry[]; hasWhatsApp: boolean; preview?: { flows: ServerFlow[]; ready: ActionRequest[] } }) {
+  const [flows, setFlows] = useState<ServerFlow[] | null>(preview?.flows ?? null)
+  const [ready, setReady] = useState<ActionRequest[] | null>(preview?.ready ?? null)
   const [loadError, setLoadError] = useState("")
   const [refreshing, setRefreshing] = useState(false)
 
@@ -189,11 +246,12 @@ export function Routines({ entries, hasWhatsApp }: { entries: PipelineEntry[]; h
   const refresh = () => { setRefreshing(true); void loadReady() }
 
   useEffect(() => {
+    if (preview) return
     listServerFlows().then(setFlows).catch(() => { setFlows([]); setLoadError("Não foi possível carregar as rotinas. Atualize a página.") })
     call<{ items: ActionRequest[] }>("/api/approvals?status=pending")
       .then((data) => setReady(data.items.filter((item) => item.kind === "whatsapp" && item.status === "pending")))
       .catch(() => setReady([]))
-  }, [])
+  }, [preview])
 
   function queued() {
     // The server writes the messages within a minute or two: look again a few times.
@@ -203,47 +261,64 @@ export function Routines({ entries, hasWhatsApp }: { entries: PipelineEntry[]; h
   const understood = entries
     .filter((entry) => entry.qualification && entry.qualification.temperature !== "unknown")
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-    .slice(0, 8)
+    .slice(0, 9)
+  const hot = understood.filter((entry) => entry.qualification?.temperature === "hot").length
+  const active = flows ? ROUTINES.filter((routine) => flows.find((flow) => flow.id === routineId(routine.kind))?.enabled).length : 0
 
   return <div className="space-y-8">
+    <div className="grid grid-cols-3 gap-3">
+      <Stat index={0} icon={MessageCircle} color="#34d399" value={ready?.length ?? 0} label="prontas para enviar" />
+      <Stat index={1} icon={Flame} color="#fb7185" value={hot} label="leads quentes" />
+      <Stat index={2} icon={Zap} color="#a78bfa" value={active} label="rotinas ligadas" />
+    </div>
+
     <section className="space-y-3" aria-labelledby="automaticas">
-      <h2 id="automaticas" className="text-sm font-medium text-muted-foreground">Todo dia a Kiara prepara</h2>
-      {flows === null ? <div className="fx-skeleton h-24 rounded-xl" /> : <ul className="grid gap-3 md:grid-cols-3">
-        {ROUTINES.map((routine) => <RoutineCard key={routine.kind} {...routine} flow={flows.find((flow) => flow.id === routineId(routine.kind))}
-          onSaved={(saved) => setFlows((current) => [...(current ?? []).filter((flow) => flow.id !== saved.id), saved])} />)}
-      </ul>}
+      <h2 id="automaticas" className="text-lg font-semibold">Piloto automático</h2>
+      {flows === null ? <div className="grid gap-3 md:grid-cols-3">{[0, 1, 2].map((key) => <div key={key} className="fx-skeleton h-28 rounded-2xl" />)}</div>
+        : <ul className="grid gap-3 md:grid-cols-3">
+          {ROUTINES.map((routine, index) => <RoutineCard key={routine.kind} routine={routine} index={index} flow={flows.find((flow) => flow.id === routineId(routine.kind))}
+            onSaved={(saved) => setFlows((current) => [...(current ?? []).filter((flow) => flow.id !== saved.id), saved])} />)}
+        </ul>}
       {loadError ? <p role="alert" className="text-sm text-destructive">{loadError}</p> : null}
     </section>
 
     <section className="space-y-3" aria-labelledby="prontas">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="prontas" className="text-sm font-medium text-muted-foreground">Prontas para enviar{ready?.length ? ` (${ready.length})` : ""}</h2>
-        <Button size="sm" variant="ghost" onClick={refresh} disabled={refreshing} aria-label="Atualizar mensagens prontas"><RefreshCw className={cn(refreshing && "animate-spin")} /></Button>
+      <div className="flex items-center gap-2">
+        <h2 id="prontas" className="text-lg font-semibold">Prontas para enviar</h2>
+        {ready?.length ? <span className="rounded-full bg-emerald-500 px-2 text-xs font-bold text-emerald-950">{ready.length}</span> : null}
+        <Button size="icon" variant="ghost" className="ml-auto size-8 text-muted-foreground" onClick={refresh} disabled={refreshing} aria-label="Atualizar"><RefreshCw className={cn(refreshing && "animate-spin")} /></Button>
       </div>
-      {ready === null ? <div className="fx-skeleton h-20 rounded-xl" />
-        : ready.length ? <ul className="grid gap-3 md:grid-cols-2">{ready.map((item) => <ReadyMessage key={item.id} item={item} onDone={(id) => setReady((current) => (current ?? []).filter((other) => other.id !== id))} />)}</ul>
-        : <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Nada esperando agora. Com uma rotina ligada, as mensagens aparecem aqui no horário escolhido. Você revisa e envia pelo seu WhatsApp.</p>}
+      {ready === null ? <div className="grid gap-3 md:grid-cols-2">{[0, 1].map((key) => <div key={key} className="fx-skeleton h-40 rounded-2xl" />)}</div>
+        : ready.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ready.map((item, index) => <ReadyMessage key={item.id} item={item} index={index}
+          onDone={(id) => setReady((current) => (current ?? []).filter((other) => other.id !== id))} />)}</ul>
+        : <div className="flex items-center gap-3 rounded-2xl border border-dashed p-5">
+          <IconBubble icon={CheckCheck} color="#34d399" />
+          <div><p className="font-medium">Tudo em dia</p><p className="text-xs text-muted-foreground">Novas mensagens chegam aqui no horário das rotinas</p></div>
+        </div>}
     </section>
 
     <section className="space-y-3" aria-labelledby="entendeu">
-      <h2 id="entendeu" className="text-sm font-medium text-muted-foreground">O que a Kiara entendeu no WhatsApp</h2>
-      {understood.length ? <ul className="divide-y rounded-xl border bg-card">{understood.map((entry) => {
-        const info = temperature[entry.qualification!.temperature]
-        return <li key={entry.id} className="flex items-start gap-3 p-3">
-          <Flame className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{leadDisplayName(entry.consumer)}{info ? <span className={cn("rounded-full px-2 text-[11px]", info.className)}>{info.label}</span> : null}</span>
-            <span className="block text-sm text-muted-foreground">{entry.qualification!.recommendation || entry.qualification!.reasons?.[0] || "Conversa lida."}</span>
-          </span>
+      <h2 id="entendeu" className="text-lg font-semibold">Quem respondeu no WhatsApp</h2>
+      {understood.length ? <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{understood.map((entry, index) => {
+        const info = TEMPERATURE[entry.qualification!.temperature] ?? TEMPERATURE.cold
+        const Icon = info.icon
+        return <li key={entry.id} style={{ "--i": index } as CSSProperties} className={cn("fx-rise overflow-hidden rounded-2xl border bg-card p-4", info.fx)}>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate font-medium">{leadDisplayName(entry.consumer)}</p>
+            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold"
+              style={{ color: info.color, background: `color-mix(in oklab, ${info.color} 15%, transparent)` }}><Icon className="size-3.5" aria-hidden="true" />{info.label}</span>
+          </div>
+          <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{entry.qualification!.recommendation || entry.qualification!.reasons?.[0] || "Conversa lida"}</p>
         </li>
       })}</ul>
-        : <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-          Quando um lead responder no WhatsApp, a Kiara lê a conversa, mostra aqui o interesse dele e já move a etapa no funil.
-          {hasWhatsApp ? <> <Link href="/app/whatsapp/config" className="text-foreground underline">Conectar WhatsApp</Link></> : null}
-        </p>}
+        : <div className="flex items-center gap-3 rounded-2xl border border-dashed p-5">
+          <IconBubble icon={MessageCircle} color="#94a3b8" />
+          <div className="min-w-0 flex-1"><p className="font-medium">Ninguém respondeu ainda</p><p className="text-xs text-muted-foreground">A Kiara lê cada resposta e diz quem está quente</p></div>
+          {hasWhatsApp ? <Button asChild size="sm" variant="outline"><Link href="/app/whatsapp/config">Conectar</Link></Button> : null}
+        </div>}
     </section>
 
     <CustomersMessage onQueued={queued} />
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Send className="size-3.5" aria-hidden="true" />A Kiara nunca envia sozinha: cada mensagem sai do seu WhatsApp, depois que você revisa.</p>
+    <p className="flex items-center justify-center gap-1.5 pb-20 text-center text-xs text-muted-foreground md:pb-0"><Send className="size-3.5" aria-hidden="true" />Nada sai sem você: toda mensagem é enviada do seu WhatsApp</p>
   </div>
 }
