@@ -114,3 +114,34 @@ def test_lookup_goes_through_the_connected_instagram_and_stops_when_refused():
     before = len(calls)
     assert asyncio.run(lookup("maisum")) is None and len(calls) == before  # refused: no more calls this search
     assert asyncio.run(InstagramDiscovery(Vault(None)).for_organization("org")) is None
+
+
+class SplitVault:
+    def __init__(self, by_org):
+        self.by_org = by_org
+
+    async def credentials_for(self, org, provider):
+        return self.by_org.get(org) if provider == PROVIDER else None
+
+
+def test_subscriber_without_meta_uses_kiaras_platform_account():
+    seen = []
+
+    def graph(method, path, **kwargs):
+        seen.append(kwargs.get("token"))
+        if path == "me/accounts":
+            return {"data": [{"id": "1", "name": "Kiara", "instagram_business_account": {"id": "17841", "username": "kiara"}}]}
+        return {"business_discovery": PROFILES["docesdaana"]}
+
+    async def platform():
+        return ["admin-org"]
+
+    vault = SplitVault({"admin-org": {"access_token": "EAAkiara"}, "own-org": {"access_token": "EAAown"}})
+    discovery = InstagramDiscovery(vault, graph=graph, platform_organizations=platform)
+    lookup = asyncio.run(discovery.for_organization("client-org"))
+    assert asyncio.run(lookup("docesdaana"))["username"] == "docesdaana" and set(seen) == {"EAAkiara"}
+    seen.clear()
+    own = asyncio.run(discovery.for_organization("own-org"))
+    asyncio.run(own("docesdaana"))
+    assert set(seen) == {"EAAown"}  # a workspace with its own connection keeps using it
+    assert asyncio.run(InstagramDiscovery(SplitVault({}), graph=graph, platform_organizations=platform).for_organization("x")) is None

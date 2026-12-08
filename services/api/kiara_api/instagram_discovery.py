@@ -52,21 +52,38 @@ def profile_facts(found: dict[str, Any], now: datetime | None = None) -> dict[st
 
 
 class InstagramDiscovery:
-    """Per-workspace lookup through the Instagram account the subscriber connected for publishing."""
+    """Profile lookup through a connected Instagram: the workspace's own (KIARA Marketing) when it has one,
+    otherwise Kiara's platform account (the Meta connection made once by a system administrator in their
+    own workspace). Subscribers configure nothing to prospect on Instagram."""
 
-    def __init__(self, integrations: Any, *, graph: Any = default_graph) -> None:
+    def __init__(self, integrations: Any, *, graph: Any = default_graph, platform_organizations: Any = None) -> None:
         self._integrations = integrations
         self._graph = graph
+        self._platform_organizations = platform_organizations  # async () -> list of system admins' workspace ids
+
+    async def _credentials(self, organization_id: str) -> dict[str, Any] | None:
+        own = await self._integrations.credentials_for(organization_id, META_PROVIDER)
+        if own and own.get("access_token"):
+            return own
+        if self._platform_organizations is None:
+            return None
+        for platform in await self._platform_organizations():
+            if platform == organization_id:
+                continue
+            shared = await self._integrations.credentials_for(platform, META_PROVIDER)
+            if shared and shared.get("access_token"):
+                return shared
+        return None
 
     async def for_organization(self, organization_id: str) -> Lookup | None:
         if self._integrations is None:
             return None
         try:
-            credentials = await self._integrations.credentials_for(organization_id, META_PROVIDER)
+            credentials = await self._credentials(organization_id)
         except Exception as exc:  # noqa: BLE001 - without the vault the search keeps its public sources
             logger.info("hunter.instagram_discovery.vault_unavailable", extra={"error_class": type(exc).__name__})
             return None
-        if not credentials or not credentials.get("access_token"):
+        if not credentials:
             return None
         meta = MetaClient(credentials["access_token"], credentials.get("app_secret", ""), graph=self._graph)
         try:
@@ -96,3 +113,25 @@ class InstagramDiscovery:
             return found if isinstance(found, dict) and found.get("username") else None
 
         return lookup
+
+
+def platform_organizations_from(postgres: Any, cache_seconds: float = 600) -> Callable[[], Awaitable[list[str]]]:
+    """The system administrators' own workspaces: each Supabase account is its own workspace (identity_oidc
+    uses the login subject as the organization), so these are the admins' auth.users ids."""
+    import time
+
+    from .admins import system_admin_emails
+
+    cache: dict[str, Any] = {"at": 0.0, "ids": []}
+
+    async def load() -> list[str]:
+        if time.monotonic() - cache["at"] < cache_seconds:
+            return cache["ids"]
+        async with await postgres._connect() as connection:
+            rows = await (await connection.execute(
+                """SELECT id::text AS organization_id FROM auth.users WHERE lower(email)=ANY(%s) ORDER BY created_at""",
+                (sorted(system_admin_emails()),))).fetchall()
+        cache.update(at=time.monotonic(), ids=[str(row["organization_id"]) for row in rows])
+        return cache["ids"]
+
+    return load
