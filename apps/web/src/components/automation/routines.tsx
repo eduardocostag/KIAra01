@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
-import { Check, CheckCheck, Clock3, Flame, Handshake, LoaderCircle, MessageCircle, Pencil, Phone, RefreshCw, Repeat2, RotateCcw, Send, Snowflake, Sparkles, Sun, Trophy, UsersRound, X, Zap, type LucideIcon } from "lucide-react"
+import { Check, CheckCheck, Clock3, Flame, Handshake, LoaderCircle, MessageCircle, Pencil, Phone, RefreshCw, Repeat2, RotateCcw, Send, Snowflake, Sparkles, Star, Sun, Trophy, UsersRound, X, Zap, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { CountUp, burst } from "@/components/fx/fx"
@@ -13,13 +13,14 @@ import { listServerFlows, runOnServer, saveServerFlow, type ServerFlow } from "@
 import type { FlowNode, Workflow } from "@/lib/automation/catalog"
 import { cn } from "@/lib/utils"
 
-type Kind = "first_contact" | "follow_up" | "reactivation"
+type Kind = "first_contact" | "follow_up" | "reactivation" | "review"
 type Audience = "won" | "negotiating" | "active"
 
 const ROUTINES: { kind: Kind; title: string; hint: string; icon: LucideIcon; color: string }[] = [
   { kind: "follow_up", title: "Follow-up", hint: "Quem não respondeu", icon: Repeat2, color: "#38bdf8" },
   { kind: "first_contact", title: "Primeira mensagem", hint: "Leads novos", icon: Send, color: "#34d399" },
   { kind: "reactivation", title: "Retomar", hint: "Paradas há 7 dias", icon: RotateCcw, color: "#fbbf24" },
+  { kind: "review", title: "Pedir avaliação", hint: "Clientes novos", icon: Star, color: "#facc15" },
 ]
 const AUDIENCES: { id: Audience; label: string; icon: LucideIcon }[] = [
   { id: "won", label: "Clientes", icon: Trophy },
@@ -36,13 +37,13 @@ const TEMPERATURE: Record<string, { label: string; icon: LucideIcon; color: stri
 const routineId = (kind: string) => `rotina-${kind.replace("_", "-")}`
 const initials = (name: string) => name.replace(/^@/, "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?"
 
-function routineFlow(kind: Kind | "customers", config: { time?: string; limit: number; audience?: Audience; note?: string }): Workflow {
+function routineFlow(kind: Kind | "customers", config: { time?: string; limit: number; audience?: Audience; note?: string; link?: string }): Workflow {
   const title = ROUTINES.find((item) => item.kind === kind)?.title ?? "Mensagem para clientes"
   const trigger: FlowNode = kind === "customers"
     ? { id: "start", type: "trigger.manual", x: 40, y: 40, config: {} }
     : { id: "start", type: "trigger.schedule", x: 40, y: 40, config: { cadence: "weekdays", weekday: "1", time: config.time ?? "09:00" } }
   const drafts: FlowNode = { id: "drafts", type: "crm.drafts", x: 340, y: 40, config: {
-    kind, limit: config.limit, ...(config.audience ? { audience: config.audience } : {}), ...(config.note ? { note: config.note } : {}) } }
+    kind, limit: config.limit, ...(config.audience ? { audience: config.audience } : {}), ...(config.note ? { note: config.note } : {}), ...(config.link ? { link: config.link } : {}) } }
   return { id: routineId(kind), name: `Rotina: ${title}`, nodes: [trigger, drafts], edges: [{ id: "e1", from: "start", to: "drafts" }], updatedAt: Date.now() }
 }
 
@@ -88,14 +89,19 @@ function RoutineCard({ routine, flow, index, onSaved }: { routine: typeof ROUTIN
   const schedule = flow?.nodes.find((node) => node.type === "trigger.schedule")
   const [time, setTime] = useState(String(schedule?.config.time ?? "09:00"))
   const [limit, setLimit] = useState(Number(drafts?.config.limit ?? 10))
+  const [link, setLink] = useState(String(drafts?.config.link ?? ""))
+  const [askLink, setAskLink] = useState(false)
+  const needsLink = routine.kind === "review"
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const on = Boolean(flow?.enabled)
 
-  async function save(enabled: boolean, next: { time?: string; limit?: number } = {}) {
+  async function save(enabled: boolean, next: { time?: string; limit?: number; link?: string } = {}) {
+    const reviewLink = (next.link ?? link).trim()
+    if (needsLink && enabled && !/^https:\/\/\S{8,}$/.test(reviewLink)) { setAskLink(true); setError(reviewLink ? "Use o link completo, começando com https://" : ""); return }
     setBusy(true); setError("")
     try {
-      onSaved(await saveServerFlow(routineFlow(routine.kind, { time: next.time ?? time, limit: next.limit ?? limit }), enabled))
+      onSaved(await saveServerFlow(routineFlow(routine.kind, { time: next.time ?? time, limit: next.limit ?? limit, link: needsLink ? reviewLink : undefined }), enabled))
       if (enabled && !on) burst(ref.current, routine.color, 18)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível salvar.")
@@ -122,7 +128,13 @@ function RoutineCard({ routine, flow, index, onSaved }: { routine: typeof ROUTIN
       <select aria-label="Quantas mensagens" value={limit} disabled={busy} className={select}
         onChange={(event) => { setLimit(Number(event.target.value)); void save(true, { limit: Number(event.target.value) }) }}>{[5, 10, 20].map((item) => <option key={item} value={item}>{item} msgs</option>)}</select>
       <span className="ml-auto">dias úteis</span>
-    </div> : <p className="text-xs text-muted-foreground">Desligada</p>}
+    </div> : askLink ? null : <p className="text-xs text-muted-foreground">Desligada</p>}
+    {needsLink && (on || askLink) ? <form className="flex gap-1.5" onSubmit={(event) => { event.preventDefault(); void save(true, { link }) }}>
+      <input value={link} onChange={(event) => setLink(event.target.value.slice(0, 300))} inputMode="url" aria-label="Link de avaliação do Google"
+        placeholder="Link de avaliação do Google" className="h-8 min-w-0 flex-1 rounded-lg border bg-background/70 px-2.5 text-xs outline-none focus:border-yellow-400/60" />
+      {!on || link.trim() !== String(drafts?.config.link ?? "") ? <Button type="submit" size="sm" className="h-8" disabled={busy}>{on ? "Salvar" : "Ligar"}</Button> : null}
+    </form> : null}
+    {needsLink && askLink && !on ? <p className="text-[11px] text-muted-foreground">Google Perfil da Empresa → Pedir avaliações → copiar link</p> : null}
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
   </li>
 }
@@ -274,8 +286,8 @@ export function Routines({ entries, hasWhatsApp, preview }: { entries: PipelineE
 
     <section className="space-y-3" aria-labelledby="automaticas">
       <h2 id="automaticas" className="text-lg font-semibold">Piloto automático</h2>
-      {flows === null ? <div className="grid gap-3 md:grid-cols-3">{[0, 1, 2].map((key) => <div key={key} className="fx-skeleton h-28 rounded-2xl" />)}</div>
-        : <ul className="grid gap-3 md:grid-cols-3">
+      {flows === null ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((key) => <div key={key} className="fx-skeleton h-28 rounded-2xl" />)}</div>
+        : <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {ROUTINES.map((routine, index) => <RoutineCard key={routine.kind} routine={routine} index={index} flow={flows.find((flow) => flow.id === routineId(routine.kind))}
             onSaved={(saved) => setFlows((current) => [...(current ?? []).filter((flow) => flow.id !== saved.id), saved])} />)}
         </ul>}

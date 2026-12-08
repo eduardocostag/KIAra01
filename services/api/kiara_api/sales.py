@@ -140,7 +140,8 @@ class SalesRepository:
                 (organization_uuid, uuid4(), entry_uuid, user_uuid, activity.channel, activity.status, activity.body.strip(), follow_up_at,
                  activity.drafted.strip() if activity.status == "sent" and " ".join(activity.drafted.split()) != " ".join(activity.body.split()) else ""),
             )).fetchone()
-            if activity.status == "sent":
+            # A message to a customer (or a closed deal) never moves the lead back to "Em contato".
+            if activity.status == "sent" and exists["stage"] not in ("won", "lost"):
                 next_action = f"Fazer follow-up por {activity.channel}" if follow_up_at else "Aguardar resposta"
                 await connection.execute("UPDATE pipeline_entries SET stage='contacted',next_action=%s,next_action_at=%s,version=version+1,updated_at=now() WHERE organization_id=%s AND id=%s", (next_action, follow_up_at, organization_uuid, entry_uuid))
         return {key: (_iso(value) if hasattr(value, "isoformat") else str(value) if key in {"id", "pipeline_entry_id"} else value) for key, value in row.items()}

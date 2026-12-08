@@ -38,9 +38,15 @@ DECIDERS = {"owner", "admin"}
 # Blocks the server runs itself, and blocks that become an approval request.
 SERVER_KINDS = {"trigger.manual", "trigger.schedule", "trigger.lead", "ai.generate", "ai.classify",
                 "logic.condition", "logic.delay", "logic.notify", "crm.read", "crm.drafts", "web.http"}
+def review_url(value: Any) -> str:
+    """The company's Google review link: https only, no spaces, short."""
+    link = str(value or "").strip()
+    return link if re.fullmatch(r"https://[^\s<>\"']{8,300}", link) else ""
+
+
 # "Kiara prepara mensagens do CRM": one WhatsApp draft per lead, each waiting in the approval center.
 DRAFT_KINDS = {"first_contact": "Primeira mensagem", "follow_up": "Follow-up", "reactivation": "Retomar negociação",
-               "customers": "Mensagem para clientes"}
+               "customers": "Mensagem para clientes", "review": "Pedir avaliação"}
 PHONE_TEXT = re.compile(r"(?:\+?55[\s-]?)?\(?0?\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}")
 APPROVAL_KINDS = {
     "messages.whatsapp": ("whatsapp", "Enviar WhatsApp"),
@@ -687,6 +693,10 @@ class AutomationRepository:
                                AND a.pipeline_entry_id=p.id AND a.status='sent') BETWEEN 1 AND 3""",
         # Negotiations with no news for 7 days.
         "reactivation": "p.stage IN ('qualified','opportunity') AND p.updated_at < now() - interval '7 days'",
+        # Customers who closed in the last 60 days and were never asked for a Google review.
+        "review": """p.stage='won' AND p.updated_at > now() - interval '60 days'
+                       AND NOT EXISTS (SELECT 1 FROM action_requests r WHERE r.organization_id=p.organization_id AND r.kind='whatsapp'
+                                       AND r.payload->>'motivo'='Pedir avaliação' AND r.payload->>'pipeline_entry_id'=p.id::text)""",
     }
     # "Mensagem para clientes": who receives it (fixed SQL per choice, never built from user text).
     CUSTOMER_AUDIENCES: ClassVar[dict[str, str]] = {
@@ -707,6 +717,9 @@ class AutomationRepository:
         where = (self.CUSTOMER_AUDIENCES.get(audience, self.CUSTOMER_AUDIENCES["won"]) if kind == "customers"
                  else self.DRAFT_QUERIES[kind])
         topic = str(config.get("note") or "").strip()[:500] if kind == "customers" else ""
+        review_link = review_url(config.get("link")) if kind == "review" else ""
+        if kind == "review" and not review_link:
+            return "Cole o link de avaliação do Google na rotina Pedir avaliação."
         store = self._store()
         async with store._transaction(organization_id) as connection:
             rows = await (await connection.execute(
@@ -744,6 +757,8 @@ class AutomationRepository:
                 text = ""
             if not text:
                 continue
+            if review_link:
+                text = f"{text}\n\n{review_link}"
             name = (row["display_name"] or "Lead")[:120]
             async with store._transaction(organization_id) as connection:
                 await connection.execute(

@@ -2,12 +2,13 @@
 
 import Link from "next/link"
 import { useMemo, useState, useSyncExternalStore } from "react"
-import { ArrowRight, AtSign, Check, Loader2, MapPin, MessageCircle, Phone, RefreshCw, Search, TriangleAlert, Users } from "lucide-react"
+import { ArrowRight, AtSign, Check, FileText, Loader2, MapPin, MessageCircle, Phone, RefreshCw, Search, TriangleAlert, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { PipelineFunnel } from "./pipeline-funnel"
+import { ProposalDialog } from "./proposal-dialog"
 import { burst } from "@/components/fx/fx"
 import { temperatureLabels } from "@/lib/api/inbox-contract"
 import { instagramProfileUrl, leadDisplayName, parsePipeline, phoneHref, PipelineRequestError, pipelineStages, requestPipeline, type PipelineEntry, type PipelineStage, whatsappComposerUrl } from "@/lib/api/pipeline"
@@ -182,6 +183,8 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
   const [stage, setStage] = useState<PipelineStage>(entry.stage)
   const [nextAction, setNextAction] = useState(entry.next_action ?? "")
   const [notes, setNotes] = useState(entry.consumer.notes ?? "")
+  const [proposalOpen, setProposalOpen] = useState(false)
+  const [proposalSent, setProposalSent] = useState(false)
   const name = leadDisplayName(entry.consumer)
   const whatsapp = whatsappComposerUrl(entry.consumer.phone, entry.consumer.whatsapp_url, WHATSAPP_MESSAGE.replace("{nome}", name.replace(/^@/, "")))
   const telephone = phoneHref(entry.consumer.phone)
@@ -200,8 +203,15 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
       {whatsapp ? <Button asChild size="sm"><a href={whatsapp.url} target="_blank" rel="noopener noreferrer"><MessageCircle />WhatsApp</a></Button> : null}
       {telephone ? <Button asChild size="sm" variant="outline"><a href={telephone}><Phone />Ligar</a></Button> : null}
       {instagram ? <Button asChild size="sm" variant="outline"><a href={instagram} target="_blank" rel="noopener noreferrer"><AtSign />Instagram</a></Button> : null}
-      {!whatsapp && !telephone && !instagram ? <p className="text-sm text-muted-foreground">Nenhum canal de contato disponível.</p> : null}
+      <Button size="sm" variant="outline" onClick={() => setProposalOpen(true)}><FileText />Proposta</Button>
     </div>
+    {proposalOpen ? <ProposalDialog entry={entry} onSent={() => setProposalSent(true)} onClose={() => {
+      setProposalOpen(false)
+      // A sent proposal makes it an opportunity (never moves a closed deal back). Saved on close: the panel remounts after a save.
+      if (proposalSent && ["new", "qualified", "contacted"].includes(entry.stage)) {
+        void onSave({ stage: "opportunity", next_action: "Acompanhar proposta", notes: notes.trim() || null })
+      }
+    }} /> : null}
 
     {qualification ? <div className="rounded-lg bg-muted/40 p-3 text-sm">
       <p className="flex items-center justify-between font-medium"><span>{temperatureLabels[qualification.temperature] ?? "Não classificado"}</span><span className="tabular-nums text-muted-foreground">{qualification.score}/100</span></p>
