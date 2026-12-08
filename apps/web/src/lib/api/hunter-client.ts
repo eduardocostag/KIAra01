@@ -169,8 +169,8 @@ export function hunterEvidenceLabel(
   if (data?.manual_import) return "Importado manualmente · não verificado"
   if (source === "google_maps") {
     return data?.detail_inspected
-      ? "Ficha do Google Maps inspecionada"
-      : "Ficha do Google Maps não confirmada"
+      ? "Ficha do negócio conferida"
+      : "Ficha do negócio não confirmada"
   }
   if ((source === "instagram" && data?.bio_status === "verified_public_profile") ||
       (source === "facebook" && data?.page_status === "verified_public_page")) {
@@ -179,7 +179,7 @@ export function hunterEvidenceLabel(
   if (source === "web" && data?.enrichment === "completed") return "Página pública consultada"
   if (historical) return "Histórico sem validação"
   return source === "web"
-    ? "Página indexada · vínculo com o negócio não confirmado"
+    ? "Vínculo com o negócio não confirmado"
     : "Perfil público não confirmado"
 }
 
@@ -204,7 +204,7 @@ export function hunterResultLocation(
   if ((source === "instagram" || source === "facebook") && data?.bio_location_evidence && requestedLocation) {
     return `Região citada no perfil: ${requestedLocation}`
   }
-  if (source === "google_maps" && data?.detail_inspected) return "Endereço não informado na ficha do Maps"
+  if (source === "google_maps" && data?.detail_inspected) return "Endereço não informado na ficha"
   return requestedLocation
     ? `Região pesquisada: ${requestedLocation} · não confirmada`
     : "Localização não confirmada"

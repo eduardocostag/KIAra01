@@ -18,7 +18,6 @@ import type { MapLead } from "./lead-map-3d"
 const LeadMap3D = dynamic(() => import("./lead-map-3d"), { ssr: false, loading: () => <div className="fx-skeleton h-[clamp(260px,46vh,460px)] rounded-2xl" /> })
 const MAP_PREFERENCE = "kiara.hunter.map"
 
-const sourceLabels: Record<Source, string> = { google_maps: "Google Maps", web: "Web", instagram: "Instagram", facebook: "Facebook" }
 const websiteLabels: Record<WebsiteFilter, string> = { any: "Com ou sem site", without_website: "Sem site", with_website: "Com site" }
 const contactLabels: Record<ContactFilter, string> = { any: "Telefone ou WhatsApp", phone: "Somente com telefone", whatsapp: "Somente com WhatsApp" }
 
@@ -113,12 +112,8 @@ export function HunterClient() {
   if (/\b(?:facebook|fb)\b/i.test(query)) sourceSet.add("facebook")
   const effectiveSources = [...sourceSet]
   const canSearch = query.trim().length >= 2 && effectiveSources.length > 0 && !busy
-  const filterSummary = [effectiveSources.map((source) => sourceLabels[source]).join(", "), `até ${limit}`, websiteLabels[effectiveWebsite], contactLabels[contactFilter]].join(" · ")
+  const filterSummary = [`até ${limit}`, websiteLabels[effectiveWebsite], contactLabels[contactFilter]].join(" · ")
 
-  function toggle(source: Source) {
-    if (source === "google_maps" && requiresMaps) return
-    setSources((all) => all.includes(source) ? all.filter((item) => item !== source) : [...all, source])
-  }
   function broaden(job: Job) {
     setQuery(job.query); setLocation(job.location || ""); setSources(job.sources)
     setWebsiteFilter("any"); setContactFilter("any")
@@ -206,12 +201,6 @@ export function HunterClient() {
           <div className="space-y-1.5"><label htmlFor="hunter-limit" className="text-sm font-medium">Quantidade</label><Input id="hunter-limit" className="h-10" type="number" min={1} max={HUNTER_MAX_RESULTS} value={limit} onChange={(event) => setLimit(Math.max(1, Math.min(HUNTER_MAX_RESULTS, Number(event.target.value) || 1)))} /></div>
           <div className="space-y-1.5"><label htmlFor="hunter-website" className="text-sm font-medium">Site</label><select id="hunter-website" className={selectClass} value={effectiveWebsite} disabled={inferredWebsite !== "any"} onChange={(event) => setWebsiteFilter(event.target.value as WebsiteFilter)}>{Object.entries(websiteLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1.5"><label htmlFor="hunter-contact" className="text-sm font-medium">Contato</label><select id="hunter-contact" className={selectClass} value={contactFilter} onChange={(event) => setContactFilter(event.target.value as ContactFilter)}>{Object.entries(contactLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-          <fieldset className="space-y-1.5"><legend className="text-sm font-medium">Fontes</legend><div className="flex flex-wrap gap-1.5">{(Object.keys(sourceLabels) as Source[]).map((source) => {
-            const active = effectiveSources.includes(source)
-            const locked = source === "google_maps" && requiresMaps
-            return <button key={source} type="button" aria-pressed={active} disabled={locked} onClick={() => toggle(source)} className={cn("rounded-full border px-3 py-1 text-sm transition", active ? "border-primary/50 bg-primary/15" : "text-muted-foreground hover:text-foreground")}>{sourceLabels[source]}</button>
-          })}</div></fieldset>
-          {requiresMaps ? <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">“Sem site” usa a ficha do Google Maps: entram só negócios cuja ficha não informa site.</p> : null}
         </div> : null}
       </fieldset>
     </form>
@@ -222,7 +211,7 @@ export function HunterClient() {
       query={latest?.query || query} location={latest?.location ?? location} onSelect={focusLead} onUnavailable={() => setMapUnavailable(true)} /> : null}
     {!mapUnavailable && (busy || mapLeads.length) ? <button type="button" onClick={toggleMap} className="-mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><MapIcon className="size-3.5" aria-hidden="true" />{showMap ? "Ocultar mapa 3D" : "Mostrar mapa 3D"}</button> : null}
 
-    {busy ? <section className="rounded-xl border bg-card"><HunterActivity stage={stage} query={latest?.query || query} location={latest?.location ?? location} sources={latest?.sources ?? effectiveSources} foundCount={latest?.results.length ?? 0} /></section>
+    {busy ? <section className="rounded-xl border bg-card"><HunterActivity stage={stage} query={latest?.query || query} location={latest?.location ?? location} foundCount={latest?.results.length ?? 0} /></section>
       : <HunterResults jobs={jobs} selected={latest} loading={loading || clearing} onRefresh={() => void load()} onClear={() => setClearReview(true)} onSelect={setSelectedId} onBroaden={broaden} onSearchMore={searchMore} />}
 
     <Dialog open={clearReview} onOpenChange={setClearReview}>

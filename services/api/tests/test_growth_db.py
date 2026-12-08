@@ -167,7 +167,7 @@ def test_first_message_uses_lead_facts_profile_and_knowledge(seeded):
     assert reply == {"message": "Oi! Aqui é a Ana, da Lume. Vi que vocês têm nota 4,9 no Google mas ainda sem site. Posso mostrar uma ideia?", "kind": "first_contact"}
     system, user = seen[0][0]["content"], seen[0][1]["content"]
     assert "Entregamos em 7 dias." in system and "'Aqui é Ana.'" in system
-    assert "Não tem site informado no Google" in user and "4.9 com 87" in user and "Sites para clínicas" in user
+    assert "Não tem site informado" in user and "4.9 com 87" in user and "Sites para clínicas" in user
     # A lead that already got a message gets a follow-up, with the history.
     reply = run(service.draft(ctx(org), DraftRequest(pipeline_entry_id=str(entries[0][0]))))
     assert reply["kind"] == "first_contact" or reply["kind"] == "follow_up"

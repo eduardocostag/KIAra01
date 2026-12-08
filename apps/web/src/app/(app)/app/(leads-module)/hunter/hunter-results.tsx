@@ -7,7 +7,6 @@ import { burst } from "@/components/fx/fx"
 import { whatsappLink } from "@/lib/api/growth"
 import { displayPhone, hunterEvidenceLabel, hunterMissingEvidence, hunterResultLocation, publicEmail, publicPhone, publicWebsiteUrl, publicWhatsappUrl, type HunterJob, type HunterResult } from "@/lib/api/hunter-client"
 
-const sourceLabels: Record<string, string> = { web: "Web", google_maps: "Google Maps", instagram: "Instagram", facebook: "Facebook" }
 const tierStyles = {
   confirmed: { label: "Confirmado", className: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" },
   probable: { label: "Provável", className: "border-sky-400/40 bg-sky-400/10 text-sky-300" },
@@ -51,9 +50,9 @@ const statusLabels: Record<string, string> = { completed: "Concluída", running:
 
 /** Client-facing explanations; configuration details stay in the collapsed technical section. */
 function failureMessage(code: string | null | undefined) {
-  if (code === "provider_timeout") return "As fontes demoraram demais para responder. Tente novamente em alguns minutos."
-  if (code?.endsWith("_not_configured")) return "Uma das fontes escolhidas ainda não está disponível na sua conta. Desmarque-a nos filtros ou fale com o suporte."
-  if (code === "public_index_unavailable" || code === "browser_provider_unavailable") return "As fontes estão indisponíveis agora. Tente novamente em alguns minutos."
+  if (code === "provider_timeout") return "A busca demorou demais. Tente novamente em alguns minutos."
+  if (code?.endsWith("_not_configured")) return "A busca ainda não está disponível na sua conta. Fale com o suporte."
+  if (code === "public_index_unavailable" || code === "browser_provider_unavailable") return "A busca está indisponível agora. Tente novamente em alguns minutos."
   return "A busca não foi concluída. Tente novamente."
 }
 
@@ -130,11 +129,10 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
           <TierBadge data={data} />
         </h3>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          <span>{sourceLabels[result.source]}</span>
           <span className={`inline-flex items-center gap-1 ${verified ? "text-emerald-400" : ""}`}>{verified ? <BadgeCheck className="size-3.5" aria-hidden="true" /> : null}{hunterEvidenceLabel(result.source, data)}</span>
           {result.source === "google_maps" && data?.rating != null ? <span className="inline-flex items-center gap-1"><Star className="size-3 fill-amber-400 text-amber-400" aria-hidden="true" />{data.rating.toFixed(1).replace(".", ",")}</span> : null}
         </p>
-        {data?.decision_maker?.name ? <p className="flex items-start gap-1.5 text-sm"><UserRound className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span><span className="font-medium">{data.decision_maker.name}</span>{data.decision_maker.role ? <span className="text-muted-foreground"> · {data.decision_maker.role}</span> : null}<span className="text-xs text-muted-foreground">{data.decision_maker.source === "receita" ? " · Receita Federal" : data.decision_maker.source === "site" ? " · site da empresa" : " · Google Maps"}</span></span></p> : null}
+        {data?.decision_maker?.name ? <p className="flex items-start gap-1.5 text-sm"><UserRound className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span><span className="font-medium">{data.decision_maker.name}</span>{data.decision_maker.role ? <span className="text-muted-foreground"> · {data.decision_maker.role}</span> : null}</span></p> : null}
         <p className="flex items-start gap-1.5 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{hunterResultLocation(result.source, data, location)}</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {phone ? <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-1.5 hover:underline"><Phone className="size-3.5 text-muted-foreground" aria-hidden="true" />{displayPhone(phone)}{data?.phone_kind ? <span className="text-xs text-muted-foreground">· {data.phone_kind}</span> : null}</a> : null}

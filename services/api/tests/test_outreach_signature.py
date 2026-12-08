@@ -8,8 +8,8 @@ from kiara_api.outreach_ai import account_sender, draft_prompt, google_rating, l
 
 
 def test_rating_without_count_is_not_zero_reviews():
-    assert google_rating({"rating": 5.0}) == "Nota no Google: 5.0 (número de avaliações não informado)"
-    assert google_rating({"rating": 4.7, "user_rating_count": 132}) == "Nota no Google: 4.7 com 132 avaliações"
+    assert google_rating({"rating": 5.0}) == "Nota nas avaliações: 5.0 (número de avaliações não informado)"
+    assert google_rating({"rating": 4.7, "user_rating_count": 132}) == "Nota nas avaliações: 4.7 com 132 avaliações"
     facts = lead_facts("Pet Shop", {"hunter": {"rating": 5.0}})
     assert not any("0 avaliações" in fact for fact in facts)
 

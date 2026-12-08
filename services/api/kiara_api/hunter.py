@@ -2494,8 +2494,8 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
         "public_index_unavailable": "{source} está fora do ar no momento. Tente novamente em alguns minutos.",
         "exa_not_configured": "{source} não está disponível na sua conta no momento.",
         "firecrawl_not_configured": "{source} não está disponível na sua conta no momento.",
-        "browserbase_not_configured": "Google Maps não está disponível no momento.",
-        "browser_provider_unavailable": "Google Maps está temporariamente indisponível. Tente novamente em alguns minutos.",
+        "browserbase_not_configured": "A busca não está disponível no momento.",
+        "browser_provider_unavailable": "A busca está temporariamente indisponível. Tente novamente em alguns minutos.",
     }
     for source, task in tasks.items():
         if task.cancelled() or task.exception() is not None:
@@ -2587,13 +2587,13 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
         logger.warning("hunter.decision_makers_unavailable", extra={"error_class": type(exc).__name__})
         named = 0
     if named:
-        warnings.append(f"Responsável identificado em {named} de {len(results)} lead(s), pela Receita Federal ou pelo site da empresa.")
+        warnings.append(f"Responsável identificado em {named} de {len(results)} lead(s).")
     assign_relative_temperature(results)
     validation["accepted"] = len(results)
     if options["website_filter"] == "without_website":
-        warnings.append("Sem site significa que o campo Site não foi informado no perfil do Google Maps inspecionado; não prova que um site não existe.")
+        warnings.append("Sem site significa que a ficha do negócio não informa site; não prova que um site não existe.")
         if "google_maps" not in search["sources"]:
-            warnings.append("Selecione Google Maps para verificar o filtro sem site. Outras fontes sem evidência foram excluídas.")
+            warnings.append("O filtro sem site não pôde ser verificado nesta busca; resultados sem evidência foram excluídos.")
     if options["contact_filter"] == "whatsapp":
         warnings.append("WhatsApp confirmado exige um link público. Empresas só com celular aparecem como Provável: confirme antes de chamar.")
     if options["email_filter"] == "without_email":
@@ -2603,7 +2603,7 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
         without_site = sum(item.get("source") == "google_maps" and item.get("public_data", {}).get("detail_inspected") is True
                            and item.get("public_data", {}).get("website_status") == "not_listed" for item in candidates)
         if without_site and len(results) < search["result_limit"]:
-            warnings.append(f"{without_site} empresa(s) encontradas não têm site no Google Maps, uma oportunidade ainda maior. "
+            warnings.append(f"{without_site} empresa(s) encontradas não têm site, uma oportunidade ainda maior. "
                             "Pesquise o mesmo nicho com \"sem site\" para vê-las.")
     if validation["unknown"]:
         warnings.append(f"{validation['unknown']} candidato(s) excluído(s) por falta de evidência para os filtros solicitados.")
@@ -2622,14 +2622,12 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
     from .cdp_maps import maps_paused
 
     if short and "google_maps" in search["sources"] and maps_paused():
-        warnings.append("O Google Maps limitou as consultas por alguns minutos"
-                        + (", então busquei também nos sites das empresas" if "web" not in search["sources"] and "web" in tasks else "")
-                        + ". Tente de novo em cerca de meia hora para completar a busca.")
+        warnings.append("A busca foi limitada por alguns minutos. Tente de novo em cerca de meia hora para completar a busca.")
     elif short and any(item.get("public_data", {}).get("provider") == "maps_public_index" for item in candidates):
-        warnings.append("O Google Maps não mostrou todas as fichas a tempo; trechos sem ficha comercial confirmada foram excluídos. Tente de novo em alguns minutos ou divida a busca por bairro ou cidade vizinha.")
+        warnings.append("Nem todas as fichas responderam a tempo; trechos sem ficha comercial confirmada foram excluídos. Tente de novo em alguns minutos ou divida a busca por bairro ou cidade vizinha.")
     unverified_maps = sum(item.get("source") == "google_maps" and item.get("public_data", {}).get("detail_inspected") is not True for item in candidates)
     if short and unverified_maps:
-        warnings.append(f"{unverified_maps} ficha(s) do Google Maps não puderam ser verificadas e foram excluídas. Tente novamente para consultar os detalhes públicos; contatos não confirmados não foram importados.")
+        warnings.append(f"{unverified_maps} ficha(s) de negócio não puderam ser verificadas e foram excluídas. Tente novamente para consultar os detalhes públicos; contatos não confirmados não foram importados.")
     error = (failures[0] if len(set(failures)) == 1 else "provider_error") if len(failures) == len(tasks) else None
     logger.info("hunter.research.finished", extra={
         "candidate_count": len(candidates), "accepted_count": len(results),

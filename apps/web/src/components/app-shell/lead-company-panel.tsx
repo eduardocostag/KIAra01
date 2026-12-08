@@ -88,7 +88,7 @@ export function LeadCompanyPanel({ leadId, initialCompany, initialFit }: { leadI
 
     <div className="mt-5 border-t pt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto font-semibold">Dados da Receita Federal</h3>
+        <h3 className="mr-auto font-semibold">Dados da empresa</h3>
         {company ? <>
           <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => void send("POST", { cnpj: company.cnpj })}>{busy === "lookup" ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}Atualizar</Button>
           <Button type="button" size="sm" variant="ghost" className="text-muted-foreground" disabled={Boolean(busy)} onClick={() => void send("DELETE")} title="Use se o CNPJ não for desta empresa">{busy === "remove" ? <LoaderCircle className="animate-spin" /> : <Trash2 />}Não é esta empresa</Button>
@@ -100,8 +100,7 @@ export function LeadCompanyPanel({ leadId, initialCompany, initialFit }: { leadI
         {!company.active ? <p className="mt-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"><CircleAlert className="size-4" />Situação cadastral: {company.status ?? "irregular"}. Confirme antes de abordar.</p> : null}
         <dl className="kiara-lead-facts mt-3">{facts.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
         {company.partners?.length ? <p className="mt-3 text-sm"><span className="text-muted-foreground">Sócios: </span>{company.partners.map((partner) => [partner.name, partner.role && `(${partner.role})`].filter(Boolean).join(" ")).join(" · ")}</p> : null}
-        <p className="mt-3 text-xs text-muted-foreground">Fonte: Receita Federal via {company.source === "brasilapi" ? "BrasilAPI" : "Minha Receita"} · CNPJ {company.cnpj_source === "website" ? "encontrado no site da empresa" : "informado manualmente"}.</p>
-      </> : <p className="mt-2 text-sm text-muted-foreground">A Kiara procura o CNPJ no rodapé do site da empresa e consulta a Receita Federal: razão social, situação, data de abertura, porte, atividade e sócios.</p>}
+      </> : <p className="mt-2 text-sm text-muted-foreground">A Kiara completa os dados oficiais da empresa: razão social, situação, data de abertura, porte, atividade e sócios.</p>}
 
       {!company && (manual || error) ? <form className="mt-3 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void send("POST", { cnpj }) }}>
         <label htmlFor={`cnpj-${leadId}`} className="sr-only">CNPJ</label>

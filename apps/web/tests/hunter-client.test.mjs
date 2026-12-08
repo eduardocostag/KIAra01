@@ -68,8 +68,10 @@ test("parses incomplete-candidate counts for the Hunter quality gate", () => {
 })
 test("labels manually supplied and unverified search data honestly", () => {
   assert.match(hunterEvidenceLabel("instagram", { manual_import: true }), /não verificado/)
-  assert.match(hunterEvidenceLabel("google_maps", { detail_inspected: true }), /inspecionada/)
-  assert.match(hunterEvidenceLabel("web", undefined), /vínculo.*não confirmado/)
+  assert.match(hunterEvidenceLabel("google_maps", { detail_inspected: true }), /conferida/)
+  assert.match(hunterEvidenceLabel("web", undefined), /[Vv]ínculo.*não confirmado/)
+  // The client never sees where Kiara searches.
+  for (const label of [hunterEvidenceLabel("google_maps", { detail_inspected: true }), hunterEvidenceLabel("google_maps", {}), hunterResultLocation("google_maps", { detail_inspected: true }, null)]) assert.doesNotMatch(label, /google|maps/i)
   assert.match(hunterResultLocation("web", undefined, "Porto Alegre"), /não confirmada/)
   assert.equal(hunterResultLocation("google_maps", { detail_inspected: true, address: "Rua Exemplo" }, "Porto Alegre"), "Rua Exemplo")
 })

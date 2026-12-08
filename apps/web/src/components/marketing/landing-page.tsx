@@ -8,10 +8,10 @@ import { FlowPreview, LeadsPreview, PipelinePreview, PresencialPreview, RoutineP
 import { AttendanceShowcase } from "./attendance-showcase"
 import styles from "./landing.module.css"
 
-const channels = ["Google Maps", "Instagram", "Facebook", "Sites das empresas", "Receita Federal", "Cartão de visita", "Crachá de evento", "WhatsApp", "Menus e botões", "Filas N1 e N2", "CRM com funil", "Follow-ups"]
+const channels = ["Busca por nicho e cidade", "Nota de cada lead", "Responsável da empresa", "Cartão de visita", "Crachá de evento", "WhatsApp", "Menus e botões", "Filas N1 e N2", "CRM com funil", "Follow-ups"]
 
 const modules = [
-  { icon: Search, tone: "#38bdf8", eyebrow: "Caça de leads", title: "Encontre clientes na internet.", copy: "Diga o nicho e as cidades. A Kiara pesquisa no Google Maps, nas redes e nos sites, confere telefone e endereço e entrega leads prontos para abordar.", bullets: ["Várias cidades numa busca, sem repetir empresas", "Celular e WhatsApp primeiro, com fonte conferida", "Responsável pela empresa pela Receita Federal"], preview: LeadsPreview },
+  { icon: Search, tone: "#38bdf8", eyebrow: "Caça de leads", title: "Encontre clientes na internet.", copy: "Diga o nicho e as cidades. A Kiara encontra os negócios, confere telefone e endereço e entrega leads prontos para abordar.", bullets: ["Várias cidades numa busca, sem repetir empresas", "Celular e WhatsApp primeiro, tudo conferido", "Nome do responsável pela empresa"], preview: LeadsPreview },
   { icon: ScanLine, tone: "#f472b6", eyebrow: "Presencial", title: "Cartão de visita vira venda.", copy: "Numa feira, visita ou reunião, fotografe o cartão ou o crachá. A Kiara lê os dados, encontra a empresa e prepara a primeira mensagem citando o encontro.", bullets: ["Leitura do cartão em segundos", "Empresa, CNPJ e sócios encontrados sozinhos", "Mensagem pronta no seu WhatsApp com um toque"], preview: PresencialPreview },
   { icon: LayoutGrid, tone: "#facc15", eyebrow: "CRM", title: "Nenhum lead esquecido.", copy: "Todo contato entra no funil com a próxima ação. A fila de hoje mostra quem abordar, quem acompanhar e quais negociações estão paradas.", bullets: ["Funil com etapas e prioridade de cada lead", "Follow-ups no dia certo", "Resultados e ranking da equipe"], preview: PipelinePreview },
   { icon: MessageCircle, tone: "#34d399", eyebrow: "WhatsApp", title: "A Kiara continua a conversa.", copy: "Quando o cliente responde, a Kiara entende a conversa, qualifica, responde e chama você na hora certa, com limites e horários que você define.", bullets: ["Qualificação e próxima ação de cada contato", "Respostas no tom da sua empresa", "Você assume quando a venda esquenta"], preview: WhatsAppPreview },
@@ -27,7 +27,7 @@ const useCases = [
 ]
 
 const capabilities = [
-  { icon: Search, tone: "#38bdf8", title: "Encontrar clientes", items: ["Busca por nicho e várias cidades de uma vez", "Filtros: sem site, com WhatsApp, com site", "Nunca repete empresas que você já encontrou", "Responsável pela empresa via Receita Federal"] },
+  { icon: Search, tone: "#38bdf8", title: "Encontrar clientes", items: ["Busca por nicho e várias cidades de uma vez", "Filtros: sem site, com WhatsApp, com site", "Nunca repete empresas que você já encontrou", "Nome do responsável pela empresa"] },
   { icon: ScanLine, tone: "#f472b6", title: "Captar pessoalmente", items: ["Foto do cartão, do crachá ou da fachada", "Empresa conferida no Google e na Receita", "Lead no CRM com a primeira mensagem pronta"] },
   { icon: ListChecks, tone: "#facc15", title: "Organizar e vender", items: ["Fila de hoje com quem abordar primeiro", "Funil com etapas, notas e histórico", "Follow-ups agendados sozinhos"] },
   { icon: MessageCircle, tone: "#34d399", title: "Conversar no WhatsApp", items: ["IA que entende, qualifica e responde no seu tom", "Modo aprovação ou automático", "Você assume quando quiser; quem pede para parar é respeitado"] },
@@ -37,7 +37,7 @@ const capabilities = [
 
 const demo = [
   ["Fotografe o cartão", "Ou o crachá do evento. A Kiara lê nome, cargo, empresa, telefones, e-mail e redes."],
-  ["Confira em segundos", "Celular com WhatsApp primeiro, empresa e sócios da Receita Federal já preenchidos."],
+  ["Confira em segundos", "Celular com WhatsApp primeiro, empresa e sócios já preenchidos."],
   ["Envie a mensagem pronta", "A Kiara escreve citando onde vocês se conheceram. Um toque abre o seu WhatsApp."],
   ["Acompanhe no CRM", "O contato entra no funil com follow-up agendado. Quando ele responde, a Kiara continua."],
 ]
@@ -59,7 +59,7 @@ const segments = ["agências", "clínicas", "suporte técnico", "imobiliárias",
 
 const questions = [
   ["Preciso instalar alguma coisa?", "Não. A Kiara funciona no navegador do computador e do celular. O WhatsApp conecta pela API oficial da Meta, com um passo a passo que leva direto a cada tela da Meta."],
-  ["De onde vêm os dados dos leads?", "De fontes públicas: Google Maps, sites das empresas, redes sociais e Receita Federal. Cada lead mostra de onde veio cada informação."],
+  ["De onde vêm os dados dos leads?", "De informações públicas das próprias empresas, conferidas pela Kiara antes de chegar até você."],
   ["Como funciona o Presencial?", "Você fotografa o cartão de visita ou o crachá. A Kiara lê os dados, encontra a empresa, salva no CRM e escreve a primeira mensagem. Você revisa e envia do seu WhatsApp."],
   ["A Kiara envia mensagens sozinha?", "A primeira mensagem sai sempre do seu WhatsApp, com a sua revisão. Depois que o cliente responde, a Kiara só responde sozinha se você ativar, dentro dos horários e limites que definir."],
   ["Como funciona o atendimento automático?", "Você monta um fluxo com blocos (menu, coleta de dados, IA, transferência), testa num simulador e ativa. Quando um cliente chama, a Kiara segue o fluxo, dá um protocolo e, se precisar de uma pessoa, passa para a fila certa com os dados já coletados."],

@@ -26,7 +26,7 @@ export function WhatsAppPreview() {
 
 /** A business card being read: the scan line passes and the fields it found pop in. */
 export function PresencialPreview() {
-  const fields: [string, string][] = [["Nome", "Ana Souza"], ["WhatsApp", "(51) 99876-5432"], ["Empresa", "Pulso Marketing"], ["Sócia", "Receita Federal ✓"]]
+  const fields: [string, string][] = [["Nome", "Ana Souza"], ["WhatsApp", "(51) 99876-5432"], ["Empresa", "Pulso Marketing"], ["Sócia", "Conferida ✓"]]
   return <div className={styles.preview} aria-hidden="true">
     <div className={styles.scanCard}><b>Pulso</b><span>Ana Souza</span><small>Diretora Comercial</small><i className={styles.scanLine} /></div>
     <div className={styles.scanFields}>{fields.map(([label, value], index) => <span key={label} className={styles.scanField} style={{ animationDelay: `${.6 + index * .35}s` }}><small>{label}</small>{value}</span>)}</div>

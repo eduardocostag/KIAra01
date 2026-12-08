@@ -21,8 +21,8 @@ const EMPTY: Contact = { name: "", role: "", company: "", phone: "", email: "", 
 const ADJUSTMENTS = ["Mais curta", "Mais formal", "Mais descontraída", "Proponha uma reunião"]
 const EVENT_KEY = "kiara-presencial-event"
 const READING: Record<Mode, string[]> = {
-  card: ["Lendo o cartão…", "Conferindo telefones e WhatsApp…", "Buscando a empresa na Receita Federal…"],
-  place: ["Lendo a fachada…", "Procurando o negócio no Google Maps…", "Conferindo site, CNPJ e responsável…", "Qualificando o lead…"],
+  card: ["Lendo o cartão…", "Conferindo telefones e WhatsApp…", "Buscando os dados da empresa…"],
+  place: ["Lendo a fachada…", "Procurando o negócio…", "Conferindo site, CNPJ e responsável…", "Qualificando o lead…"],
 }
 const GRADE_TONE: Record<Fit["grade"], string> = { A: "border-emerald-400/40 bg-emerald-400/10 text-emerald-200", B: "border-sky-400/40 bg-sky-400/10 text-sky-200", C: "border-amber-400/40 bg-amber-400/10 text-amber-200", D: "border-white/15 bg-white/5 text-muted-foreground" }
 
@@ -194,14 +194,14 @@ export function PresencialCapture() {
       </label>)}</div>
       {preview?.contact.other_phones.length ? <p className="text-xs text-muted-foreground">Outros telefones no cartão: {preview.contact.other_phones.map(formatPhone).join(", ")}</p> : null}
       {place ? <div className="space-y-2 rounded-xl border border-fuchsia-400/25 bg-fuchsia-400/5 p-4 text-sm">
-        <p className="flex items-center gap-2 font-medium text-fuchsia-200"><Store className="size-4" />{place.segment || "Negócio identificado"}{place.found_on_maps ? <span className="ml-auto rounded-full bg-emerald-400/15 px-2 text-[11px] text-emerald-300">achado no Google Maps</span> : <span className="ml-auto rounded-full bg-amber-400/15 px-2 text-[11px] text-amber-200">não achado no mapa</span>}</p>
+        <p className="flex items-center gap-2 font-medium text-fuchsia-200"><Store className="size-4" />{place.segment || "Negócio identificado"}{place.found_on_maps ? <span className="ml-auto rounded-full bg-emerald-400/15 px-2 text-[11px] text-emerald-300">negócio encontrado</span> : <span className="ml-auto rounded-full bg-amber-400/15 px-2 text-[11px] text-amber-200">não encontrado</span>}</p>
         {place.address ? <p className="flex items-start gap-1.5 text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" />{place.address}</p> : null}
         <div className="flex flex-wrap gap-1.5 text-xs">
           {place.rating ? <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{place.rating.toFixed(1).replace(".", ",")}</span> : null}
           {place.website_status === "not_listed" ? <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-300">Sem site</span> : null}
           {place.details ? <span className="rounded-full border px-2 py-0.5 text-muted-foreground">{place.details}</span> : null}
         </div>
-        {place.maps_url ? <a href={place.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver no Google Maps<ExternalLink className="size-3" /></a> : null}
+        {place.maps_url ? <a href={place.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver no mapa<ExternalLink className="size-3" /></a> : null}
       </div> : null}
       {fit ? <div className={cn("space-y-2 rounded-xl border p-4 text-sm", GRADE_TONE[fit.grade])}>
         <p className="flex items-center gap-2 font-medium"><span className="grid size-7 place-items-center rounded-lg bg-black/30 text-base font-semibold">{fit.grade}</span>{fit.label}<span className="ml-auto text-xs opacity-80">{fit.score}/100</span></p>

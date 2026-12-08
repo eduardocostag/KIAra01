@@ -18,7 +18,7 @@ export default function PrivacyPage() {
     <ul>
       <li><b>Conta:</b> nome, e-mail, empresa, senha (guardada de forma irreversível) e preferências.</li>
       <li><b>Conteúdo do assinante:</b> contatos e leads, mensagens de atendimento, fotos de cartões, posts, vídeos, legendas e relatórios.</li>
-      <li><b>Dados públicos de empresas:</b> informações que estão abertas na internet (por exemplo, perfil no Google Maps, site e dados cadastrais públicos), usados para encontrar e qualificar leads.</li>
+      <li><b>Dados públicos de empresas:</b> informações que estão abertas na internet (por exemplo, perfis comerciais, sites e dados cadastrais públicos), usados para encontrar e qualificar leads.</li>
       <li><b>Contas conectadas:</b> quando o assinante conecta WhatsApp, Instagram, Facebook, TikTok ou Google Ads, guardamos as chaves de acesso que essas plataformas entregam, criptografadas, e os dados básicos do perfil (como o nome de exibição).</li>
       <li><b>Uso técnico:</b> registros de acesso, endereço IP e dados do navegador, para segurança e para corrigir falhas.</li>
     </ul>

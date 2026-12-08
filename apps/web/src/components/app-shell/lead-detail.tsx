@@ -10,7 +10,7 @@ import "@/app/(app)/app/(leads-module)/leads/[leadId]/lead-detail.css"
 export function LeadDetail({ entry }: { entry: PipelineEntry }) {
   const consumer = entry.consumer
   const displayName = leadDisplayName(consumer)
-  const sourceLabel = sourceLabels[consumer.source ?? ""] ?? "Web pública"
+  const sourceLabel = sourceLabels[consumer.source ?? ""] ?? "Busca da Kiara"
   const kind = /instagram/i.test((consumer.source ?? "") + sourceLabel) ? "instagram" : /maps|google/i.test((consumer.source ?? "") + sourceLabel) ? "maps" : "web"
   const sourceUrl = safePublicUrl(consumer.source_url)
   const websiteUrl = safePublicUrl(consumer.website_url)

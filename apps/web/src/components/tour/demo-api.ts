@@ -21,9 +21,9 @@ function entry(id: number, name: string, stage: PipelineEntry["stage"], extra: P
 }
 
 export const demoEntries: PipelineEntry[] = [
-  entry(1, "Clínica Sorriso Vivo", "new", { qualification: { score: 88, temperature: "hot", reasons: ["Sem site no Google", "Nota 4,9"], recommendation: "Ofereça um site com agendamento online." } },
+  entry(1, "Clínica Sorriso Vivo", "new", { qualification: { score: 88, temperature: "hot", reasons: ["Sem site", "Nota 4,9"], recommendation: "Ofereça um site com agendamento online." } },
     { whatsapp_url: "https://wa.me/5551988010001", rating: 4.9, address: "Rua Padre Chagas, 300 · Moinhos de Vento, Porto Alegre",
-      fit: { score: 92, grade: "A", label: "Cliente ideal", reasons: [{ points: 30, text: "Sem site" }, { points: 25, text: "Nota 4,9 no Google" }], has_company_data: true } }),
+      fit: { score: 92, grade: "A", label: "Cliente ideal", reasons: [{ points: 30, text: "Sem site" }, { points: 25, text: "Nota 4,9: clientes satisfeitos" }], has_company_data: true } }),
   entry(2, "Odonto Centro POA", "new", {}, { rating: 4.6, address: "Av. Borges de Medeiros, 512 · Centro, Porto Alegre" }),
   entry(3, "Dra. Marina Lopes Odontologia", "opportunity", { next_action: "Retornar com proposta", qualification: { score: 81, temperature: "hot", reasons: ["Pediu valores"], recommendation: "Envie a proposta hoje." } },
     { notes: "Quer agenda online e aparecer no Google. Prefere contato pela manhã.", address: "Rua Mostardeiro, 780 · Moinhos de Vento, Porto Alegre" }),
@@ -37,10 +37,10 @@ export const demoEntries: PipelineEntry[] = [
 const profile: SalesProfile = {
   business_name: "Studio Pixel", sender_name: "Ana, da Studio Pixel", offer: "Sites com agendamento online e Google para clínicas",
   tone: "próximo e objetivo", follow_up_hours: 48, contact_start: "09:00", contact_end: "18:00", updated_at: null,
-  templates: { first_contact: "Olá, {nome}! Aqui é {remetente}. Posso te mostrar uma ideia rápida?", no_website: "Olá, {nome}! Aqui é {remetente}. Vi que vocês ainda não têm site no Google. Posso te mostrar como ficaria?" },
+  templates: { first_contact: "Olá, {nome}! Aqui é {remetente}. Posso te mostrar uma ideia rápida?", no_website: "Olá, {nome}! Aqui é {remetente}. Vi que vocês ainda não têm site. Posso te mostrar como ficaria?" },
 }
 
-const DRAFT = "Oi, equipe da Clínica Sorriso Vivo! Vi que vocês têm nota 4,9 no Google, mas ainda sem site para o paciente agendar. "
+const DRAFT = "Oi, equipe da Clínica Sorriso Vivo! Vi que vocês têm nota 4,9 nas avaliações, mas ainda sem site para o paciente agendar. "
   + "Aqui é a Ana, da Studio Pixel: fazemos sites com agenda online para clínicas. Posso te mostrar como ficaria o de vocês?"
 
 const PROPOSAL = {
@@ -72,7 +72,7 @@ function hunterResults(): HunterResult[] {
       lead_tier: index % 4 === 3 ? "probable" : "confirmed", lead_score: score, temperature, display_name: name, detail_inspected: true,
       website_status: "not_listed", phone: `(51) 9${8800 + index}-${4100 + index * 13}`, phone_kind: "celular",
       whatsapp_url: `https://wa.me/55519880${String(1000 + index).padStart(4, "0")}`, address: "Porto Alegre, RS", rating, user_rating_count: 40 + index * 17,
-      match_reasons: ["Sem site informado no Google", rating >= 4.8 ? "Nota alta no Google" : "WhatsApp público"], crm_status: "created",
+      match_reasons: ["Sem site informado", rating >= 4.8 ? "Nota alta nas avaliações" : "WhatsApp público"], crm_status: "created",
     },
   }))
 }

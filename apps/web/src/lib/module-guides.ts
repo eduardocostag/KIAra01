@@ -17,7 +17,7 @@ export const guides: Record<string, ModuleGuide> = {
     intro: "Aqui a Kiara encontra empresas que combinam com o seu negócio, confere os contatos e organiza tudo até virar cliente.",
     steps: [
       {
-        icon: "Search", title: "1. Buscar leads", text: "Descreva quem você procura em palavras comuns. A Kiara pesquisa no Google Maps e na web e confere cada contato.",
+        icon: "Search", title: "1. Buscar leads", text: "Descreva quem você procura em palavras comuns. A Kiara pesquisa e confere cada contato.",
         points: ["Ex.: \"dentistas em Lajeado\" ou \"academias em Estrela, Teutônia\" (várias cidades de uma vez).",
           "Use os filtros \"sem site\", \"com WhatsApp\" ou \"com site\" para achar quem precisa de você.",
           "Empresas que você já encontrou não se repetem nas próximas buscas."],

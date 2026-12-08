@@ -64,7 +64,7 @@
       "chapter": "Buscar leads",
       "target": "[data-tour=hunter-map]",
       "action": "spot",
-      "say": "Eu vasculho o Google Maps e a internet, e confiro o telefone, o WhatsApp e o endereço de cada negócio. Só aparece quem tem contato de verdade."
+      "say": "Eu procuro os negócios para você, e confiro o telefone, o WhatsApp e o endereço de cada um. Só aparece quem tem contato de verdade."
     },
     {
       "id": "results",

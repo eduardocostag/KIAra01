@@ -177,7 +177,8 @@ export function parsePipeline(value: unknown): PipelineEntry[] {
   return (value as { items: unknown[] }).items.map(parsePipelineEntry)
 }
 
-export const sourceLabels: Record<string, string> = { google_maps: "Google Maps", web: "Web pública", instagram: "Instagram", facebook: "Facebook", hunter: "Hunter", whatsapp_web: "WhatsApp Web", presencial: "Contato presencial" }
+/** Where a lead came from, as the client sees it: the search itself stays Kiara's (no data sources are named). */
+export const sourceLabels: Record<string, string> = { google_maps: "Busca da Kiara", web: "Busca da Kiara", instagram: "Busca da Kiara", facebook: "Busca da Kiara", hunter: "Busca da Kiara", whatsapp_web: "WhatsApp", presencial: "Contato presencial" }
 
 /**
  * The city in a Brazilian address, for message templates ("…em {cidade}").

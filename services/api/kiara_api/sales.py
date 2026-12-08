@@ -18,7 +18,7 @@ from .http.errors import ApiError
 # then who is writing. Follow-ups bring a reason to answer and offer to stop; never "just checking in".
 DEFAULT_TEMPLATES = {
     "first_contact": "Oi, tudo bem? Vi o trabalho de {nome} aqui em {cidade} e tive uma ideia simples para vocês receberem mais clientes pelo WhatsApp. Posso te mandar em duas linhas? Aqui é {remetente}.",
-    "no_website": "Oi, tudo bem? Vi {nome} no Google Maps e reparei que não aparece um site de vocês. Quem procura {nicho} em {cidade} costuma comparar pelo site antes de chamar. Quer que eu te mostre como ficaria o de vocês? Aqui é {remetente}.",
+    "no_website": "Oi, tudo bem? Conheci {nome} e reparei que não aparece um site de vocês. Quem procura {nicho} em {cidade} costuma comparar pelo site antes de chamar. Quer que eu te mostre como ficaria o de vocês? Aqui é {remetente}.",
     "website_opportunity": "Oi, tudo bem? Dei uma olhada no site de {nome} e vi alguns ajustes rápidos que podem fazer mais gente de {cidade} chamar vocês no WhatsApp. Quer que eu te mande? Aqui é {remetente}.",
     "instagram_opportunity": "Oi, tudo bem? Vi o perfil de {nome} e tive uma ideia rápida para transformar mais seguidores em clientes. Posso te mandar? Aqui é {remetente}.",
     "follow_up": "Oi! Só para não deixar sem resposta: a ideia para {nome} leva um minuto para ler e não tem compromisso. Se não for o momento, me avisa que eu não insisto.",

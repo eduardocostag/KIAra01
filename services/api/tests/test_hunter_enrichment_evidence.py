@@ -206,4 +206,4 @@ async def test_unverified_maps_details_are_excluded_with_visible_warning(monkeyp
     monkeypatch.setattr(hunter, "enrich_results", AsyncMock())
     result = await hunter.execute_research({"query": "dentistas", "sources": ["google_maps"], "result_limit": 1, "market": "b2b"})
     assert result["results"] == []
-    assert any("ficha(s) do Google Maps" in warning and "excluídas" in warning for warning in result["warnings"])
+    assert any("ficha(s) de negócio" in warning and "excluídas" in warning for warning in result["warnings"])

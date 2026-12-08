@@ -151,16 +151,16 @@ def lead_fit(lead: dict[str, Any], today: date | None = None) -> dict[str, Any]:
     rating, reviews = lead.get("rating"), lead.get("user_rating_count")
     if isinstance(reviews, (int, float)) and reviews > 0:
         if reviews >= 100:
-            add(14, f"{int(reviews)} avaliações no Google: negócio movimentado")
+            add(14, f"{int(reviews)} avaliações: negócio movimentado")
         elif reviews >= 20:
-            add(9, f"{int(reviews)} avaliações no Google")
+            add(9, f"{int(reviews)} avaliações")
         else:
-            add(4, f"Poucas avaliações no Google ({int(reviews)})")
+            add(4, f"Poucas avaliações ({int(reviews)})")
     if isinstance(rating, (int, float)) and rating > 0:
         if rating >= 4.5:
-            add(8, f"Nota {rating:.1f} no Google: clientes satisfeitos")
+            add(8, f"Nota {rating:.1f}: clientes satisfeitos")
         elif rating < 3.5:
-            add(-6, f"Nota {rating:.1f} no Google: reputação a melhorar")
+            add(-6, f"Nota {rating:.1f}: reputação a melhorar")
     # Digital gap: an opportunity, not a flaw.
     website = lead.get("website_status")
     quality = lead.get("website_quality_score")

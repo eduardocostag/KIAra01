@@ -112,7 +112,7 @@ def lead_facts(name: str, attributes: dict[str, Any]) -> list[str]:
         facts.append(f"Endereço: {hunter['address'][:200]}")
     status = hunter.get("website_status")
     if status == "not_listed":
-        facts.append("Não tem site informado no Google")
+        facts.append("Não tem site informado")
     elif hunter.get("website_quality_signals"):
         facts.append("Site com pontos a melhorar: " + ", ".join(str(item) for item in hunter["website_quality_signals"][:3]))
     if isinstance(hunter.get("rating"), (int, float)):
@@ -134,7 +134,7 @@ def google_rating(data: dict[str, Any]) -> str:
     """The Google rating as a fact; the review count only when it is known (a missing count is not "0 reviews")."""
     count = data.get("user_rating_count")
     known = isinstance(count, int) and not isinstance(count, bool) and count > 0
-    return f"Nota no Google: {data['rating']:.1f}" + (f" com {count} avaliações" if known else " (número de avaliações não informado)")
+    return f"Nota nas avaliações: {data['rating']:.1f}" + (f" com {count} avaliações" if known else " (número de avaliações não informado)")
 
 
 async def account_sender(connection: Any, org: Any) -> str:
@@ -174,10 +174,10 @@ def draft_prompt(kind: str, profile: dict[str, Any], knowledge: str, facts: list
         "Escreva em português do Brasil, como uma pessoa real escrevendo no WhatsApp para um negócio: curta (no máximo 350 "
         "caracteres, de 2 a 4 frases), cordial, direta, com o tom de um colega que notou algo útil, não de um vendedor. "
         "Comece pelo negócio do lead, não por você: nada de 'Meu nome é', 'Sou X' ou 'Espero que esteja bem' na abertura. "
-        "Use UM detalhe concreto dos dados do lead (por exemplo: não aparece um site, nota alta no Google, especialidade) e ligue esse "
+        "Use UM detalhe concreto dos dados do lead (por exemplo: não aparece um site, nota alta nas avaliações, especialidade) e ligue esse "
         "detalhe a um benefício claro para ele; se o detalhe pudesse ser apagado sem mudar a mensagem, ele não está servindo. "
         "Nunca invente fatos, números, nomes ou resultados que não estão nos dados. Nunca mencione pesquisa, busca, ferramenta, "
-        "sistema, 'fonte consultada' ou 'dados': fale do que você viu, como uma pessoa. "
+        "sistema, 'fonte consultada', 'dados', Google ou Maps: fale do que você viu, como uma pessoa. "
         "Termine com UMA pergunta de interesse, fácil de responder com sim ou não (como 'Posso te mandar?'), nunca pedindo "
         "reunião ou ligação no primeiro contato. Sem links, sem preço (a não ser que esteja no conhecimento e faça sentido), "
         "sem promessas exageradas, no máximo um emoji. Evite cara de texto de IA: sem travessão, sem 'não é X, é Y', sem pergunta "
