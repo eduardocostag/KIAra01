@@ -166,16 +166,30 @@ def draft_prompt(kind: str, profile: dict[str, Any], knowledge: str, facts: list
         "follow_up": f"uma mensagem de acompanhamento: a pessoa não respondeu à mensagem anterior (tentativa {len(history) + 1})",
         "reactivation": "uma mensagem para retomar uma negociação que ficou parada",
     }[kind]
+    # Cold outreach that gets answers on WhatsApp: the lead's world first, one honest observation tied to a benefit,
+    # one easy question; who is writing comes after the hook; no AI tells, no internal process, no pressure.
     rules = (
-        "Escreva em português do Brasil, como uma pessoa real no WhatsApp: curta (no máximo 450 caracteres), cordial e direta. "
-        "Use UM detalhe concreto dos dados do lead para mostrar que você olhou o negócio dele (por exemplo: não tem site, "
-        "nota alta no Google, especialidade). Nunca invente fatos, números, nomes ou resultados que não estão nos dados. "
-        "Diga quem você é em poucas palavras, o benefício para ele e termine com UMA pergunta simples e fácil de responder. "
-        "Sem links, sem preço (a não ser que esteja no conhecimento e faça sentido), sem promessas exageradas, no máximo um emoji. "
-        + (f"Assine como {sender}. " if sender else "Não assine e não invente um nome de quem escreve (ainda não foi informado). ")
+        "Escreva em português do Brasil, como uma pessoa real escrevendo no WhatsApp para um negócio: curta (no máximo 350 "
+        "caracteres, de 2 a 4 frases), cordial, direta, com o tom de um colega que notou algo útil, não de um vendedor. "
+        "Comece pelo negócio do lead, não por você: nada de 'Meu nome é', 'Sou X' ou 'Espero que esteja bem' na abertura. "
+        "Use UM detalhe concreto dos dados do lead (por exemplo: não aparece um site, nota alta no Google, especialidade) e ligue esse "
+        "detalhe a um benefício claro para ele; se o detalhe pudesse ser apagado sem mudar a mensagem, ele não está servindo. "
+        "Nunca invente fatos, números, nomes ou resultados que não estão nos dados. Nunca mencione pesquisa, busca, ferramenta, "
+        "sistema, 'fonte consultada' ou 'dados': fale do que você viu, como uma pessoa. "
+        "Termine com UMA pergunta de interesse, fácil de responder com sim ou não (como 'Posso te mandar?'), nunca pedindo "
+        "reunião ou ligação no primeiro contato. Sem links, sem preço (a não ser que esteja no conhecimento e faça sentido), "
+        "sem promessas exageradas, no máximo um emoji. Evite cara de texto de IA: sem travessão, sem 'não é X, é Y', sem pergunta "
+        "que você mesmo responde, sem palavras como 'alavancar', 'potencializar', 'solução', 'sinergia', 'transformar seu negócio'. "
+        + (f"Depois da observação, diga quem é em poucas palavras (como 'Aqui é {sender}.'). " if sender
+           else "Não assine e não invente um nome de quem escreve (ainda não foi informado). ")
         + "Responda SOMENTE com o texto da mensagem, sem aspas e sem comentários."
     )
-    if kind != "first_contact":
+    if kind == "follow_up":
+        rules += (" A pessoa não respondeu: não repita a mensagem anterior nem escreva 'passando para saber' ou 'só retomando'. "
+                  "Traga UM motivo novo para responder (outro benefício, um exemplo, uma pergunta diferente) e seja ainda mais breve. "
+                  + ("Esta é a última tentativa: agradeça, diga que não vai mais insistir e deixe a porta aberta. "
+                     if len(history) >= 3 else "Deixe claro que tudo bem se não for o momento. "))
+    elif kind != "first_contact":
         rules += " Não repita a mensagem anterior: traga um ângulo novo e seja ainda mais breve."
     user = [f"Escreva {goal}.", "", "Quem está escrevendo:",
             f"{profile.get('business_name') or 'empresa não informada'} — {profile.get('offer') or 'oferta não informada'}",
@@ -191,6 +205,8 @@ def draft_prompt(kind: str, profile: dict[str, Any], knowledge: str, facts: list
 def clean_message(text: str) -> str:
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip().strip('"“”').strip()
     text = re.sub(r"^(mensagem|texto)\s*:\s*", "", text, flags=re.IGNORECASE)
+    # Dashes read as machine-written on WhatsApp: a comma does the same job.
+    text = re.sub(r"\s*[—–]\s*", ", ", text)
     return text[:1200].strip()
 
 

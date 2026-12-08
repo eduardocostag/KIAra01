@@ -16,9 +16,9 @@ def test_rating_without_count_is_not_zero_reviews():
 
 def test_signature_uses_sender_then_business_and_never_a_generic_team():
     signed = draft_prompt("first_contact", {"sender_name": "Ana"}, "", [], [], "")[0]["content"]
-    assert "Assine como Ana." in signed
+    assert "'Aqui é Ana.'" in signed
     business = draft_prompt("first_contact", {"business_name": "Studio Pixel"}, "", [], [], "")[0]["content"]
-    assert "Assine como Studio Pixel." in business
+    assert "'Aqui é Studio Pixel.'" in business
     nobody = draft_prompt("first_contact", {}, "", [], [], "")[0]["content"]
     assert "Não assine" in nobody and "equipe" not in nobody.lower()
 
@@ -56,3 +56,22 @@ def test_account_name_signs_when_the_sales_profile_has_none():
     assert asyncio.run(account_sender(Connection({"meta": {"first_name": "Eduardo", "full_name": "Eduardo G"}}), "org")) == "Eduardo"
     assert asyncio.run(account_sender(Connection({"meta": {}}), "org")) == ""
     assert asyncio.run(account_sender(Connection(fail=True), "org")) == ""
+
+
+def test_cold_message_rules_follow_what_gets_replies():
+    rules = draft_prompt("first_contact", {"sender_name": "Ana"}, "", ["Sem site informado"], [], "")[0]["content"]
+    for must in ("Comece pelo negócio do lead", "UMA pergunta de interesse", "nunca pedindo reunião", "sem travessão", "'fonte consultada'"):
+        assert must in rules
+    second = draft_prompt("follow_up", {"sender_name": "Ana"}, "", [], ["Oi! Vi..."], "")[0]["content"]
+    assert "UM motivo novo" in second and "última tentativa" not in second
+    last = draft_prompt("follow_up", {"sender_name": "Ana"}, "", [], ["1", "2", "3"], "")[0]["content"]
+    assert "última tentativa" in last
+
+
+def test_old_default_templates_are_upgraded_but_custom_ones_stay():
+    from kiara_api.sales import DEFAULT_TEMPLATES, _OLD_DEFAULT_TEMPLATES, current_templates
+
+    old = next(iter(_OLD_DEFAULT_TEMPLATES))
+    templates = current_templates({"first_contact": old, "follow_up": "Meu texto próprio"})
+    assert templates["first_contact"] == DEFAULT_TEMPLATES["first_contact"] and templates["follow_up"] == "Meu texto próprio"
+    assert not any("fonte consultada" in text or "Meu nome é" in text or "—" in text for text in DEFAULT_TEMPLATES.values())

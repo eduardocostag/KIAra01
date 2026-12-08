@@ -13,16 +13,36 @@ from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
 
+# Ready-made first messages (the AI writes better ones on "Escrever com a Kiara"). Written the way people answer on
+# WhatsApp: open with the lead's business, one honest observation tied to a benefit, one easy question, and only
+# then who is writing. Follow-ups bring a reason to answer and offer to stop; never "just checking in".
 DEFAULT_TEMPLATES = {
-    "first_contact": "Olá! Tudo bem? Meu nome é {remetente} e encontrei {nome} durante uma pesquisa sobre {nicho} em {cidade}. Notei uma oportunidade para fortalecer sua presença digital. Posso compartilhar uma sugestão breve?",
-    "no_website": "Olá! Sou {remetente}. Encontrei {nome} ao pesquisar {nicho} em {cidade} e não localizei um site informado na fonte consultada. Posso compartilhar uma ideia para melhorar sua presença digital?",
-    "website_opportunity": "Olá! Sou {remetente}. Conheci {nome} pesquisando {nicho} em {cidade} e identifiquei algumas oportunidades de melhoria na experiência digital. Posso enviar uma análise breve?",
-    "instagram_opportunity": "Olá! Sou {remetente}. Conheci o perfil de {nome} e preparei uma sugestão rápida para fortalecer sua presença no Instagram. Posso compartilhar?",
-    "follow_up": "Olá! Passando para retomar minha mensagem anterior. A sugestão para {nome} continua disponível; posso resumir os principais pontos por aqui?",
-    "reactivation": "Olá! Sou {remetente}. Retomando nosso contato sobre {nome}: ainda faz sentido conversar sobre oportunidades para sua presença digital?",
-    "objection": "Entendo perfeitamente. Para respeitar seu tempo, posso enviar apenas um resumo objetivo da oportunidade, sem compromisso?",
-    "interest": "Ótimo, obrigado pelo retorno! Para eu direcionar a sugestão, qual resultado seria mais importante para {nome} neste momento?",
+    "first_contact": "Oi, tudo bem? Vi o trabalho de {nome} aqui em {cidade} e tive uma ideia simples para vocês receberem mais clientes pelo WhatsApp. Posso te mandar em duas linhas? Aqui é {remetente}.",
+    "no_website": "Oi, tudo bem? Vi {nome} no Google Maps e reparei que não aparece um site de vocês. Quem procura {nicho} em {cidade} costuma comparar pelo site antes de chamar. Quer que eu te mostre como ficaria o de vocês? Aqui é {remetente}.",
+    "website_opportunity": "Oi, tudo bem? Dei uma olhada no site de {nome} e vi alguns ajustes rápidos que podem fazer mais gente de {cidade} chamar vocês no WhatsApp. Quer que eu te mande? Aqui é {remetente}.",
+    "instagram_opportunity": "Oi, tudo bem? Vi o perfil de {nome} e tive uma ideia rápida para transformar mais seguidores em clientes. Posso te mandar? Aqui é {remetente}.",
+    "follow_up": "Oi! Só para não deixar sem resposta: a ideia para {nome} leva um minuto para ler e não tem compromisso. Se não for o momento, me avisa que eu não insisto.",
+    "reactivation": "Oi! Lembrei da nossa conversa sobre {nome}. Ainda faz sentido para vocês ou prefere que eu volte a falar em outro momento?",
+    "objection": "Entendo, sem problema. Quer que eu mande só um resumo curto para você ver quando puder? Se preferir, encerro por aqui.",
+    "interest": "Que bom! Para eu te mandar algo útil: hoje o que mais faria diferença para {nome}, clientes novos ou fazer os atuais voltarem?",
 }
+# The previous defaults: a workspace that saved its profile without editing them gets the new ones.
+_OLD_DEFAULT_TEMPLATES = {
+    "Olá! Tudo bem? Meu nome é {remetente} e encontrei {nome} durante uma pesquisa sobre {nicho} em {cidade}. Notei uma oportunidade para fortalecer sua presença digital. Posso compartilhar uma sugestão breve?",
+    "Olá! Sou {remetente}. Encontrei {nome} ao pesquisar {nicho} em {cidade} e não localizei um site informado na fonte consultada. Posso compartilhar uma ideia para melhorar sua presença digital?",
+    "Olá! Sou {remetente}. Conheci {nome} pesquisando {nicho} em {cidade} e identifiquei algumas oportunidades de melhoria na experiência digital. Posso enviar uma análise breve?",
+    "Olá! Sou {remetente}. Conheci o perfil de {nome} e preparei uma sugestão rápida para fortalecer sua presença no Instagram. Posso compartilhar?",
+    "Olá! Passando para retomar minha mensagem anterior. A sugestão para {nome} continua disponível; posso resumir os principais pontos por aqui?",
+    "Olá! Sou {remetente}. Retomando nosso contato sobre {nome}: ainda faz sentido conversar sobre oportunidades para sua presença digital?",
+    "Entendo perfeitamente. Para respeitar seu tempo, posso enviar apenas um resumo objetivo da oportunidade, sem compromisso?",
+    "Ótimo, obrigado pelo retorno! Para eu direcionar a sugestão, qual resultado seria mais importante para {nome} neste momento?",
+}
+
+
+def current_templates(saved: dict[str, Any] | None) -> dict[str, str]:
+    """Saved templates over the defaults; untouched old defaults are upgraded to the new ones."""
+    kept = {key: value for key, value in (saved or {}).items() if isinstance(value, str) and value not in _OLD_DEFAULT_TEMPLATES}
+    return {**DEFAULT_TEMPLATES, **kept}
 
 
 class SalesProfileUpdate(BaseModel):
@@ -75,7 +95,7 @@ class SalesRepository:
             return {"business_name": "", "sender_name": "", "offer": "", "tone": "consultivo, acolhedor e objetivo", "follow_up_hours": 48, "contact_start": "09:00", "contact_end": "18:00", "templates": DEFAULT_TEMPLATES, "updated_at": None, **GROWTH_DEFAULTS}
         result = dict(row)
         result["contact_start"], result["contact_end"] = str(result["contact_start"])[:5], str(result["contact_end"])[:5]
-        result["templates"] = {**DEFAULT_TEMPLATES, **(result.get("templates") or {})}
+        result["templates"] = current_templates(result.get("templates"))
         result["updated_at"] = _iso(result["updated_at"])
         return result
 
