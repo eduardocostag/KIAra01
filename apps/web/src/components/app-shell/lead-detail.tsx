@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { ArrowLeft, ArrowUpRight, Globe2, MapPin, MessageCircle, NotebookPen, Radar, Search, Star, UserRound } from "lucide-react"
 import { SourceMark } from "@/components/brand/source-mark"
+import { whatsappLink } from "@/lib/api/growth"
 import { LeadContactActions } from "@/components/app-shell/lead-contact-actions"
 import { LeadCompanyPanel } from "@/components/app-shell/lead-company-panel"
 import { type PipelineEntry, leadDisplayName, pipelineStages, safePublicUrl, sourceLabels, websiteLabel } from "@/lib/api/pipeline"
@@ -17,7 +18,7 @@ export function LeadDetail({ entry }: { entry: PipelineEntry }) {
   const facts = [
     { label: "Fonte", value: sourceLabel, icon: Radar },
     { label: "Telefone", value: consumer.phone || "Não informado", icon: MessageCircle },
-    { label: "WhatsApp", value: consumer.whatsapp_url ? "Link público encontrado" : "Não confirmado", icon: MessageCircle },
+    { label: "WhatsApp", value: consumer.whatsapp_url ? "Link público encontrado" : consumer.no_whatsapp ? "Número sem WhatsApp" : whatsappLink("", null, consumer.phone) ? "Celular (provável WhatsApp)" : "Não encontrado", icon: MessageCircle },
     { label: "Site", value: websiteLabel(consumer.website_status), icon: Globe2 },
     ...(typeof consumer.rating === "number" ? [{ label: "Google", value: `Nota ${consumer.rating.toFixed(1).replace(".", ",")}`, icon: Star }] : []),
     { label: "Endereço", value: consumer.address || "Não informado", icon: MapPin },

@@ -36,6 +36,7 @@ from .hunter_crm import sync_hunter_results
 from .hunter_intelligence import expand_provider_query, understand_search
 from .hunter_people import decision_maker, people_from_text
 from .hunter_research import (
+    BIO_MOBILE,
     assign_relative_temperature,
     buying_signals,
     canonical_public_identity,
@@ -1064,7 +1065,6 @@ async def _inspect_social_description(url: str, source: str, reader: Any, use_fa
         return ""
 
 
-_BIO_PHONE = re.compile(r"(?<!\d)(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9[\s.-]?\d{4}[\s.-]?\d{4}(?!\d)")
 
 
 def apply_instagram_profile(row: dict[str, Any], found: dict[str, Any]) -> None:
@@ -1081,7 +1081,7 @@ def apply_instagram_profile(row: dict[str, Any], found: dict[str, Any]) -> None:
                  "provider": "instagram_business_discovery", "official_profile": True})
     contacts = extract_contacts(bio, [link] if link else [])
     if not contacts.get("phone"):
-        match = _BIO_PHONE.search(bio)
+        match = BIO_MOBILE.search(bio)
         contacts["phone"] = phone_number(match.group()) if match else None
     contacts.pop("instagram_url", None)
     merge_public_contacts(data, contacts)

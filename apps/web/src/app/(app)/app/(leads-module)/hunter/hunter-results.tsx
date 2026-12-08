@@ -4,6 +4,7 @@ import { useRef, useState, type CSSProperties } from "react"
 import { AtSign, BadgeCheck, Check, ExternalLink, Flame, Globe2, Loader2, Mail, MapPin, MessageCircle, Phone, Plus, RefreshCw, Search, Snowflake, Star, Sun, Trash2, TriangleAlert, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { burst } from "@/components/fx/fx"
+import { whatsappLink } from "@/lib/api/growth"
 import { displayPhone, hunterEvidenceLabel, hunterMissingEvidence, hunterResultLocation, publicEmail, publicPhone, publicWebsiteUrl, publicWhatsappUrl, type HunterJob, type HunterResult } from "@/lib/api/hunter-client"
 
 const sourceLabels: Record<string, string> = { web: "Web", google_maps: "Google Maps", instagram: "Instagram", facebook: "Facebook" }
@@ -83,8 +84,9 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
   const [added, setAdded] = useState(Boolean(result.public_data?.lead_id && result.public_data?.pipeline_entry_id))
   const [addError, setAddError] = useState("")
   const data = result.public_data
-  const whatsapp = publicWhatsappUrl(data?.whatsapp_url)
   const phone = publicPhone(data?.phone)
+  // Published WhatsApp link, or the business mobile (in Brazil a mobile is almost always on WhatsApp).
+  const whatsapp = publicWhatsappUrl(data?.whatsapp_url) ?? whatsappLink("", null, phone)?.replace(/\?text=$/, "") ?? null
   const email = publicEmail(data?.email)
   const website = publicWebsiteUrl(data?.website_url)
   const publication = (result.source === "instagram" || result.source === "facebook") && data?.content_kind === "publication"

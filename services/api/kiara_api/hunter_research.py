@@ -283,6 +283,11 @@ def buying_signals(links: list[str] | None) -> dict[str, Any]:
     return signals
 
 
+_WHATSAPP_TEXT = re.compile(r"whats\s*(?:app|zap)?[^\d+\n]{0,15}(\+?[\d(][\d ()\-.]{8,22}\d)", re.IGNORECASE)
+# A Brazilian mobile written anywhere in a short bio (no label needed there: a bio is the business talking).
+BIO_MOBILE = re.compile(r"(?<!\d)(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9[\s.-]?\d{4}[\s.-]?\d{4}(?!\d)")
+
+
 def extract_contacts(text: str, links: list[str] | None = None) -> dict[str, Any]:
     links = [link for link in links or [] if isinstance(link, str)]
     candidates = links + re.findall(r"https?://[^\s<>\]\)\"']+", html.unescape(text))
@@ -291,7 +296,14 @@ def extract_contacts(text: str, links: list[str] | None = None) -> dict[str, Any
     # Only context-labelled phone numbers, not unrelated dates/IDs in a page.
     match = re.search(r"(?:telefone|phone|celular|tel\.?|whatsapp)\s*[:\-]?\s*(\+?[\d (][\d ()\-]{8,22}\d)", text, re.IGNORECASE)
     tel = tel or (phone_number(match.group(1)) if match else None)
-    if not tel and whatsapp:
+    # "WhatsApp: (51) 99999-9999" written as text (no wa.me button) is the business publishing its WhatsApp.
+    if not whatsapp:
+        for labeled in _WHATSAPP_TEXT.finditer(text):
+            digits = national_phone(labeled.group(1))
+            if digits and phone_kind(digits) == "celular":
+                whatsapp = f"https://wa.me/55{digits}"
+                break
+    if whatsapp and phone_kind(tel) != "celular":
         tel = "+" + urlsplit(whatsapp).path.strip("/")
     # A sentence may end right after the address ("contato@clinica.com.br."); retina image names
     # ("logo@2x.png") look like addresses but end in a file extension.
@@ -350,6 +362,11 @@ def merge_public_contacts(data: dict[str, Any], contacts: dict[str, Any]) -> Non
         elif key == "whatsapp_url":
             existing = whatsapp_link(existing)
         if value and not existing:
+            data[key] = value
+        elif (key == "phone" and value and phone_kind(existing) == "fixo" and phone_kind(value) == "celular"
+              and national_phone(value) != national_phone(existing)):
+            # A mobile reaches WhatsApp; the landline stays on the lead as a second number to call.
+            data["landline_phone"] = existing
             data[key] = value
 
 
@@ -487,6 +504,9 @@ def normalize_result(item: dict[str, Any]) -> dict[str, Any]:
     text = " ".join(str(value or "") for value in (data.pop("content", None), item.get("summary")))
     # User notes are not a verified source of public contact information.
     contacts = {"phone": None, "whatsapp_url": None, "email": None} if data.get("manual_import") else extract_contacts(text)
+    if not contacts["phone"] and item.get("source") in {"instagram", "facebook"} and not data.get("manual_import"):
+        bio = BIO_MOBILE.search(" ".join(str(value or "") for value in (data.get("profile_bio"), text)))
+        contacts["phone"] = phone_number(bio.group()) if bio else None
     data["phone"] = phone_number(data.get("phone")) or contacts["phone"]
     data["whatsapp_url"] = whatsapp_link(data.get("whatsapp_url")) or contacts["whatsapp_url"]
     data["email"] = (str(data.get("email") or "").strip().lower() or contacts.get("email"))
@@ -587,7 +607,7 @@ def lead_identities(item: dict[str, Any]) -> set[str]:
     keys: set[str] = set()
     if data.get("place_id"):
         keys.add(f"place:{str(data['place_id']).lower()}")
-    for field in ("phone", "whatsapp_url"):
+    for field in ("phone", "whatsapp_url", "landline_phone"):
         digits = national_phone(re.sub(r"^https?://wa\.me/", "", str(data.get(field) or "")))
         if digits:
             keys.add(f"phone:{digits}")
