@@ -1,0 +1,164 @@
+{
+  "id": "leads",
+  "title": "KIARA Leads",
+  "module": "/app/leads",
+  "finish": {
+    "label": "Buscar meus primeiros leads",
+    "href": "/app/hunter"
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "scene": "intro",
+      "chapter": "Boas-vindas",
+      "say": "Oi! Eu sou a Kiara. Em dois minutos, eu vou te mostrar como eu encontro clientes para a sua empresa e cuido de cada um até o fechamento. Pode relaxar: aqui é tudo demonstração, nada mexe na sua conta."
+    },
+    {
+      "id": "dash",
+      "scene": "dashboard",
+      "chapter": "Visão geral",
+      "target": ".kiara-dashboard-metrics",
+      "action": "spot",
+      "say": "Esta é a sua central. Num relance, você vê os leads novos, quem está em conversa e qual é o próximo passo."
+    },
+    {
+      "id": "go-hunter",
+      "scene": "dashboard",
+      "chapter": "Buscar leads",
+      "target": "a[href='/app/hunter']",
+      "within": "aside",
+      "action": "click",
+      "go": "hunter",
+      "say": "Agora, a parte que eu mais gosto: encontrar clientes novos."
+    },
+    {
+      "id": "type-query",
+      "scene": "hunter",
+      "chapter": "Buscar leads",
+      "target": "#hunter-query",
+      "action": "type",
+      "value": "Dentistas sem site",
+      "say": "Você me diz quem procura e onde. Por exemplo: dentistas sem site, em Porto Alegre."
+    },
+    {
+      "id": "type-city",
+      "scene": "hunter",
+      "chapter": "Buscar leads",
+      "target": "#hunter-location",
+      "action": "type",
+      "value": "Porto Alegre",
+      "say": ""
+    },
+    {
+      "id": "search",
+      "scene": "hunter",
+      "chapter": "Buscar leads",
+      "target": "form button[type=submit]",
+      "action": "click",
+      "at": "start",
+      "say": "Pronto. Agora é comigo."
+    },
+    {
+      "id": "scan",
+      "scene": "hunter",
+      "chapter": "Buscar leads",
+      "target": "[data-tour=hunter-map]",
+      "action": "spot",
+      "say": "Eu vasculho o Google Maps e a internet, e confiro o telefone, o WhatsApp e o endereço de cada negócio. Só aparece quem tem contato de verdade."
+    },
+    {
+      "id": "results",
+      "scene": "hunter",
+      "chapter": "Buscar leads",
+      "target": "[data-tour=hunter-map]",
+      "action": "release",
+      "gate": "hunter",
+      "say": "Encontrei! Cada luz no mapa é um lead. As colunas mais altas são os mais quentes, e todos já entram no seu CRM, sem você digitar nada."
+    },
+    {
+      "id": "go-fila",
+      "scene": "hunter",
+      "chapter": "Fila de hoje",
+      "target": "a[href='/app/fila']",
+      "within": "aside",
+      "action": "click",
+      "go": "fila",
+      "say": "Mas encontrar é só o começo."
+    },
+    {
+      "id": "fila-write",
+      "scene": "fila",
+      "chapter": "Fila de hoje",
+      "target": "button",
+      "text": "Escrever com a Kiara",
+      "action": "click",
+      "at": "start",
+      "say": "Todo dia eu monto a sua fila: quem abordar hoje, com a mensagem já escrita no seu tom, citando um detalhe real de cada negócio."
+    },
+    {
+      "id": "fila-send",
+      "scene": "fila",
+      "chapter": "Fila de hoje",
+      "target": "a",
+      "text": "Abrir no WhatsApp",
+      "action": "spot",
+      "say": "Você revisa, toca em enviar, e a mensagem sai do seu próprio WhatsApp. Nada é enviado sem você."
+    },
+    {
+      "id": "go-contatos",
+      "scene": "fila",
+      "chapter": "Contatos",
+      "target": "a[href='/app/pipeline']",
+      "within": "aside",
+      "action": "click",
+      "go": "contatos",
+      "say": "Quem responde vira conversa, e cada cliente fica organizado em Contatos."
+    },
+    {
+      "id": "contato",
+      "scene": "contatos",
+      "chapter": "Contatos",
+      "target": "section[aria-label=Contatos] li:nth-child(3) button",
+      "action": "click",
+      "at": "start",
+      "say": "Aqui você acompanha a etapa de cada negociação, a próxima ação e as suas anotações."
+    },
+    {
+      "id": "proposta",
+      "scene": "contatos",
+      "chapter": "Proposta",
+      "target": "button",
+      "text": "Proposta",
+      "action": "click",
+      "at": "start",
+      "wait": "[role=dialog] input",
+      "say": "E na hora de fechar, eu escrevo a proposta com os seus serviços e preços. É só baixar o PDF, ou mandar direto no WhatsApp."
+    },
+    {
+      "id": "go-rotinas",
+      "scene": "contatos",
+      "chapter": "Rotinas",
+      "target": "a[href='/app/automation']",
+      "within": "aside",
+      "action": "click",
+      "go": "rotinas",
+      "close": true,
+      "say": "E tem mais: eu trabalho até quando você está ocupado."
+    },
+    {
+      "id": "rotina",
+      "scene": "rotinas",
+      "chapter": "Rotinas",
+      "target": "button[role=switch][aria-label='Ligar Retomar']",
+      "action": "click",
+      "at": "start",
+      "say": "Ligue uma rotina, e todo dia eu preparo os follow-ups, retomo negociações paradas e peço avaliação no Google para quem fechou."
+    },
+    {
+      "id": "outro",
+      "scene": "outro",
+      "chapter": "Sua vez",
+      "say": "É isso! Agora é a sua vez. Me diga quem você quer encontrar, e eu começo a buscar agora mesmo."
+    }
+  ]
+}

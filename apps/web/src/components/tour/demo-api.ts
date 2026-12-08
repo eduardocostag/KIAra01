@@ -1,0 +1,137 @@
+import type { PipelineEntry } from "@/lib/api/pipeline"
+import type { SalesProfile } from "@/lib/api/sales"
+import type { HunterJob, HunterResult } from "@/lib/api/hunter-client"
+
+/**
+ * Demonstration data for the live tour. While the tour runs, every request to this site's /api/ is answered here:
+ * nothing is read from or written to the person's account, and no message ever leaves.
+ */
+
+const now = Date.now()
+const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString()
+
+function entry(id: number, name: string, stage: PipelineEntry["stage"], extra: Partial<PipelineEntry> = {}, consumer: Partial<PipelineEntry["consumer"]> = {}): PipelineEntry {
+  return {
+    id: `demo-entry-${id}`, stage, next_action: null, version: 1, updated_at: hoursAgo(id * 3), ...extra,
+    consumer: {
+      id: `demo-lead-${id}`, display_name: name, instagram_username: null, phone: `(51) 9${8800 + id}-${String(4100 + id * 37).slice(0, 4)}`,
+      source: "google_maps", address: "Porto Alegre, RS", research_query: "Dentistas sem site", website_status: "not_listed", ...consumer,
+    },
+  }
+}
+
+export const demoEntries: PipelineEntry[] = [
+  entry(1, "Clínica Sorriso Vivo", "new", { qualification: { score: 88, temperature: "hot", reasons: ["Sem site no Google", "Nota 4,9"], recommendation: "Ofereça um site com agendamento online." } },
+    { whatsapp_url: "https://wa.me/5551988010001", rating: 4.9, address: "Rua Padre Chagas, 300 · Moinhos de Vento, Porto Alegre",
+      fit: { score: 92, grade: "A", label: "Cliente ideal", reasons: [{ points: 30, text: "Sem site" }, { points: 25, text: "Nota 4,9 no Google" }], has_company_data: true } }),
+  entry(2, "Odonto Centro POA", "new", {}, { rating: 4.6, address: "Av. Borges de Medeiros, 512 · Centro, Porto Alegre" }),
+  entry(3, "Dra. Marina Lopes Odontologia", "opportunity", { next_action: "Retornar com proposta", qualification: { score: 81, temperature: "hot", reasons: ["Pediu valores"], recommendation: "Envie a proposta hoje." } },
+    { notes: "Quer agenda online e aparecer no Google. Prefere contato pela manhã.", address: "Rua Mostardeiro, 780 · Moinhos de Vento, Porto Alegre" }),
+  entry(4, "Instituto Dental Moinhos", "qualified", { next_action: "Enviar portfólio" }),
+  entry(5, "Sorria Mais Zona Sul", "contacted", { next_action: "Fazer follow-up por WhatsApp" }),
+  entry(6, "Clínica Bem Estar Bucal", "won", { next_action: "Pedir avaliação no Google" }),
+  entry(7, "Dental Point Cidade Baixa", "new"),
+  entry(8, "Odontologia Petrópolis", "new"),
+]
+
+const profile: SalesProfile = {
+  business_name: "Studio Pixel", sender_name: "Ana, da Studio Pixel", offer: "Sites com agendamento online e Google para clínicas",
+  tone: "próximo e objetivo", follow_up_hours: 48, contact_start: "09:00", contact_end: "18:00", updated_at: null,
+  templates: { first_contact: "Olá, {nome}! Aqui é {remetente}. Posso te mostrar uma ideia rápida?", no_website: "Olá, {nome}! Aqui é {remetente}. Vi que vocês ainda não têm site no Google. Posso te mostrar como ficaria?" },
+}
+
+const DRAFT = "Oi, equipe da Clínica Sorriso Vivo! Vi que vocês têm nota 4,9 no Google, mas ainda sem site para o paciente agendar. "
+  + "Aqui é a Ana, da Studio Pixel: fazemos sites com agenda online para clínicas. Posso te mostrar como ficaria o de vocês?"
+
+const PROPOSAL = {
+  title: "Site com agenda online", lead: "Dra. Marina Lopes Odontologia", company: "Studio Pixel", sender: "Ana, da Studio Pixel",
+  intro: "Dra. Marina, como conversamos, preparei uma proposta para seus pacientes encontrarem a clínica no Google e agendarem sozinhos, a qualquer hora.",
+  items: [
+    { name: "Site profissional com agenda online", description: "Pronto em 10 dias, com a sua identidade.", price: "R$ 1.800" },
+    { name: "Perfil no Google otimizado", description: "Fotos, horários e avaliações em ordem.", price: "R$ 450" },
+    { name: "Suporte e hospedagem", description: "12 meses inclusos.", price: "R$ 600" },
+  ],
+  conditions: "Pix ou cartão em até 6x sem juros.", closing: "Podemos começar na segunda-feira?",
+}
+
+// Dentists around Porto Alegre: [name, lat, lng, temperature, score, rating]
+const PLACES: [string, number, number, "hot" | "warm" | "cold", number, number][] = [
+  ["Clínica Sorriso Vivo", -30.0262, -51.2022, "hot", 92, 4.9], ["Odonto Centro POA", -30.0318, -51.2290, "hot", 86, 4.6],
+  ["Instituto Dental Moinhos", -30.0249, -51.2006, "warm", 74, 4.7], ["Sorria Mais Zona Sul", -30.1112, -51.2231, "warm", 70, 4.4],
+  ["Dental Point Cidade Baixa", -30.0425, -51.2213, "hot", 84, 4.8], ["Odontologia Petrópolis", -30.0436, -51.1880, "warm", 68, 4.5],
+  ["Clínica Dente de Leite", -30.0577, -51.1755, "cold", 55, 4.2], ["Implantes Menino Deus", -30.0560, -51.2236, "hot", 81, 4.9],
+  ["Ortodontia Bela Vista", -30.0365, -51.1957, "warm", 66, 4.6], ["Dra. Paula Reis", -30.0181, -51.2117, "cold", 52, 4.3],
+  ["Sorriso Total Tristeza", -30.1052, -51.2541, "warm", 63, 4.5], ["OdontoVida Partenon", -30.0617, -51.1690, "cold", 49, 4.1],
+]
+
+function hunterResults(): HunterResult[] {
+  return PLACES.map(([name, lat, lng, temperature, score, rating], index) => ({
+    id: `demo-result-${index}`, source: "google_maps", title: name, summary: null,
+    url: `https://www.google.com/maps/place/${encodeURIComponent(name)}/@${lat},${lng},17z`,
+    public_data: {
+      lead_tier: index % 4 === 3 ? "probable" : "confirmed", lead_score: score, temperature, display_name: name, detail_inspected: true,
+      website_status: "not_listed", phone: `(51) 9${8800 + index}-${4100 + index * 13}`, phone_kind: "celular",
+      whatsapp_url: `https://wa.me/55519880${String(1000 + index).padStart(4, "0")}`, address: "Porto Alegre, RS", rating, user_rating_count: 40 + index * 17,
+      match_reasons: ["Sem site informado no Google", rating >= 4.8 ? "Nota alta no Google" : "WhatsApp público"], crm_status: "created",
+    },
+  }))
+}
+
+function job(status: HunterJob["status"], query: string, location: string): HunterJob {
+  const done = status === "completed"
+  return {
+    id: "demo-search", market: "b2b", query, location, sources: ["google_maps", "web"], result_limit: 30, status, research_mode: "broad", objective: "",
+    website_filter: "without_website", contact_filter: "any", results: done ? hunterResults() : [],
+    ...(done ? { validation: { checked: 31, accepted: 12, excluded: 19, unknown: 0, source_failures: 0, confirmed: 9, probable: 3 }, sync_summary: { created: 12, existing: 0, skipped: 0 } } : {}),
+  }
+}
+
+type Json = Record<string, unknown> | unknown[]
+
+/** Gates the tour opens at the right moment (e.g. the search finishes when Kiara says "Encontrei!"). */
+export class DemoGates {
+  private waiters = new Map<string, () => void>()
+  private open = new Set<string>()
+  wait(name: string, timeout = 30_000): Promise<void> {
+    if (this.open.has(name)) return Promise.resolve()
+    return new Promise((resolve) => { this.waiters.set(name, resolve); setTimeout(resolve, timeout) })
+  }
+  release(name: string) { this.open.add(name); this.waiters.get(name)?.(); this.waiters.delete(name) }
+  reset() { this.open.clear() }
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function answer(path: string, method: string, body: Record<string, unknown>, gates: DemoGates): Promise<[number, Json]> {
+  if (path === "/api/hunter/searches" && method === "GET") return [200, { items: [] }]
+  if (path === "/api/hunter/searches" && method === "POST") return [200, job("pending_confirmation", String(body.query ?? ""), String(body.location ?? ""))]
+  if (/^\/api\/hunter\/searches\/[^/]+\/confirm$/.test(path)) return [200, job("running", "Dentistas sem site", "Porto Alegre")]
+  if (/^\/api\/hunter\/searches\/[^/]+(\/process)?$/.test(path)) { await gates.wait("hunter"); return [200, job("completed", "Dentistas sem site", "Porto Alegre")] }
+  if (path === "/api/pipeline" && method === "GET") return [200, { items: demoEntries }]
+  if (path === "/api/sales/profile") return [200, profile]
+  if (path === "/api/growth/sales/draft") { await pause(1600); return [200, { message: DRAFT, kind: "first_contact" }] }
+  if (path === "/api/growth/sales/proposal") { await pause(1400); return [200, PROPOSAL] }
+  if (path === "/api/automation/flows" && method === "GET") return [200, { items: [] }]
+  const flow = path.match(/^\/api\/automation\/flows\/([^/]+)$/)
+  if (flow && method === "PUT") return [200, { id: decodeURIComponent(flow[1]), name: body.name, ...(body.definition as object), enabled: body.enabled, next_run_at: null, version: 1, updatedAt: now }]
+  if (path === "/api/approvals") return [200, { items: [] }]
+  // Anything else: an empty, successful answer. Writes never reach the server during the tour.
+  return [200, method === "GET" ? { items: [] } : { ok: true }]
+}
+
+/** Routes this tab's /api/ calls to the demonstration while the tour is open; returns the function that undoes it. */
+export function installDemoApi(gates: DemoGates): () => void {
+  const real = window.fetch
+  const demo: typeof window.fetch = async (input, init) => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+    const url = new URL(raw, window.location.origin)
+    if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/")) return real(input, init)
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase()
+    let body: Record<string, unknown> = {}
+    try { body = typeof init?.body === "string" ? JSON.parse(init.body) : {} } catch { /* not JSON */ }
+    const [status, payload] = await answer(url.pathname, method, body, gates)
+    return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } })
+  }
+  window.fetch = demo
+  return () => { if (window.fetch === demo) window.fetch = real }
+}

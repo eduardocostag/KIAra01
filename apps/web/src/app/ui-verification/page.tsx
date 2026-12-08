@@ -42,6 +42,7 @@ import "@/components/fx/effects.css"
 import "../(app)/app/reference-surfaces.css"
 import "../(app)/app/orbit-dashboard.css"
 import { FxPreview } from "./fx-preview"
+import { LiveTour } from "@/components/tour/live-tour"
 import { AdminConsole } from "@/components/app-shell/admin-console"
 import { SdrSimulator } from "@/components/app-shell/sdr-simulator"
 import { PresencialCapture } from "@/components/app-shell/presencial-capture"
@@ -60,6 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const { workspace, view } = await searchParams
   // Conversation modules own their full-height shell, like in the real routes.
   if (workspace === "chat") return <ChatWorkspace isAdmin />
+  if (workspace === "tour") return <LiveTour tourId={view ?? "leads"} firstName="Eduardo" />
   if (workspace === "kiara-moods") return <div className="grid min-h-dvh grid-cols-2 gap-10 bg-[#0a0418] p-10 text-white sm:grid-cols-4">{(["idle", "listening", "thinking", "searching", "speaking", "acting"] as const).map((mood) => <div key={mood} className="grid place-items-center gap-6"><KiaraOrb size="lg" mood={mood} /><span className="text-sm">{mood}</span></div>)}<div className="grid place-items-center gap-6"><KiaraOrb size="md" /><KiaraOrb size="sm" /><span className="text-sm">md / sm</span></div></div>
   if (workspace === "admin") return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-7xl"><AdminConsole initialSnapshot={{ generatedAt: new Date().toISOString(), services: [], auditEvents: [], notices: [], users: [
     { id: "11111111-1111-4111-8111-111111111111", email: "eduardocgonsalves@hotmail.com", name: "Eduardo", provider: "E-mail e senha", createdAt: "2026-09-01T10:00:00Z", lastSignInAt: "2026-11-17T20:00:00Z", isAdmin: true, blocked: false, modules: ["leads", "whatsapp", "chat"] },

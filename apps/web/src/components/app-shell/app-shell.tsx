@@ -2,8 +2,8 @@
 
 import { KiaraOrb } from "@/components/brand/kiara-orb"
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { usePathname as useRoutePathname } from "next/navigation";
+import { createContext, useContext, useState, useSyncExternalStore } from "react";
 import {
   House,
   Inbox,
@@ -53,6 +53,14 @@ function subscribeHash(listener: () => void) {
 
 function currentHash() { return window.location.hash; }
 function emptyHash() { return ""; }
+
+/** The live tour shows the real shell on its own route: it tells the shell which page it is showing. */
+const ShellPath = createContext<string | null>(null)
+export const ShellPathProvider = ShellPath.Provider
+function usePathname() {
+  const real = useRoutePathname()
+  return useContext(ShellPath) ?? real
+}
 
 const navConfigs = {
   "/app/leads": [

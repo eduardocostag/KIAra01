@@ -40,6 +40,7 @@ export default function LeadMap3D({ scanning, leads, total, query, location, onS
   const mapRef = useRef<MapLibreMap | null>(null)
   const [ready, setReady] = useState(false)
   const spinRef = useRef(0)
+  const heldRef = useRef(false) // the person moved the map: no more automatic camera motion
   const revealRef = useRef(0)
   const popupRef = useRef<Popup | null>(null)
   const selectRef = useRef(onSelect)
@@ -94,7 +95,7 @@ export default function LeadMap3D({ scanning, leads, total, query, location, onS
         setReady(true)
       })
       // Any user gesture stops the automatic camera motion.
-      for (const type of ["mousedown", "touchstart", "wheel"] as const) map.on(type, () => { cancelAnimationFrame(spinRef.current); spinRef.current = -1 })
+      for (const type of ["mousedown", "touchstart", "wheel"] as const) map.on(type, () => { cancelAnimationFrame(spinRef.current); spinRef.current = -1; heldRef.current = true })
     }).catch(() => unavailableRef.current?.())
     return () => {
       cancelled = true
@@ -132,11 +133,12 @@ export default function LeadMap3D({ scanning, leads, total, query, location, onS
     if (scanning || !target) {
       columns?.setData(collection([])); points?.setData(collection([]))
       map.easeTo({ center: BRAZIL, zoom: 1.6, pitch: 0, bearing: 0, duration: reduced ? 0 : 1600 })
-      if (!reduced) { spinRef.current = 0; map.once("moveend", () => { if (spinRef.current !== -1) spinRef.current = requestAnimationFrame(spin) }) }
+      if (!reduced) { spinRef.current = 0; heldRef.current = false; map.once("moveend", () => { if (spinRef.current !== -1) spinRef.current = requestAnimationFrame(spin) }) }
       return
     }
 
-    spinRef.current = 0
+    // Stop the searching spin for good: a spin queued for the end of the last camera move would cancel the flight below.
+    spinRef.current = -1
     const features = (progress: (index: number) => number): Feature[] => leads.map((lead, index) => ({
       type: "Feature", id: index,
       geometry: { type: "Polygon", coordinates: [hexagon(lead.at, target.radius)] },
@@ -153,6 +155,7 @@ export default function LeadMap3D({ scanning, leads, total, query, location, onS
 
     if (reduced) return
     map.once("moveend", () => {
+      if (!heldRef.current) spinRef.current = 0
       const started = performance.now()
       const rise = (now: number) => {
         const elapsed = now - started
@@ -174,7 +177,7 @@ export default function LeadMap3D({ scanning, leads, total, query, location, onS
   const counts = { hot: 0, warm: 0, cold: 0 }
   for (const lead of leads) counts[lead.temperature] += 1
 
-  return <div className={styles.frame}>
+  return <div className={styles.frame} data-tour="hunter-map">
     <div ref={containerRef} className={styles.map} aria-label={scanning ? "Mapa: buscando leads" : `Mapa com ${leads.length} leads`} role="img" />
     {scanning ? <div className={styles.radar} aria-hidden="true">
       {PINGS.map(([x, y], index) => <span key={index} className={styles.ping} style={{ left: `calc(50% + ${x * 4}px)`, top: `calc(50% + ${y * 4}px)`, animationDelay: `${index * .43}s`, ["--ping" as string]: pingColors[index] }} />)}

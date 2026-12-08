@@ -1,0 +1,137 @@
+/* KIARA live tour: cinematic layer over the real screens. Prefix kt-. */
+
+.kt-root { position: relative; min-height: 100dvh; }
+.kt-stage { transition: filter .9s ease, transform .9s cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 30%; }
+.kt-cinema .kt-stage { filter: blur(7px) brightness(.38) saturate(1.2); transform: scale(1.03); }
+.kt-scene { animation: kt-scene-in .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes kt-scene-in { from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+
+.kt-ui { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; color: #f4f1ff; font-family: inherit; }
+.kt-ui button, .kt-ui a { pointer-events: auto; }
+.kt-shield { position: fixed; inset: 0; pointer-events: auto; cursor: default; }
+
+/* Cinematic veil: deep space, a faint holographic grid and a breathing glow. */
+.kt-veil { position: fixed; inset: 0; opacity: 0; transition: opacity 1s ease;
+  background:
+    radial-gradient(60vmax 45vmax at 50% 30%, rgb(124 77 255 / .28), transparent 65%),
+    radial-gradient(40vmax 30vmax at 80% 90%, rgb(56 189 248 / .12), transparent 70%),
+    linear-gradient(rgb(7 4 20 / .55), rgb(7 4 20 / .82)); }
+.kt-veil::after { content: ""; position: absolute; inset: -50%; opacity: .5;
+  background-image: linear-gradient(rgb(183 148 255 / .07) 1px, transparent 1px), linear-gradient(90deg, rgb(183 148 255 / .07) 1px, transparent 1px);
+  background-size: 54px 54px; transform: perspective(700px) rotateX(62deg) translateY(18%); animation: kt-grid 18s linear infinite;
+  mask-image: radial-gradient(closest-side at 50% 45%, #000, transparent); }
+@keyframes kt-grid { to { background-position: 0 540px, 0 0; } }
+.kt-cinema .kt-veil { opacity: 1; }
+
+/* Scene change: a sweep of light. */
+.kt-flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; animation: kt-flash .9s ease-out;
+  background: radial-gradient(circle at var(--kt-fx, 50%) 40%, rgb(183 148 255 / .35), rgb(124 77 255 / .12) 35%, transparent 70%); }
+@keyframes kt-flash { 0% { opacity: 0; transform: scale(.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.35); } }
+
+/* Spotlight: everything else dims; the element glows with a HUD frame and a scan line. */
+.kt-spot { position: fixed; border-radius: 18px; pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgb(5 3 16 / .62), 0 0 0 1.5px rgb(183 148 255 / .95), 0 0 46px 6px rgb(124 77 255 / .5), inset 0 0 30px rgb(124 77 255 / .25);
+  transition: left .75s cubic-bezier(.2, .8, .2, 1), top .75s cubic-bezier(.2, .8, .2, 1), width .75s cubic-bezier(.2, .8, .2, 1), height .75s cubic-bezier(.2, .8, .2, 1);
+  animation: kt-spot-in .6s ease-out both, kt-pulse 2.6s ease-in-out .6s infinite; overflow: hidden; }
+@keyframes kt-spot-in { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+@keyframes kt-pulse { 50% { box-shadow: 0 0 0 200vmax rgb(5 3 16 / .62), 0 0 0 1.5px rgb(214 196 255), 0 0 70px 10px rgb(124 77 255 / .62), inset 0 0 40px rgb(124 77 255 / .32); } }
+.kt-corner { position: absolute; width: 16px; height: 16px; border: 2px solid #7cf3ff; filter: drop-shadow(0 0 6px #7cf3ff); }
+.kt-tl { left: -1px; top: -1px; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+.kt-tr { right: -1px; top: -1px; border-left: 0; border-bottom: 0; border-top-right-radius: 14px; }
+.kt-bl { left: -1px; bottom: -1px; border-right: 0; border-top: 0; border-bottom-left-radius: 14px; }
+.kt-br { right: -1px; bottom: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+.kt-scan { position: absolute; left: 0; right: 0; height: min(40%, 56px); top: -56px; mix-blend-mode: screen;
+  background: linear-gradient(to bottom, transparent, rgb(124 243 255 / .06) 60%, rgb(124 243 255 / .32) 97%, rgb(210 250 255 / .7) 99%, transparent);
+  animation: kt-scan 2.4s cubic-bezier(.5, 0, .5, 1) infinite; }
+@keyframes kt-scan { to { top: 110%; } }
+
+/* Beam from Kiara to what she is touching. */
+.kt-beam { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; overflow: visible; }
+.kt-beam line { animation: kt-dash 1s linear infinite; filter: drop-shadow(0 0 4px #b794ff); }
+@keyframes kt-dash { to { stroke-dashoffset: -28; } }
+
+/* Kiara's pointer of light. */
+.kt-pointer { position: fixed; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: transform .7s cubic-bezier(.2, .8, .2, 1), opacity .4s ease; }
+.kt-pointer.kt-on { opacity: 1; }
+.kt-pointer > span { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid rgb(214 196 255 / .95); box-shadow: 0 0 18px 4px rgb(124 77 255 / .7), inset 0 0 10px rgb(124 243 255 / .6);
+  background: radial-gradient(circle, #fff 0 3px, rgb(183 148 255 / .5) 4px, transparent 9px); animation: kt-breathe 1.6s ease-in-out infinite; }
+@keyframes kt-breathe { 50% { transform: scale(1.18); } }
+.kt-pointer.fx-burst > span { animation: kt-press .45s ease-out; }
+@keyframes kt-press { 30% { transform: scale(.6); } 100% { transform: scale(1); } }
+.kt-pointer.fx-burst::after { content: ""; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%;
+  border: 2px solid #7cf3ff; animation: kt-ripple .6s ease-out forwards; }
+@keyframes kt-ripple { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }
+
+/* Kiara herself. */
+.kt-kiara { position: fixed; left: 0; top: 0; pointer-events: none; will-change: transform;
+  transition: transform 1s cubic-bezier(.22, .9, .25, 1), width 1s cubic-bezier(.22, .9, .25, 1), height 1s cubic-bezier(.22, .9, .25, 1);
+  filter: drop-shadow(0 0 22px rgb(124 77 255 / .55)); }
+.kt-kiara canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kt-halo { position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(circle, rgb(124 77 255 / .35), transparent 62%);
+  animation: kt-halo 3.2s ease-in-out infinite; transform: scale(calc(1 + var(--level, 0) * .5)); }
+@keyframes kt-halo { 50% { opacity: .55; } }
+.kt-kiara::after { content: ""; position: absolute; inset: 8%; border-radius: 50%; border: 1px solid rgb(183 148 255 / .25);
+  animation: kt-orbit 9s linear infinite; border-top-color: rgb(124 243 255 / .8); }
+@keyframes kt-orbit { to { transform: rotate(360deg); } }
+
+/* Opening and closing cards. */
+.kt-opening { position: fixed; left: 50%; top: 50%; transform: translate(-50%, 0); width: min(640px, 92vw); text-align: center; pointer-events: auto; padding-top: 8px; }
+.kt-opening > * { animation: kt-up .9s cubic-bezier(.2, .8, .2, 1) both; }
+.kt-opening > *:nth-child(2) { animation-delay: .12s; } .kt-opening > *:nth-child(3) { animation-delay: .24s; }
+.kt-opening > *:nth-child(4) { animation-delay: .36s; } .kt-opening > *:nth-child(5) { animation-delay: .48s; }
+@keyframes kt-up { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.kt-eyebrow { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: #a5f3fc; font-weight: 600; }
+.kt-opening h1 { margin-top: 10px; font-size: clamp(30px, 5vw, 54px); line-height: 1.04; font-weight: 600; letter-spacing: -.03em;
+  background: linear-gradient(100deg, #fff 20%, #d6c4ff 55%, #7cf3ff 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kt-sub { margin: 14px auto 0; max-width: 500px; font-size: 15px; line-height: 1.6; color: rgb(228 220 255 / .78); }
+.kt-actions { margin-top: 26px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.kt-primary { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 28px; border-radius: 999px; font-weight: 600; font-size: 16px; color: #fff;
+  background: linear-gradient(120deg, #7c4dff, #a855f7 50%, #22d3ee); background-size: 200% 100%; animation: kt-sheen 4s ease-in-out infinite;
+  box-shadow: 0 12px 40px -8px rgb(124 77 255 / .8), inset 0 1px 0 rgb(255 255 255 / .35); transition: transform .2s ease; }
+.kt-primary:hover { transform: translateY(-2px) scale(1.02); }
+@keyframes kt-sheen { 50% { background-position: 100% 0; } }
+.kt-ghost { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px; border-radius: 999px; font-size: 14px; color: rgb(228 220 255 / .9);
+  border: 1px solid rgb(183 148 255 / .35); background: rgb(20 12 46 / .5); backdrop-filter: blur(10px); }
+.kt-ghost:hover { border-color: rgb(183 148 255 / .7); }
+.kt-skip { display: inline-block; margin-top: 18px; font-size: 13px; color: rgb(228 220 255 / .55); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Captions and controls. */
+.kt-dock { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(780px, 94vw); pointer-events: auto;
+  display: grid; gap: 8px; }
+.kt-caption { position: relative; margin: 0; padding: 14px 18px 15px; border-radius: 20px; font-size: 17px; line-height: 1.5; font-weight: 500;
+  background: linear-gradient(160deg, rgb(26 16 60 / .86), rgb(10 6 26 / .9)); border: 1px solid rgb(183 148 255 / .28);
+  box-shadow: 0 20px 60px -20px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .08); backdrop-filter: blur(16px);
+  animation: kt-caption-in .5s cubic-bezier(.2, .8, .2, 1) both; overflow: hidden; }
+.kt-caption::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent, #7cf3ff, transparent); animation: kt-line 3s linear infinite; }
+@keyframes kt-line { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes kt-caption-in { from { opacity: 0; transform: translateY(10px) scale(.98); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.kt-chapter { display: inline-block; margin-right: 10px; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  vertical-align: 2px; color: #0b0620; background: linear-gradient(90deg, #b794ff, #7cf3ff); }
+.kt-w { color: rgb(228 220 255 / .38); transition: color .25s ease, text-shadow .25s ease; }
+.kt-lit { color: #fff; text-shadow: 0 0 18px rgb(183 148 255 / .55); }
+.kt-controls { display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; background: rgb(12 8 30 / .82); border: 1px solid rgb(183 148 255 / .2); backdrop-filter: blur(14px); }
+.kt-progress { display: flex; flex: 1; gap: 4px; padding: 0 10px; }
+.kt-progress > span { position: relative; flex: 1; height: 4px; border-radius: 4px; background: rgb(183 148 255 / .18); overflow: hidden; cursor: pointer; }
+.kt-progress i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: linear-gradient(90deg, #a78bfa, #7cf3ff); box-shadow: 0 0 10px #7cf3ff; transition: width .6s ease; }
+.kt-control { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; color: rgb(228 220 255 / .8); transition: background .2s ease, color .2s ease; }
+.kt-control svg { width: 17px; height: 17px; }
+.kt-control:hover { background: rgb(183 148 255 / .16); color: #fff; }
+.kt-control-big { width: 42px; height: 42px; color: #0b0620; background: linear-gradient(135deg, #d6c4ff, #7cf3ff); }
+.kt-control-big:hover { background: linear-gradient(135deg, #fff, #a5f3fc); color: #0b0620; }
+.kt-active { color: #7cf3ff; }
+.kt-paused { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); display: grid; place-items: center; gap: 6px; width: 120px; height: 120px; border-radius: 50%;
+  pointer-events: auto; cursor: pointer; background: rgb(12 8 30 / .7); border: 1px solid rgb(183 148 255 / .4); backdrop-filter: blur(10px); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; animation: kt-up .3s ease both; }
+
+@media (max-width: 767px) {
+  .kt-caption { font-size: 15px; padding: 12px 14px; }
+  .kt-progress { display: none; }
+  .kt-controls { justify-content: space-between; }
+  .kt-opening { top: 46%; }
+  .kt-sub { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-kiara, .kt-pointer, .kt-spot { transition-duration: .01s; }
+  .kt-veil::after, .kt-scan, .kt-beam line, .kt-spot, .kt-halo, .kt-kiara::after, .kt-caption::before, .kt-primary { animation: none; }
+}

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { ArrowLeft, ArrowRight, Blocks, Building2, Cable, CircleHelp, Clock3, FileBarChart, Headset, Inbox, ListChecks, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 
 const icons: Record<string, LucideIcon> = { Blocks, Building2, Cable, Clock3, FileBarChart, Headset, Inbox, ListChecks, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow }
 const OPEN_EVENT = "kiara:guide"
+/** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page). */
+const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads" }
 
 /** Opens the current module's guide (from any "Como funciona" button). */
 export function openModuleGuide() {
@@ -29,9 +31,11 @@ export function ModuleGuide({ userId, previewPath }: { userId: string; /** Devel
   const [openId, setOpenId] = useState("")
   const [step, setStep] = useState(0)
   const key = guide ? `kiara-guide:v1:${userId}:${guide.id}` : ""
+  const router = useRouter()
 
   useEffect(() => {
-    if (!guide) return
+    // KIARA Leads has the live demonstration instead (offered on the first visit, opened by "Como funciona").
+    if (!guide || LIVE_TOURS[guide.id]) return
     let seen = true
     try { seen = localStorage.getItem(key) === "done" } catch { /* storage blocked: do not insist */ }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- first visit to a module opens its guide once
@@ -39,10 +43,15 @@ export function ModuleGuide({ userId, previewPath }: { userId: string; /** Devel
   }, [guide, key])
 
   useEffect(() => {
-    const reopen = () => { const current = guideForPath(window.location.pathname); if (current) { setStep(0); setOpenId(current.id) } }
+    const reopen = () => {
+      const current = guideForPath(window.location.pathname)
+      if (!current) return
+      if (LIVE_TOURS[current.id]) { router.push(LIVE_TOURS[current.id]); return }
+      setStep(0); setOpenId(current.id)
+    }
     window.addEventListener(OPEN_EVENT, reopen)
     return () => window.removeEventListener(OPEN_EVENT, reopen)
-  }, [])
+  }, [router])
 
   function close() {
     setOpenId("")
