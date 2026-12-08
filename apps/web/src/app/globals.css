@@ -202,6 +202,12 @@
     background: color-mix(in oklch, var(--primary) 26%, transparent);
   }
 
+  /* Native dropdown lists: selects with a transparent background left the options light text on a white list. */
+  select option, select optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
+
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

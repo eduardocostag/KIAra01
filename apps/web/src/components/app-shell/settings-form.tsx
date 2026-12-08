@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import type { User } from "@supabase/supabase-js"
-import { Building2, CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, MessageSquareText, Plus, Save, ShieldCheck, Trash2, UserRound } from "lucide-react"
+import { CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, Save, ShieldCheck, Trash2, UserRound } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -11,36 +11,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
-import { salesRequest, type SalesProfile, templateLabels } from "@/lib/api/sales"
+import { salesRequest, type SalesProfile } from "@/lib/api/sales"
 import { createClient } from "@/lib/supabase/browser"
 import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
 import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
 
-type Section = "company" | "account" | "operation" | "templates" | "data"
+type Section = "company" | "account" | "data"
 const sections = {
   company: { label: "Minha empresa", description: "Negócio, nicho e preços", icon: Store },
   account: { label: "Minha conta", description: "Perfil, senha e sessão", icon: UserRound },
-  operation: { label: "Identidade", description: "Quem fala e o que oferece", icon: Building2 },
-  templates: { label: "Mensagens", description: "Textos para cada situação", icon: MessageSquareText },
   data: { label: "Dados", description: "Reiniciar dados de Leads", icon: Database },
-} satisfies Record<Section, { label: string; description: string; icon: typeof Building2 }>
+} satisfies Record<Section, { label: string; description: string; icon: typeof Store }>
 
 type ResetResponse = {
   status: "reset"
   deleted: { leads: number; pipeline_entries: number; searches: number; conversations: number; activities: number }
-}
-
-const templateHelp: Record<string, string> = {
-  first_contact: "Mensagem inicial para um novo contato.", no_website: "Abordagem para perfis sem site informado.",
-  website_opportunity: "Use quando houver uma oportunidade técnica no site.", instagram_opportunity: "Abordagem baseada na presença pública do Instagram.",
-  follow_up: "Lembrete breve quando ainda não houve resposta.", reactivation: "Retome uma conversa que ficou parada.",
-  objection: "Resposta-base para dúvidas ou resistência.", interest: "Continuação para quem demonstrou interesse.",
-}
-const builtInTemplates = new Set(Object.keys(templateHelp))
-
-function customTemplateLabel(key: string) {
-  return key.replace(/^custom_/, "").replace(/_/g, " ").replace(/\b\p{L}/gu, (letter) => letter.toUpperCase())
 }
 
 function authErrorMessage(error: unknown) {
@@ -50,7 +35,7 @@ function authErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Não foi possível concluir a operação."
 }
 
-/** `fullAccess`: only the system administrators see Identidade and Mensagens. */
+/** `fullAccess`: system administrators (extra options in the service setup). */
 export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { fullAccess?: boolean; hasWhatsApp?: boolean }) {
   const router = useRouter()
   const [supabase] = useState(createClient)
@@ -60,9 +45,6 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
   const [section, setSection] = useState<Section>("company")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string; title?: string } | null>(null)
-  const [newMessageOpen, setNewMessageOpen] = useState(false)
-  const [newMessageName, setNewMessageName] = useState("")
-  const [newMessageBody, setNewMessageBody] = useState("")
   const [resetOpen, setResetOpen] = useState(false)
   const [resetConfirmation, setResetConfirmation] = useState("")
   const [resetBusy, setResetBusy] = useState(false)
@@ -101,23 +83,6 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
       setProfile(saved); setMessage({ ok: true, text: "Alterações salvas neste workspace." })
     } catch (error) { setMessage({ ok: false, text: error instanceof Error ? error.message : "Falha ao salvar." }) }
     finally { setBusy(false) }
-  }
-
-  function addMessage() {
-    if (!profile || !newMessageName.trim() || !newMessageBody.trim()) return
-    const slug = newMessageName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 70) || "mensagem"
-    let key = `custom_${slug}`
-    let suffix = 2
-    while (profile.templates[key]) key = `custom_${slug}_${suffix++}`
-    setProfile({ ...profile, templates: { ...profile.templates, [key]: newMessageBody.trim() } })
-    setNewMessageName(""); setNewMessageBody(""); setNewMessageOpen(false)
-  }
-
-  function removeMessage(key: string) {
-    if (!profile || builtInTemplates.has(key)) return
-    const templates = { ...profile.templates }
-    delete templates[key]
-    setProfile({ ...profile, templates })
   }
 
   async function resetWorkspace() {
@@ -196,11 +161,16 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
     {message ? <Alert variant={message.ok ? "default" : "destructive"} className={message.ok ? "border-emerald-500/20 bg-emerald-500/5" : undefined}>{message.ok ? <CheckCircle2 /> : <ShieldCheck />}<AlertTitle>{message.title || (message.ok ? "Configurações atualizadas" : "Não foi possível salvar")}</AlertTitle><AlertDescription>{message.text}</AlertDescription></Alert> : null}
     <Tabs value={section} onValueChange={(value) => { const next = value as Section; if (next === "account" && user) { setAccountFirstName(typeof user.user_metadata?.first_name === "string" ? user.user_metadata.first_name : ""); setAccountLastName(typeof user.user_metadata?.last_name === "string" ? user.user_metadata.last_name : ""); setAccountMessage(null) } setSection(next); setMessage(null) }} orientation="vertical" className="grid items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
       <aside className="lg:sticky lg:top-7"><Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5"><CardTitle className="text-sm">Áreas de configuração</CardTitle><CardDescription className="text-xs leading-5">Escolha uma seção para editar.</CardDescription></CardHeader><CardContent className="p-2">
-        <TabsList className="grid h-auto w-full gap-1 bg-transparent p-0">{(Object.entries(sections) as [Section, typeof sections[Section]][]).filter(([value]) => fullAccess || (value !== "operation" && value !== "templates")).map(([value, item]) => { const Icon = item.icon; return <TabsTrigger key={value} value={value} className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-3.5 text-left data-active:bg-primary/12 data-active:text-foreground"><span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-primary"><Icon className="size-4" /></span><span className="min-w-0"><strong className="block text-sm font-semibold">{item.label}</strong><small className="mt-0.5 block truncate text-[11px] font-normal text-muted-foreground">{item.description}</small></span></TabsTrigger> })}</TabsList>
+        <TabsList className="grid h-auto w-full gap-1 bg-transparent p-0">{(Object.entries(sections) as [Section, typeof sections[Section]][]).map(([value, item]) => { const Icon = item.icon; return <TabsTrigger key={value} value={value} className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-3.5 text-left data-active:bg-primary/12 data-active:text-foreground"><span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-primary"><Icon className="size-4" /></span><span className="min-w-0"><strong className="block text-sm font-semibold">{item.label}</strong><small className="mt-0.5 block truncate text-[11px] font-normal text-muted-foreground">{item.description}</small></span></TabsTrigger> })}</TabsList>
       </CardContent></Card></aside>
 
       <div className="min-w-0 space-y-4">
         <TabsContent value="company"><div className="space-y-6">
+          <Card className="gap-0 py-0"><CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div className="grid gap-1.5"><Label htmlFor="business-name">Nome da empresa</Label><Input id="business-name" value={profile.business_name} onChange={(e) => setProfile({ ...profile, business_name: e.target.value })} maxLength={160} placeholder="Ex.: Clínica Sorriso" /></div>
+            <div className="grid gap-1.5"><Label htmlFor="sender-name">Quem assina as mensagens</Label><Input id="sender-name" value={profile.sender_name} onChange={(e) => setProfile({ ...profile, sender_name: e.target.value })} maxLength={160} placeholder="Ex.: Ana" /></div>
+            <Button type="button" onClick={() => void save()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar</Button>
+          </CardContent></Card>
           <CompanyWorkspace />
           {hasWhatsApp ? <section className="space-y-3"><h2 className="text-lg font-semibold">Atendimento no WhatsApp</h2><ServiceSetupWorkspace isAdmin={fullAccess} /></section> : null}
         </div></TabsContent>
@@ -223,28 +193,12 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
           <Card className="gap-0 overflow-hidden py-0"><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div><h3 className="font-semibold">Encerrar sessão</h3><p className="mt-1 text-sm text-muted-foreground">Saia com segurança desta conta neste dispositivo.</p></div><Button type="button" variant="outline" className="shrink-0" disabled={accountBusy !== null} onClick={() => void logout()}>{accountBusy === "logout" ? <LoaderCircle className="animate-spin" /> : <LogOut />}Fazer logoff</Button></CardContent></Card>
         </div></TabsContent>
 
-        {fullAccess ? <TabsContent value="operation"><Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5 sm:p-6"><CardTitle>Dados da sua operação</CardTitle><CardDescription>A Kiara usa estas informações para preparar mensagens coerentes com seu negócio.</CardDescription></CardHeader><CardContent className="grid gap-6 p-5 sm:p-6 md:grid-cols-2">
-          <Field id="business-name" label="Nome do negócio" help="Como sua empresa deve ser apresentada."><Input id="business-name" value={profile.business_name} onChange={(e) => setProfile({ ...profile, business_name: e.target.value })} maxLength={160} placeholder="Ex.: Agência Aurora" /></Field>
-          <Field id="sender-name" label="Nome do remetente" help="Pessoa que assina as mensagens."><Input id="sender-name" value={profile.sender_name} onChange={(e) => setProfile({ ...profile, sender_name: e.target.value })} maxLength={160} placeholder="Ex.: Eduardo" /></Field>
-          <Field id="main-offer" label="Oferta principal" help="Explique o que você vende e qual resultado entrega." wide><Textarea id="main-offer" value={profile.offer} onChange={(e) => setProfile({ ...profile, offer: e.target.value })} className="min-h-32 resize-y" maxLength={4000} placeholder="Ex.: Ajudamos clínicas a gerar oportunidades qualificadas por meio de…" /></Field>
-          <Field id="service-tone" label="Tom de atendimento" help="Descreva como a Kiara deve escrever." wide><Input id="service-tone" value={profile.tone} onChange={(e) => setProfile({ ...profile, tone: e.target.value })} maxLength={500} placeholder="Ex.: consultivo, direto, cordial e sem exageros" /></Field>
-        </CardContent></Card></TabsContent> : null}
+        <TabsContent value="data"><Card className="gap-0 overflow-hidden border-destructive/25 py-0"><CardHeader className="border-b border-destructive/15 p-5 sm:p-6"><CardTitle>Reiniciar dados comerciais</CardTitle><CardDescription>Comece do zero sem apagar sua empresa ou integrações.</CardDescription></CardHeader><CardContent className="p-5 sm:p-6"><div className="flex flex-col gap-5 rounded-xl border border-destructive/20 bg-destructive/[.04] p-5 sm:flex-row sm:items-center sm:justify-between"><div className="max-w-2xl"><h3 className="font-semibold">Zerar dados de Leads</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">Remove todos os leads, etapas de acompanhamento, atividades, conversas e pesquisas deste workspace. Esta ação não pode ser desfeita.</p></div><Button type="button" variant="destructive" className="shrink-0" onClick={() => { setResetConfirmation(""); setResetOpen(true) }}><Trash2 />Zerar dados</Button></div></CardContent></Card></TabsContent>
 
-        {fullAccess ? <TabsContent value="templates"><Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5 sm:p-6"><div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle>Biblioteca de mensagens</CardTitle><CardDescription className="mt-1">Personalize os textos usados em cada situação. As variáveis são substituídas no momento da abordagem.</CardDescription></div><Button type="button" onClick={() => setNewMessageOpen(true)} className="shrink-0"><Plus />Nova mensagem</Button></div></CardHeader><CardContent className="p-5 sm:p-6">
-          <div className="mb-6 flex flex-wrap gap-2 rounded-xl border bg-muted/30 p-3" aria-label="Variáveis disponíveis"><span className="mr-1 self-center text-xs text-muted-foreground">Variáveis:</span>{["remetente", "nome", "nicho", "cidade", "oferta"].map((variable) => <code key={variable} className="rounded-md border bg-background px-2 py-1 text-[11px] text-primary">{`{${variable}}`}</code>)}</div>
-          <div className="grid gap-4 xl:grid-cols-2">{Object.entries(profile.templates).map(([key, value]) => <Field key={key} id={`template-${key}`} label={templateLabels[key] || customTemplateLabel(key)} help={templateHelp[key] || "Modelo personalizado criado por você."} action={!builtInTemplates.has(key) ? <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => removeMessage(key)} aria-label={`Remover ${customTemplateLabel(key)}`}><Trash2 className="size-4" /></Button> : null}><Textarea id={`template-${key}`} value={value} onChange={(e) => setProfile({ ...profile, templates: { ...profile.templates, [key]: e.target.value } })} className="min-h-36 resize-y" maxLength={20000} /></Field>)}</div>
-        </CardContent></Card></TabsContent> : null}
-
-        <TabsContent value="data"><Card className="gap-0 overflow-hidden border-destructive/25 py-0"><CardHeader className="border-b border-destructive/15 p-5 sm:p-6"><CardTitle>Reiniciar dados comerciais</CardTitle><CardDescription>Comece do zero sem apagar sua identidade, mensagens ou integrações.</CardDescription></CardHeader><CardContent className="p-5 sm:p-6"><div className="flex flex-col gap-5 rounded-xl border border-destructive/20 bg-destructive/[.04] p-5 sm:flex-row sm:items-center sm:justify-between"><div className="max-w-2xl"><h3 className="font-semibold">Zerar dados de Leads</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">Remove todos os leads, etapas de acompanhamento, atividades, conversas e pesquisas deste workspace. Esta ação não pode ser desfeita.</p></div><Button type="button" variant="destructive" className="shrink-0" onClick={() => { setResetConfirmation(""); setResetOpen(true) }}><Trash2 />Zerar dados</Button></div></CardContent></Card></TabsContent>
-
-        {fullAccess && (section === "operation" || section === "templates") ? <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-2xl border bg-background/92 p-3 shadow-xl backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3 px-1"><UserRound className="size-4 text-primary" /><p className="text-xs text-muted-foreground">As alterações valem para todo o workspace.</p></div><Button onClick={save} disabled={busy} size="lg" className="min-w-48">{busy ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar alterações</Button></div> : null}
       </div>
     </Tabs>
-    <Dialog open={newMessageOpen} onOpenChange={setNewMessageOpen}>
-      <DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Adicionar nova mensagem</DialogTitle><DialogDescription>Crie um modelo para uma situação específica. Ele ficará disponível ao preparar uma abordagem.</DialogDescription></DialogHeader><div className="grid gap-5 py-2"><div className="grid gap-2"><Label htmlFor="new-message-name">Nome do modelo</Label><Input id="new-message-name" value={newMessageName} onChange={(event) => setNewMessageName(event.target.value)} maxLength={70} placeholder="Ex.: Retorno após orçamento" autoFocus /></div><div className="grid gap-2"><Label htmlFor="new-message-body">Mensagem</Label><Textarea id="new-message-body" value={newMessageBody} onChange={(event) => setNewMessageBody(event.target.value)} className="min-h-40 resize-y" maxLength={20000} placeholder="Escreva a mensagem e use variáveis como {nome} e {oferta}." /><p className="text-xs text-muted-foreground">Variáveis disponíveis: {'{remetente}'}, {'{nome}'}, {'{nicho}'}, {'{cidade}'} e {'{oferta}'}.</p></div></div><DialogFooter><Button type="button" variant="outline" onClick={() => setNewMessageOpen(false)}>Cancelar</Button><Button type="button" onClick={addMessage} disabled={!newMessageName.trim() || !newMessageBody.trim() || Object.keys(profile.templates).length >= 30}><Plus />Adicionar à biblioteca</Button></DialogFooter></DialogContent>
-    </Dialog>
     <Dialog open={resetOpen} onOpenChange={(open) => { if (!resetBusy) { setResetOpen(open); if (!open) setResetConfirmation("") } }}>
-      <DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Zerar dados de Leads?</DialogTitle><DialogDescription>Todos os dados comerciais deste workspace serão removidos definitivamente. Configurações, mensagens e integrações serão preservadas.</DialogDescription></DialogHeader><div className="grid gap-2 py-2"><Label htmlFor="reset-confirmation">Digite ZERAR para confirmar</Label><Input id="reset-confirmation" value={resetConfirmation} onChange={(event) => setResetConfirmation(event.target.value.toUpperCase())} autoComplete="off" disabled={resetBusy} placeholder="ZERAR" /></div><DialogFooter><Button type="button" variant="outline" disabled={resetBusy} onClick={() => setResetOpen(false)}>Cancelar</Button><Button type="button" variant="destructive" disabled={resetBusy || resetConfirmation !== "ZERAR"} onClick={() => void resetWorkspace()}>{resetBusy ? <LoaderCircle className="animate-spin" /> : <Trash2 />}Zerar definitivamente</Button></DialogFooter></DialogContent>
+      <DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Zerar dados de Leads?</DialogTitle><DialogDescription>Todos os dados comerciais deste workspace serão removidos definitivamente. Configurações e integrações serão preservadas.</DialogDescription></DialogHeader><div className="grid gap-2 py-2"><Label htmlFor="reset-confirmation">Digite ZERAR para confirmar</Label><Input id="reset-confirmation" value={resetConfirmation} onChange={(event) => setResetConfirmation(event.target.value.toUpperCase())} autoComplete="off" disabled={resetBusy} placeholder="ZERAR" /></div><DialogFooter><Button type="button" variant="outline" disabled={resetBusy} onClick={() => setResetOpen(false)}>Cancelar</Button><Button type="button" variant="destructive" disabled={resetBusy || resetConfirmation !== "ZERAR"} onClick={() => void resetWorkspace()}>{resetBusy ? <LoaderCircle className="animate-spin" /> : <Trash2 />}Zerar definitivamente</Button></DialogFooter></DialogContent>
     </Dialog>
   </div>
 }
