@@ -60,6 +60,7 @@ from .scraping_adapters import (
     analyze_with_scrapegraph,
     fetch_public_with_scrapling,
     parse_with_scrapling,
+    protected_emails,
 )
 
 ALLOWED_SOURCES = {"web", "google_maps", "instagram", "facebook"}
@@ -1244,6 +1245,9 @@ class _PublicHtmlParser(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"script", "style", "noscript", "svg"}:
             self._ignored += 1
+        protected = dict(attrs).get("data-cfemail")
+        if protected:
+            self.links.extend(protected_emails([protected]))
         if tag == "a":
             href = dict(attrs).get("href")
             if href:
@@ -1551,6 +1555,69 @@ async def google_places_search(query: str, limit: int) -> list[dict[str, Any]]:
     return rows[:limit]
 
 
+DATAFORSEO_MAPS_URL = "https://api.dataforseo.com/v3/serp/google/maps/live/advanced"
+
+
+def _dataforseo_credentials() -> tuple[str, str] | None:
+    login, password = os.getenv("DATAFORSEO_LOGIN", "").strip(), os.getenv("DATAFORSEO_PASSWORD", "").strip()
+    return (login, password) if login and password else None
+
+
+async def dataforseo_maps_search(query: str, limit: int) -> list[dict[str, Any]]:
+    """Google Maps listings through DataForSEO, a paid data provider (about US$0.002 per search of up to 100
+    places, 2026-12): phone, site, address and rating come ready, so Kiara's own browser does not ask Google
+    and Google's "unusual traffic" pause does not apply."""
+    credentials = _dataforseo_credentials()
+    if not credentials:
+        raise RuntimeError("dataforseo_not_configured")
+    import base64
+
+    token = base64.b64encode(f"{credentials[0]}:{credentials[1]}".encode()).decode()
+    body = [{"keyword": query[:700], "location_name": "Brazil", "language_code": "pt",
+             "depth": max(20, min(100, limit)), "device": "desktop"}]
+    response = await asyncio.to_thread(_post_json, DATAFORSEO_MAPS_URL,
+                                       {"Content-Type": "application/json", "Authorization": f"Basic {token}"}, body)
+    task = next(iter(response.get("tasks") or []), {}) if isinstance(response, dict) else {}
+    if response.get("status_code") != 20000 or task.get("status_code") != 20000:
+        logger.warning("hunter.dataforseo.failed", extra={"status_code": task.get("status_code") or response.get("status_code")})
+        raise RuntimeError("dataforseo_failed")
+    result = next(iter(task.get("result") or []), {}) or {}
+    return [row for item in result.get("items") or [] if (row := dataforseo_place(item))][:limit]
+
+
+def dataforseo_place(item: Any) -> dict[str, Any] | None:
+    if not isinstance(item, dict) or item.get("type") != "maps_search" or not item.get("title"):
+        return None
+    # The same id Kiara's browser reads from a Maps link (!1s0x..:0x..): known businesses stay recognised.
+    identity = str(item.get("feature_id") or item.get("place_id") or item.get("cid") or "").strip()
+    if not identity:
+        return None
+    cid = str(item.get("cid") or "").strip()
+    url = (f"https://maps.google.com/?cid={quote(cid, safe='')}" if cid.isdigit()
+           else f"https://www.google.com/maps/place/?q=place_id:{quote(str(item.get('place_id') or identity), safe='')}")
+    website = safe_public_url(item.get("url"))
+    rating_box = item.get("rating") if isinstance(item.get("rating"), dict) else {}
+    rating, reviews = rating_box.get("value"), rating_box.get("votes_count")
+    rating = float(rating) if isinstance(rating, (int, float)) and 0 < rating <= 5 else None
+    reviews = int(reviews) if isinstance(reviews, int) and not isinstance(reviews, bool) and reviews >= 0 else None
+    category = str(item.get("category") or "").strip()
+    summary = [category or "Perfil empresarial no Google Maps"]
+    if rating is not None:
+        summary.append(f"Nota {rating}" + (f" ({reviews} avaliações)" if reviews else ""))
+    data: dict[str, Any] = {
+        "provider": "dataforseo_maps", "place_id": identity, "detail_inspected": True,
+        "address": item.get("address"), "address_evidence": "verified_maps_detail" if item.get("address") else None,
+        "phone": phone_number(item.get("phone")), "website_url": website,
+        "website_status": "present" if website else "not_listed",
+        "rating": rating, "user_rating_count": reviews, "types": [category] if category else [],
+        "source_url": url,
+    }
+    if isinstance(item.get("is_claimed"), bool):
+        data["listing_claimed"] = item["is_claimed"]
+    return {"source": "google_maps", "title": str(item["title"])[:300], "url": url,
+            "summary": " · ".join(summary), "public_data": data}
+
+
 def _maps_identity(row: dict[str, Any]) -> str:
     data = row.get("public_data") or {}
     if data.get("place_id"):
@@ -1621,7 +1688,23 @@ async def maps_search(query: str, limit: int) -> list[dict[str, Any]]:
             logger.warning("hunter.maps.native_scraper_unavailable", extra={"error_class": type(exc).__name__})
             return []
 
-    structured = merge_maps_rows([row for batch in await asyncio.gather(places(), native()) for row in batch])
+    async def dataforseo() -> list[dict[str, Any]]:
+        if not _dataforseo_credentials():
+            return []
+        try:
+            # Billed per page of up to 100 places: the whole page costs the same and leaves room to skip known ones.
+            return await dataforseo_maps_search(query, HUNTER_MAX_RESULTS)
+        except Exception as exc:  # noqa: BLE001 - every source is optional
+            logger.warning("hunter.dataforseo.unavailable", extra={"error_class": type(exc).__name__})
+            return []
+
+    batches = await asyncio.gather(places(), native(), dataforseo())
+    structured = merge_maps_rows([row for batch in batches for row in batch])
+    if batches[2]:
+        # Businesses the workspace already has do not count toward "enough": the browser is only asked when the
+        # provider's list ran out of new ones.
+        known = _KNOWN_PLACES.get()
+        structured = [row for row in structured if f"place:{str(row['public_data'].get('place_id') or '').lower()}" not in known]
     if len(verified(structured)) >= limit:
         return structured[:limit]
     try:

@@ -26,7 +26,15 @@ def parse_with_scrapling(html: str, base_url: str) -> tuple[str, list[str]]:
         "or ancestor::template or ancestor-or-self::*[@hidden or @aria-hidden='true'])]/@href"
     ).getall()
     visible = " ".join(re.sub(r"\s+", " ", part).strip() for part in text if isinstance(part, str) and part.strip())
-    return visible[:40000], [urljoin(base_url, link) for link in links if isinstance(link, str)][:500]
+    resolved = [urljoin(base_url, link) for link in links if isinstance(link, str)][:500]
+    return visible[:40000], resolved + protected_emails(page.xpath("//body//@data-cfemail").getall())
+
+
+def protected_emails(values: list[Any]) -> list[str]:
+    """Addresses Cloudflare hid in a data-cfemail attribute, as mailto links (the page shows them to people)."""
+    from .hunter_research import decode_cfemail
+
+    return [f"mailto:{address}" for value in values[:20] if isinstance(value, str) and (address := decode_cfemail(value))]
 
 
 def fetch_public_with_scrapling(url: str) -> tuple[str, list[str], str]:

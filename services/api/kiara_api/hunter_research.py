@@ -176,6 +176,57 @@ def whatsapp_link(value: Any) -> str | None:
 _FILE_EXTENSIONS = frozenset({"png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "bmp", "css", "js", "pdf", "mp4", "woff", "woff2"})
 
 
+_EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)*\.[a-zA-Z]{2,24})(?![\w-])(?!\.[\w-])")
+_AT = r"\s*(?:\[\s*(?:at|arroba)\s*\]|\(\s*(?:at|arroba)\s*\)|\{\s*(?:at|arroba)\s*\}|\sarroba\s)\s*"
+_DOT = r"\s*(?:\[\s*(?:dot|ponto)\s*\]|\(\s*(?:dot|ponto)\s*\)|\{\s*(?:dot|ponto)\s*\}|\.)\s*"
+# "contato [at] clinica [dot] com [dot] br", "contato(arroba)clinica.com.br": addresses written to dodge robots.
+_SPELLED_EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]{1,64})" + _AT + r"([\w-]+(?:" + _DOT + r"[\w-]+)*" + _DOT + r"[a-zA-Z]{2,24})(?![\w-])",
+                            re.IGNORECASE)
+
+
+def decode_cfemail(value: str) -> str | None:
+    """Cloudflare's email protection: the first byte is the key XORed into every following byte."""
+    try:
+        raw = bytes.fromhex(value.strip())
+    except ValueError:
+        return None
+    if len(raw) < 6:
+        return None
+    try:
+        decoded = bytes(byte ^ raw[0] for byte in raw[1:]).decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    match = _EMAIL.fullmatch(decoded)
+    return match.group(1).lower() if match else None
+
+
+def _valid_email(value: str) -> str | None:
+    match = _EMAIL.fullmatch(value.strip())
+    if not match or match.group(1).rsplit(".", 1)[-1].lower() in _FILE_EXTENSIONS:
+        return None
+    return match.group(1).lower()
+
+
+def hidden_emails(text: str, links: list[str]) -> list[str]:
+    """E-mails a page publishes in a way plain text search misses: mailto links, Cloudflare-protected
+    addresses and spelled-out ones. Never derived from names or guessed."""
+    found: list[str] = []
+    for link in links:
+        if link[:7].lower() == "mailto:":
+            address = _valid_email(unquote(link[7:].split("?", 1)[0]))
+        elif "/cdn-cgi/l/email-protection#" in link:
+            address = decode_cfemail(link.rsplit("#", 1)[1])
+        else:
+            continue
+        if address:
+            found.append(address)
+    for match in _SPELLED_EMAIL.finditer(html.unescape(text)):
+        domain = re.sub(_DOT, ".", match.group(2), flags=re.IGNORECASE)
+        if address := _valid_email(f"{match.group(1)}@{domain}"):
+            found.append(address)
+    return list(dict.fromkeys(found))
+
+
 def extract_contacts(text: str, links: list[str] | None = None) -> dict[str, Any]:
     links = [link for link in links or [] if isinstance(link, str)]
     candidates = links + re.findall(r"https?://[^\s<>\]\)\"']+", html.unescape(text))
@@ -192,6 +243,7 @@ def extract_contacts(text: str, links: list[str] | None = None) -> dict[str, Any
         r"(?<![\w.+-])([\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)*\.[a-zA-Z]{2,24})(?![\w-])(?!\.[\w-])", html.unescape(text))
         if match.group(1).rsplit(".", 1)[-1].lower() not in _FILE_EXTENSIONS), None)
     result = {"phone": tel, "whatsapp_url": whatsapp}
+    email = email or next(iter(hidden_emails(text, links)), None)
     if email:
         result["email"] = email
     result.update(social_profile_links(links))
