@@ -132,8 +132,6 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
   const consumer = current.entry.consumer
   const link = whatsappLink(message, consumer.whatsapp_url, consumer.phone)
   const direct = instagramDirect(consumer.instagram_username)
-  const facts = [consumer.website_status === "not_listed" ? "Sem site" : null, consumer.rating ? `Nota ${consumer.rating.toFixed(1).replace(".", ",")} (${consumer.user_rating_count ?? 0})` : null,
-    ...(consumer.fit?.reasons.slice(0, 3).map((reason) => reason.text) ?? [])].filter(Boolean) as string[]
 
   return <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6">
     <aside aria-label="Fila de hoje" className="kiara-soft-panel -mx-1 h-fit rounded-2xl border p-2 lg:sticky lg:top-4 lg:mx-0 lg:p-3">
@@ -156,7 +154,6 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
           {consumer.phone ? <a href={`tel:${consumer.phone.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-8 items-center gap-1 hover:text-foreground"><Phone className="size-3.5" aria-hidden="true" />{consumer.phone}</a> : null}
           {consumer.rating ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />{consumer.rating.toFixed(1).replace(".", ",")}</span> : null}
         </div>
-        {facts.length ? <ul className="flex flex-wrap gap-1.5">{facts.map((fact) => <li key={fact} className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-300">{fact}</li>)}</ul> : null}
       </header>
 
       {!sender && profile ? <form className="space-y-2 rounded-xl border border-primary/30 bg-primary/10 p-3" onSubmit={(event) => { event.preventDefault(); void saveSender() }}>
