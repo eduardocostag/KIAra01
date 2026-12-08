@@ -46,25 +46,6 @@ function ScoreRing({ data }: { data: HunterResult["public_data"] }) {
   </div>
 }
 
-/** Short tags for what makes the lead worth calling (or what still needs checking). */
-function reasonTags(data: HunterResult["public_data"], hasWhatsapp: boolean, website: string | null) {
-  const tags: { text: string; tone: "good" | "warn" | "plain" }[] = []
-  if (data?.website_status === "not_listed" && !website) tags.push({ text: "Sem site", tone: "good" })
-  if (hasWhatsapp) tags.push({ text: "WhatsApp", tone: "good" })
-  else if (data?.whatsapp_probable) tags.push({ text: "WhatsApp provável", tone: "plain" })
-  for (const signal of data?.website_quality_signals ?? []) tags.push({ text: signal, tone: "good" })
-  for (const reason of data?.temperature_reasons ?? []) {
-    // The short tags above and the rating line already say these; the reason would only repeat them.
-    if (/whatsapp/i.test(reason) && (hasWhatsapp || data?.whatsapp_probable)) continue
-    if (/sem site/i.test(reason) && tags.some((tag) => tag.text === "Sem site")) continue
-    if (/avalia|nota \d/i.test(reason) && data?.rating != null) continue
-    tags.push({ text: reason, tone: /ainda não|confira/i.test(reason) ? "warn" : "plain" })
-  }
-  const seen = new Set<string>()
-  return tags.filter((tag) => { const key = tag.text.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true }).slice(0, 6)
-}
-const toneClass = { good: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300", warn: "border-amber-400/30 bg-amber-400/10 text-amber-300", plain: "border-border bg-muted/40 text-muted-foreground" } as const
-
 const statusLabels: Record<string, string> = { completed: "Concluída", running: "Em andamento", pending_confirmation: "Não iniciada", failed: "Não concluída", cancelled: "Cancelada" }
 
 /** Client-facing explanations; configuration details stay in the collapsed technical section. */
@@ -137,7 +118,6 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
   }
 
   const temperatureClass = data?.temperature === "hot" ? "fx-hot" : data?.temperature === "warm" ? "fx-hot fx-warm" : data?.temperature === "cold" ? "fx-hot fx-cold" : ""
-  const tags = reasonTags(data, Boolean(whatsapp), website)
   const instagram = typeof data?.instagram_url === "string" && /^https:\/\/(www\.)?instagram\.com\/[\w.]{1,30}\/?$/.test(data.instagram_url) ? data.instagram_url : null
   return <li id={`lead-${result.id}`} style={{ "--i": index } as CSSProperties} className={`fx-rise fx-spot flex scroll-mt-24 flex-col gap-3 px-4 py-4 transition-colors sm:gap-4 sm:px-5 hover:bg-muted/20 sm:flex-row sm:items-start ${temperatureClass}`}>
     <div className="flex min-w-0 flex-1 gap-3 sm:gap-4">
@@ -161,7 +141,6 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
           {instagram ? <a href={instagram} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1.5 hover:underline"><AtSign className="size-3.5 text-muted-foreground" aria-hidden="true" />Instagram</a> : null}
           {!phone && !whatsapp && !email ? <span className="text-muted-foreground">Sem telefone público</span> : null}
         </div>
-        {tags.length ? <ul className="flex flex-wrap gap-1.5" aria-label="Por que este lead">{tags.map((tag) => <li key={tag.text} className={`rounded-full border px-2 py-0.5 text-[11px] ${toneClass[tag.tone]}`}>{tag.text}</li>)}</ul> : null}
         {result.source === "web" && data?.name_status === "source_title" ? <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Nome extraído do título da fonte</summary><p className="mt-1 break-words">{data.source_title || result.title}</p><p>O nome comercial não foi confirmado separadamente.</p></details> : null}
         {publication && !added ? <p className="text-xs text-amber-400">É uma publicação, não um perfil de negócio.</p>
           : missing.length && !added ? <p className="text-xs text-amber-400">Falta confirmar: {missing.join(", ")}. Confira a fonte antes de abordar.</p> : null}
