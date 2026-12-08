@@ -27,7 +27,9 @@ def parse_with_scrapling(html: str, base_url: str) -> tuple[str, list[str]]:
     ).getall()
     visible = " ".join(re.sub(r"\s+", " ", part).strip() for part in text if isinstance(part, str) and part.strip())
     resolved = [urljoin(base_url, link) for link in links if isinstance(link, str)][:500]
-    return visible[:40000], resolved + protected_emails(page.xpath("//body//@data-cfemail").getall())
+    from .hunter_research import site_markers
+
+    return visible[:40000], resolved + protected_emails(page.xpath("//body//@data-cfemail").getall()) + site_markers(html)
 
 
 def protected_emails(values: list[Any]) -> list[str]:

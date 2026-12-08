@@ -26,7 +26,7 @@ class CompanyRequest(BaseModel):
 
 def _lead_view(attributes: dict[str, Any]) -> dict[str, Any]:
     hunter = attributes.get("hunter") if isinstance(attributes.get("hunter"), dict) else {}
-    view = {key: hunter.get(key) for key in ("phone", "email", "whatsapp_url", "website_status", "website_quality_score", "rating", "user_rating_count")}
+    view = {key: hunter.get(key) for key in ("phone", "email", "whatsapp_url", "website_status", "website_quality_score", "rating", "user_rating_count", "buying_signals")}
     if isinstance(attributes.get("company"), dict):
         view["company"] = attributes["company"]
     return view

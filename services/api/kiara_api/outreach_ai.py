@@ -78,6 +78,23 @@ def met_facts(attributes: dict[str, Any]) -> list[str]:
     return facts
 
 
+def site_facts(signals: Any) -> list[str]:
+    """What the site's code shows, hedged: an automated read can miss things, so the message never states it as an audit.
+    A booking tool found is context only; its absence is never a fact (a widget can load late or sit on another page)."""
+    if not isinstance(signals, dict):
+        return []
+    facts = []
+    ads = [name for key, name in (("meta_ads", "Facebook/Instagram"), ("google_ads", "Google")) if signals.get(key)]
+    if ads:
+        facts.append(f"O site tem o código de anúncios do {' e do '.join(ads)} (leitura automática, pode falhar): provavelmente já anuncia. "
+                     "Se usar, fale com cuidado, como suposição, nunca como certeza")
+    if isinstance(signals.get("agency"), str):
+        facts.append(f"O rodapé do site credita \"{signals['agency']}\" como quem fez o site. Nunca critique esse trabalho")
+    if signals.get("online_booking"):
+        facts.append("O site já tem agendamento online: não ofereça isso como novidade")
+    return facts
+
+
 def lead_facts(name: str, attributes: dict[str, Any]) -> list[str]:
     hunter = attributes.get("hunter") or {}
     company = attributes.get("company") or {}
@@ -99,6 +116,7 @@ def lead_facts(name: str, attributes: dict[str, Any]) -> list[str]:
         facts.append("Site com pontos a melhorar: " + ", ".join(str(item) for item in hunter["website_quality_signals"][:3]))
     if isinstance(hunter.get("rating"), (int, float)):
         facts.append(google_rating(hunter))
+    facts.extend(site_facts(hunter.get("buying_signals")))
     if hunter.get("profile_bio"):
         facts.append(f"Descrição pública: {hunter['profile_bio'][:300]}")
     for reason in (hunter.get("match_reasons") or [])[:3]:

@@ -37,6 +37,8 @@ from .hunter_people import decision_maker, people_from_text
 from .hunter_intelligence import expand_provider_query, understand_search
 from .hunter_research import (
     assign_relative_temperature,
+    buying_signals,
+    site_markers,
     canonical_public_identity,
     clean_summary,
     extract_contacts,
@@ -1309,7 +1311,7 @@ def _fetch_public_page(url: str) -> tuple[str, list[str], str]:
     except (ImportError, ValueError, TypeError):
         parser = _PublicHtmlParser(page_url)
         parser.feed(html)
-        return " ".join(parser.text)[:40000], parser.links[:500], "python_html_parser"
+        return " ".join(parser.text)[:40000], parser.links[:500] + site_markers(html), "python_html_parser"
 
 
 NATIVE_ENRICH_MAX_SITES = 24  # was 12: a search for 15 leads read barely half of their sites (measured 2026-12-07)
@@ -1381,6 +1383,7 @@ async def native_enrich_results(results: list[dict[str, Any]]) -> None:
                 item["public_data"].update({
                     "enrichment": "completed", "provider": provider,
                     "website_quality_score": quality, "website_quality_signals": signals,
+                    "buying_signals": buying_signals(combined_links),
                     "pages_inspected": page_count,
                 })
                 item["summary"] = clean_summary(combined_content)

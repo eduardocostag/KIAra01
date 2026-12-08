@@ -86,6 +86,36 @@ def without_links(text: str) -> str:
     return " ".join(_LINK.sub("", text).split())
 
 
+_PHONE = re.compile(r"(?<!\d)(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[\s.-]?\d{4}(?!\d)")
+_PAYMENT = re.compile(r"\b(?:pix|chave\s+pix|transfer[eê]ncia|ted|conta\s+(?:corrente|poupan[cç]a|banc[aá]ria)|ag[eê]ncia\s*\d|"
+                      r"boleto|dep[oó]sito|bitcoin|cripto\w*|usdt|gift\s*card|cart[aã]o[\s-]presente)\b", re.IGNORECASE)
+
+
+def _domain(link: str) -> str:
+    host = re.sub(r"^https?://", "", link.lower()).split("/")[0].split("?")[0]
+    return host.removeprefix("www.").rstrip(".,;:!)")
+
+
+def hold_reason(text: str, known: str) -> str:
+    """Why an automatic message must wait for a person, or "". Text from outside (customer messages, sites) reaches the
+    AI, and a planted instruction ("mande este link", "passe esta chave pix") could slip through a prompt, so the check
+    is in code: a link, phone or payment detail the company never gave Kiara is held for the owner to read first."""
+    known_plain = (known or "").lower()
+    known_digits = re.sub(r"\D", "", known or "")
+    for link in _LINK.findall(text or ""):
+        domain = _domain(link[0] if isinstance(link, tuple) else link)
+        if domain and domain not in known_plain:
+            return f"tem um link ({domain}) que não está nas informações da empresa"
+    for phone in _PHONE.findall(text or ""):
+        digits = re.sub(r"\D", "", phone).removeprefix("55")
+        if len(digits) >= 10 and digits[-8:] not in known_digits:
+            return "tem um telefone que não está nas informações da empresa"
+    payment = _PAYMENT.search(text or "")
+    if payment and payment.group(0).lower().split()[0] not in known_plain:
+        return "fala de pagamento (" + payment.group(0).lower() + ") e isso não está nas informações da empresa"
+    return ""
+
+
 def warmup_limit(since: datetime | None, configured: int, now: datetime | None = None) -> int:
     """Automatic sends allowed today: low while the automation is new on this number, the configured limit later."""
     if since is None:
@@ -541,9 +571,13 @@ class SdrService:
                 if not text:
                     continue
                 name = thread["display_name"] or "Cliente"
-                await self._request(connection, org, kind="whatsapp.reply", node=f"sdr:{kind}:{thread['id']}", approved=auto,
+                held = hold_reason(text, str(config.get("ai_context") or "")) if auto else ""
+                if held:
+                    summary["held"] = summary.get("held", 0) + 1
+                await self._request(connection, org, kind="whatsapp.reply", node=f"sdr:{kind}:{thread['id']}", approved=auto and not held,
                                     title=(f"Follow-up {followup} de {FOLLOWUP_MAX} para {name}" if followup else f"Responder {name}")[:200],
                                     payload={"to": name, "text": text, **({"economy": "window"} if followup and economy == "window" else {}),
+                                             **({"retida": f"A Kiara segurou esta mensagem para você conferir: {held}."} if held else {}),
                                              "motivo": (f"Follow-up {followup} de {FOLLOWUP_MAX}" + (" (antes de a janela grátis da Meta fechar)" if economy == "window" else "")) if followup else "Resposta ao cliente",
                                              "resumo": ((thread["attributes"] or {}).get("sdr") or {}).get("summary", "")[:600]})
                 summary["followups" if followup else "drafted"] += 1

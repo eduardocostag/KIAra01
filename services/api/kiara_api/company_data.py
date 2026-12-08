@@ -170,6 +170,11 @@ def lead_fit(lead: dict[str, Any], today: date | None = None) -> dict[str, Any]:
         add(10, "Site com qualidade baixa: espaço para melhoria")
     elif website == "present":
         add(4, "Já tem site")
+    # What the site's own code shows: money already going into marketing is the clearest budget signal.
+    signals = lead.get("buying_signals") if isinstance(lead.get("buying_signals"), dict) else {}
+    ads = [name for key, name in (("meta_ads", "Facebook/Instagram"), ("google_ads", "Google")) if signals.get(key)]
+    if ads:
+        add(10, f"Já investe em anúncios ({' e '.join(ads)}): tem verba para marketing")
     # Public registry.
     company = lead.get("company") if isinstance(lead.get("company"), dict) else None
     if company:

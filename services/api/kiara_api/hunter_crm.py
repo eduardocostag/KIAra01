@@ -147,6 +147,9 @@ def _hunter_metadata(search: dict[str, Any], result: dict[str, Any], previous: A
     for key in ("website_quality_score", "website_quality_signals", "match_reasons"):
         if data.get(key) is not None:
             metadata[key] = data[key]
+    if isinstance(data.get("buying_signals"), dict) and data["buying_signals"]:
+        metadata["buying_signals"] = {key: value for key, value in data["buying_signals"].items()
+                                      if key in {"meta_ads", "google_ads", "online_booking", "platform", "agency"}}
     # Google reputation feeds the lead fit score.
     for key in ("rating", "user_rating_count"):
         if isinstance(data.get(key), (int, float)) and not isinstance(data.get(key), bool):

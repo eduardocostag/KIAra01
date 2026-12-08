@@ -39,7 +39,7 @@ const editableFields = ["text", "body", "caption"]
 const fieldLabels: Record<string, string> = {
   to: "Para", subject: "Assunto", title: "Título", when: "Quando", minutes: "Duração (min)", url: "Site", steps: "O que fazer",
   action: "Ação", folder: "Pasta", rule: "Regra", media: "Mídia", objective: "Objetivo", daily: "Por dia", days: "Dias", keywords: "Palavras-chave",
-  motivo: "Motivo", resumo: "Resumo do lead", lead: "Lead",
+  retida: "Atenção", motivo: "Motivo", resumo: "Resumo do lead", lead: "Lead",
 }
 const objectiveLabels: Record<string, string> = { traffic: "Tráfego para o site", leads: "Geração de leads", messages: "Mensagens no WhatsApp", awareness: "Reconhecimento" }
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })

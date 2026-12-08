@@ -227,6 +227,62 @@ def hidden_emails(text: str, links: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+# ---------------------------------------------------------------- buying signals read from the site's own HTML
+# Pseudo-links carry them from the HTML parser to the enrichment step (like mailto: carries hidden e-mails).
+SIGNAL_PREFIX = "kiara-signal:"
+_META_PIXEL = re.compile(r"connect\.facebook\.net/[^\"'\s]*fbevents\.js|fbq\(\s*['\"]init", re.IGNORECASE)
+_GOOGLE_ADS = re.compile(r"googleadservices\.com|gtag/js\?id=AW-|['\"]AW-\d{6,}|google_conversion_id", re.IGNORECASE)
+_BOOKING = re.compile(r"https?://(?:[\w-]+\.)?(?:calendly\.com|doctoralia\.com\.br|trinks\.com|booksy\.com|simplesagenda\.com\.br|"
+                      r"agendor\.com\.br|appbarber\.com\.br|cal\.com|reservio\.com|tuagenda\.com)\b", re.IGNORECASE)
+_PLATFORMS = (("WordPress", re.compile(r"/wp-content/|/wp-includes/", re.IGNORECASE)),
+              ("Wix", re.compile(r"static\.wixstatic\.com|wix\.com/", re.IGNORECASE)),
+              ("Nuvemshop", re.compile(r"nuvemshop|tiendanube", re.IGNORECASE)),
+              ("Loja Integrada", re.compile(r"lojaintegrada", re.IGNORECASE)),
+              ("Shopify", re.compile(r"cdn\.shopify\.com", re.IGNORECASE)))
+# Only an explicit credit counts: "Desenvolvido por X". A bare link in the footer could be anything.
+_AGENCY = re.compile(r"\b(?:desenvolvido|criado|produzido|feito)\s+(?:com\s+\S+\s+)?por\s*:?\s*(?:<[^>]{0,300}>\s*)*"
+                     r"([A-Za-zÀ-ÿ0-9][\wÀ-ÿ&.' -]{1,40}?)\s*(?:<|\||-|–|\.\s|$)|"
+                     r"\b(?:site|website|design)\s+(?:by|por)\s*:?\s*(?:<[^>]{0,300}>\s*)*([A-Za-zÀ-ÿ0-9][\wÀ-ÿ&.' -]{1,40}?)\s*(?:<|\||-|–|\.\s|$)",
+                     re.IGNORECASE)
+_NOT_AGENCY = re.compile(r"^(?:wordpress|wix|elementor|nuvemshop|loja integrada|shopify|google|amor|carinho|voc[eê]|n[oó]s|nossa equipe)\b", re.IGNORECASE)
+
+
+def site_markers(raw_html: str) -> list[str]:
+    """What the page's own code says about the business, as pseudo-links: ads it already pays for (Meta pixel,
+    Google Ads tag), an online booking tool, its platform and the agency it credits. Read only from the HTML in hand."""
+    page = raw_html[:2_000_000]
+    found: list[str] = []
+    if _META_PIXEL.search(page):
+        found.append(SIGNAL_PREFIX + "meta_ads")
+    if _GOOGLE_ADS.search(page):
+        found.append(SIGNAL_PREFIX + "google_ads")
+    if _BOOKING.search(page):
+        found.append(SIGNAL_PREFIX + "online_booking")
+    platform = next((name for name, pattern in _PLATFORMS if pattern.search(page)), None)
+    if platform:
+        found.append(SIGNAL_PREFIX + "platform:" + platform)
+    for match in _AGENCY.finditer(page[-60000:]):  # the credit lives in the footer
+        name = " ".join((match.group(1) or match.group(2) or "").split()).strip(" .-")
+        if 2 <= len(name) <= 40 and not _NOT_AGENCY.search(name):
+            found.append(SIGNAL_PREFIX + "agency:" + name)
+            break
+    return found
+
+
+def buying_signals(links: list[str] | None) -> dict[str, Any]:
+    """The markers above, back from the links list, as stored on the lead."""
+    signals: dict[str, Any] = {}
+    for link in links or []:
+        if not isinstance(link, str) or not link.startswith(SIGNAL_PREFIX):
+            continue
+        key, _, value = link[len(SIGNAL_PREFIX):].partition(":")
+        if key in {"meta_ads", "google_ads", "online_booking"}:
+            signals[key] = True
+        elif key in {"platform", "agency"} and value and key not in signals:
+            signals[key] = value[:60]
+    return signals
+
+
 def extract_contacts(text: str, links: list[str] | None = None) -> dict[str, Any]:
     links = [link for link in links or [] if isinstance(link, str)]
     candidates = links + re.findall(r"https?://[^\s<>\]\)\"']+", html.unescape(text))
@@ -941,7 +997,7 @@ def apply_lead_tier(item: dict[str, Any], tier: str, specialty: list[str] | None
 
     data = item["public_data"]
     fit = lead_fit({key: data.get(key) for key in ("phone", "email", "whatsapp_url", "website_status",
-                                                   "website_quality_score", "rating", "user_rating_count")})
+                                                   "website_quality_score", "rating", "user_rating_count", "buying_signals")})
     # The specialty the user asked for, seen in the business's own name or description, matters more
     # to a salesperson than another review: "Advocacia Previdenciária" beats a generic law firm.
     focused = specialty_match(item, specialty or [])
