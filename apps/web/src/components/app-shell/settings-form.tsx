@@ -166,7 +166,7 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
 
       <div className="min-w-0 space-y-4">
         <TabsContent value="company"><div className="space-y-6">
-          <Card className="gap-0 py-0"><CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <Card data-tour="company-identity" className="gap-0 py-0"><CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div className="grid gap-1.5"><Label htmlFor="business-name">Nome da empresa</Label><Input id="business-name" value={profile.business_name} onChange={(e) => setProfile({ ...profile, business_name: e.target.value })} maxLength={160} placeholder="Ex.: Clínica Sorriso" /></div>
             <div className="grid gap-1.5"><Label htmlFor="sender-name">Quem assina as mensagens</Label><Input id="sender-name" value={profile.sender_name} onChange={(e) => setProfile({ ...profile, sender_name: e.target.value })} maxLength={160} placeholder="Ex.: Ana" /></div>
             <Button type="button" onClick={() => void save()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar</Button>

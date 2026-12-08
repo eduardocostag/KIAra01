@@ -74,7 +74,7 @@ export function ServiceSetupWorkspace({ isAdmin = false, preview }: { isAdmin?: 
 
   if (loading) return <div className="grid place-items-center py-24 text-muted-foreground"><LoaderCircle className="size-5 animate-spin" aria-label="Carregando" /></div>
 
-  return <div className="space-y-4 pb-24">
+  return <div data-tour="service-setup" className="space-y-4 pb-24">
     <div className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 flex-1">
         <h1 className="text-2xl font-semibold tracking-tight">Seu negócio e preços</h1>

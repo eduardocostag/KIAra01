@@ -15,6 +15,7 @@ import { WhatsAppInbox } from "@/components/app-shell/whatsapp-inbox"
 import { AttendanceHome } from "@/components/attendance/attendance-home"
 import { FlowEditor } from "@/components/attendance/flow-editor"
 import { MarketingWorkspace } from "@/components/marketing/marketing-workspace"
+import { SettingsForm } from "@/components/app-shell/settings-form"
 import { KiaraParticles, type KiaraMood } from "@/components/brand/kiara-particles"
 import { burst } from "@/components/fx/fx"
 import { DemoGates, demoEntries, demoInbox, installDemoApi, resetDemo } from "./demo-api"
@@ -22,6 +23,7 @@ import { TourSound } from "./tour-sound"
 import leadsTour from "./tours/leads.json"
 import whatsappTour from "./tours/whatsapp.json"
 import marketingTour from "./tours/marketing.json"
+import settingsTour from "./tours/settings.json"
 import "./tour.css"
 
 type Step = {
@@ -38,9 +40,11 @@ type Tour = {
 type Voice = Record<string, { src: string; duration: number; words: { w: string; s: number; e: number }[] }>
 type Rect = { x: number; y: number; w: number; h: number }
 
-const TOURS: Record<string, Tour> = { leads: leadsTour as Tour, whatsapp: whatsappTour as Tour, marketing: marketingTour as Tour }
+const TOURS: Record<string, Tour> = { leads: leadsTour as Tour, whatsapp: whatsappTour as Tour, marketing: marketingTour as Tour, settings: settingsTour as Tour }
 const SCENE_PATH: Record<string, string> = { intro: "/app/leads", dashboard: "/app/leads", hunter: "/app/hunter", fila: "/app/fila", contatos: "/app/pipeline", rotinas: "/app/automation", outro: "/app/leads" }
 const CINEMA = new Set(["intro", "outro"])
+/** Tours that stay on one screen the whole time (the intro and outro blur it). */
+const TOUR_PATH: Record<string, string> = { marketing: "/app/marketing", settings: "/app/settings" }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -54,6 +58,10 @@ function WhatsAppScene({ name }: { name: string }) {
 
 function Scene({ name }: { name: string }) {
   if (name === "marketing") return <MarketingWorkspace view="posts" />
+  if (name === "settings") return <div className="mx-auto w-full max-w-7xl space-y-5">
+    <header><h1 className="text-3xl font-medium tracking-tight">Configurações</h1><p className="mt-1 text-sm text-muted-foreground">Sua conta, sua operação e as integrações da Kiara.</p></header>
+    <SettingsForm hasWhatsApp />
+  </div>
   if (name === "hunter") return <HunterClient />
   if (name === "fila") return <div className="mx-auto w-full max-w-6xl space-y-6">
     <header><h1 className="text-3xl font-medium tracking-tight">Fila de hoje</h1><p className="mt-1 text-sm text-muted-foreground">Um lead por vez: a Kiara escreve, você revisa e envia pelo seu WhatsApp com um toque.</p></header>
@@ -143,7 +151,7 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
 
   // Demonstration API first, then the screens (their first requests already go to the demo).
   useEffect(() => {
-    const undo = installDemoApi(gates)
+    const undo = installDemoApi(gates, tour.id)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mount the screens only after the demo answers their requests
     setInstalled(true)
     fetch(`/tour/${tour.id}/voice.json`).then((response) => response.json()).then(setVoice).catch(() => setVoice({}))
@@ -351,7 +359,7 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
     // Unlock the voice player inside the tap (phones block sound that starts later).
     const audio = audioRef.current
     if (audio) { audio.muted = true; void audio.play().catch(() => undefined).finally(() => { audio.pause(); audio.muted = muted }) }
-    gates.reset(); resetDemo(); setIndex(0); setScene("intro"); place(null, true); setPhase("playing")
+    gates.reset(); resetDemo(tour.id); setIndex(0); setScene("intro"); place(null, true); setPhase("playing")
   }
   const togglePause = useCallback(() => {
     if (phase === "playing") { pausedRef.current = true; audioRef.current?.pause(); setPhase("paused") }
@@ -395,11 +403,11 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
   })() : 0
   const chapters = [...new Set(tour.steps.map((item) => item.chapter))]
 
-  return <ShellPathProvider value={tour.id === "marketing" ? "/app/marketing" : SCENE_PATH[scene] ?? "/app/leads"}>
+  return <ShellPathProvider value={TOUR_PATH[tour.id] ?? SCENE_PATH[scene] ?? "/app/leads"}>
     <div className={`kt-root ${cinema || phase === "ready" ? "kt-cinema" : ""}`}>
       <div className="kt-stage" aria-hidden="true">
         {installed ? tour.id === "whatsapp" ? <div key={scene} className="kt-scene"><WhatsAppScene name={scene} /></div>
-          : <AppShell previewModule={tour.module}><div key={scene} className="kt-scene pb-56"><Scene name={tour.id === "marketing" ? "marketing" : scene} /></div></AppShell> : null}
+          : <AppShell previewModule={tour.module}><div key={scene} className="kt-scene pb-56"><Scene name={TOUR_PATH[tour.id] ? tour.id : scene} /></div></AppShell> : null}
       </div>
 
       {/* Everything below belongs to the tour itself. */}

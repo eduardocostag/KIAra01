@@ -173,8 +173,8 @@ function freshMarketing(): { brand: AgencyClient; posts: Deliverable[] } {
     posts: [
       post("mk-1", "Antes e depois: clareamento", -6, "published", { kind: "post", publish_status: "published", published_at: hoursAgo(144) }),
       post("mk-2", "Conheça a Dra. Paula", -3, "published", { kind: "reels", publish_status: "published", published_at: hoursAgo(72) }),
-      post("mk-3", "Clareamento em 6x sem juros", 0, "approved", { publish_status: "scheduled", publish_at: `${isoDay(0)}T21:00:00.000Z`,
-        caption: "Sorriso mais branco já neste fim de ano ✨ Clareamento a laser em até 6x sem juros, com avaliação gratuita. Chame no WhatsApp!" }),
+      post("mk-3", "Clareamento: tire suas dúvidas", 0, "approved", { publish_status: "scheduled", publish_at: `${isoDay(0)}T21:00:00.000Z`,
+        caption: "Clareamento dói? Mancha o dente? Quanto tempo dura? ✨ Respondemos as dúvidas mais comuns. Quer saber se é para você? Agende sua avaliação pelo WhatsApp!" }),
       post("mk-4", "Dica: fio dental todo dia", 1, "approved", { publish_status: "scheduled", publish_at: `${isoDay(1)}T21:00:00.000Z` }),
       post("mk-5", "Reels: um dia na clínica", 3, "review", { kind: "reels" }),
     ],
@@ -214,7 +214,7 @@ const insights = {
 }
 const captionFor = (title: string) => /fio dental/i.test(title)
   ? "Você usa fio dental todo dia? 🦷 A escova não alcança entre os dentes, e é ali que começam as cáries e a inflamação na gengiva. Dois minutos por dia fazem toda a diferença. Dúvidas? Chame a gente no WhatsApp! 💜"
-  : "Sorriso branquinho para as festas? ✨ Nosso clareamento a laser sai em até 6x sem juros, e a avaliação é por nossa conta. Chame no WhatsApp e garanta seu horário!"
+  : "Sorriso mais branco para as festas? ✨ Na avaliação, a dentista mostra o melhor caminho para você. Chame no WhatsApp e garanta seu horário!"
 
 function marketingAnswer(path: string, method: string, body: Record<string, unknown>): Json | null {
   if (path === "/api/marketing" && method === "GET") {
@@ -246,8 +246,57 @@ function marketingAnswer(path: string, method: string, body: Record<string, unkn
   return null
 }
 
+// ---- Configurações: the clinic teaching Kiara about itself. ----
+
+const clinicProfile: SalesProfile = {
+  business_name: "Clínica Sorriso Vivo", sender_name: "Ana, da recepção", offer: "Odontologia completa: avaliação, limpeza, clareamento e implantes",
+  tone: "próximo e acolhedor", follow_up_hours: 48, contact_start: "08:00", contact_end: "19:00", updated_at: null, templates: {},
+  segment: "clinica", owner_whatsapp: "51999990000", daily_summary: true, daily_summary_hour: 8, answer_anytime: true,
+}
+const PRESETS = [
+  ["agencia", "Agência de marketing / sites", "Criação de sites, Google Meu Negócio e anúncios para negócios locais."],
+  ["contabilidade", "Contabilidade", "Contabilidade para pequenas empresas e MEI."],
+  ["imobiliaria", "Imobiliária / corretor", "Venda e locação de imóveis com avaliação gratuita."],
+  ["clinica", "Clínica / saúde", "Atendimento de saúde com agendamento rápido e convênios."],
+  ["oficina", "Oficina / autopeças", "Manutenção e revisão de veículos com orçamento rápido."],
+  ["software", "Software / SaaS", "Sistema que organiza a operação e as vendas da empresa."],
+].map(([id, label, offer]) => ({ id, label, offer, searches: [] }))
+const NICHES = [
+  { id: "odontologia", label: "Odontologia", goal: "schedule", payment_label: "Convênios e formas de pagamento",
+    discover: ["Qual tratamento procura ou o que está incomodando", "Se tem dor ou é urgente", "Convênio ou particular", "Melhor dia e horário"],
+    handoff: "Dor forte ou urgência, orçamento de tratamento completo, reclamação ou dúvida clínica.",
+    care: "Siga o código de ética odontológico: não anuncie promoções nem descontos e não dê diagnóstico pelo WhatsApp; o caminho é a avaliação com o dentista.",
+    examples: [["Avaliação", "R$ 100"], ["Limpeza", "R$ 180"], ["Clareamento", "a partir de R$ 900"]] },
+  { id: "estetica", label: "Estética e beleza", goal: "schedule", payment_label: "Formas de pagamento e pacotes", discover: [], handoff: "", care: "Não prometa resultados garantidos.", examples: [["Limpeza de pele", "R$ 150"]] },
+  { id: "clinica", label: "Clínica e saúde", goal: "schedule", payment_label: "Convênios e formas de pagamento", discover: [], handoff: "", care: "Não dê diagnóstico pelo WhatsApp.", examples: [["Consulta", "R$ 250"]] },
+  { id: "imobiliaria", label: "Imobiliária e corretores", goal: "visit", payment_label: "Financiamento e condições", discover: [], handoff: "", care: "", examples: [["Visita", "sem custo"]] },
+  { id: "academia", label: "Academia e estúdio", goal: "schedule", payment_label: "Planos e formas de pagamento", discover: [], handoff: "", care: "", examples: [["Aula experimental", "grátis"]] },
+  { id: "loja", label: "Loja e varejo", goal: "sale", payment_label: "Pagamento, entrega e trocas", discover: [], handoff: "", care: "", examples: [["Produto", "R$ 99"]] },
+]
+type Knowledge = { id: string; title: string; kind: "text"; source_url: null; enabled: boolean; size: number; preview: string; updated_at: string }
+const knowledgeItem = (id: string, title: string, preview: string): Knowledge => ({ id, title, kind: "text", source_url: null, enabled: true, size: preview.length, preview, updated_at: hoursAgo(30) })
+const freshKnowledge = () => [knowledgeItem("kn-1", "Horários e endereço", "Seg. a sex., 8h às 19h; sáb., 8h às 12h. Rua Padre Chagas, 300, Moinhos de Vento.")]
+let knowledge = freshKnowledge()
+const MEMORY = [
+  ["Prefere que a Kiara confirme as consultas na véspera", "manual"], ["Clareamento é o serviço mais procurado", "learned"], ["Pacientes perguntam muito sobre convênio Unimed Odonto", "chat"],
+].map(([fact, source], index) => ({ id: `mem-${index}`, fact, source, updated_at: hoursAgo(20 + index * 30) }))
+
+function settingsAnswer(path: string, method: string, body: Record<string, unknown>): Json | null {
+  if (path === "/api/growth/sales/presets") return { items: PRESETS }
+  if (path.startsWith("/api/growth/sales/presets/")) { clinicProfile.segment = path.split("/").pop(); return { searches: [] } }
+  if (path === "/api/growth/knowledge" && method === "GET") return { items: knowledge, total_characters: 2400, limit_characters: 400_000 }
+  if (path === "/api/growth/knowledge" && method === "POST") {
+    knowledge = [knowledgeItem(`kn-${Date.now()}`, String(body.title || "Sem título"), String(body.content ?? body.url ?? "")), ...knowledge]
+    return { ok: true }
+  }
+  if (path === "/api/growth/memory") return { items: MEMORY, limit: 60 }
+  if (path === "/api/sales/service") return method === "PUT" ? { setup: body } : { setup: { hours: "", services: [] }, niches: NICHES, goals: [] }
+  return null
+}
+
+let activeTour = "leads"
 /** Tour state that changes while it plays (sent messages, accepted posts): back to the start on every run. */
-export function resetDemo() { inbox = freshInbox(); changed(); marketing = freshMarketing() }
+export function resetDemo(tour = activeTour) { activeTour = tour; inbox = freshInbox(); changed(); marketing = freshMarketing(); knowledge = freshKnowledge() }
 
 type Json = Record<string, unknown> | unknown[]
 
@@ -271,7 +320,9 @@ async function answer(path: string, method: string, body: Record<string, unknown
   if (/^\/api\/hunter\/searches\/[^/]+\/confirm$/.test(path)) return [200, job("running", "Dentistas sem site", "Porto Alegre")]
   if (/^\/api\/hunter\/searches\/[^/]+(\/process)?$/.test(path)) { await gates.wait("hunter"); return [200, job("completed", "Dentistas sem site", "Porto Alegre")] }
   if (path === "/api/pipeline" && method === "GET") return [200, { items: demoEntries }]
-  if (path === "/api/sales/profile") return [200, profile]
+  if (path === "/api/sales/profile") return [200, activeTour === "settings" ? clinicProfile : profile]
+  const settingsReply = settingsAnswer(path, method, body)
+  if (settingsReply) { if (method !== "GET") await pause(900); return [200, settingsReply] }
   if (path === "/api/growth/sales/draft") { await pause(1600); return [200, { message: DRAFT, kind: "first_contact" }] }
   if (path === "/api/growth/sales/proposal") { await pause(1400); return [200, PROPOSAL] }
   if (path === "/api/automation/flows" && method === "GET") return [200, { items: [] }]
@@ -318,7 +369,8 @@ async function answer(path: string, method: string, body: Record<string, unknown
 }
 
 /** Routes this tab's /api/ calls to the demonstration while the tour is open; returns the function that undoes it. */
-export function installDemoApi(gates: DemoGates): () => void {
+export function installDemoApi(gates: DemoGates, tour: string): () => void {
+  resetDemo(tour)
   const real = window.fetch
   const demo: typeof window.fetch = async (input, init) => {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url

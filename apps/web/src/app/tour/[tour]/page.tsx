@@ -9,7 +9,7 @@ import "../../(app)/app/orbit-dashboard.css"
 
 export const metadata = { title: "Conheça a Kiara · demonstração ao vivo" }
 
-const TOURS = new Set(["leads", "whatsapp", "marketing"])
+const TOURS = new Set(["leads", "whatsapp", "marketing", "settings"])
 
 export default async function TourPage({ params }: { params: Promise<{ tour: string }> }) {
   const { tour } = await params

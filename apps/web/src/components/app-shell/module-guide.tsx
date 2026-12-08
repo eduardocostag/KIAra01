@@ -15,6 +15,7 @@ const OPEN_EVENT = "kiara:guide"
 /** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page) and the first-visit invite. */
 const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads", whatsapp: "/tour/whatsapp", automation: "/tour/whatsapp", marketing: "/tour/marketing" }
 const INVITES: Record<string, { title: string; text: string }> = {
+  "/tour/settings": { title: "Quer me ensinar sobre a sua empresa?", text: "Eu mostro, em um minuto e meio, o que você me conta aqui e como eu uso isso em tudo que faço." },
   "/tour/marketing": { title: "Quer ver eu cuidando do seu marketing?", text: "Eu mostro, nas telas de verdade, como planejo o mês, escrevo os posts e publico por você." },
   "/tour/whatsapp": { title: "Quer me ver atendendo?", text: "Eu mesma mostro, nas telas de verdade, como atendo seus clientes no WhatsApp e passo para você o que precisa de você." },
 }
@@ -37,13 +38,14 @@ export function ModuleGuide({ userId, previewPath }: { userId: string; /** Devel
   const [step, setStep] = useState(0)
   const key = guide ? `kiara-guide:v1:${userId}:${guide.id}` : ""
   const router = useRouter()
-  const tour = guide ? LIVE_TOURS[guide.id] : undefined
+  // Configurações has no guide of its own: only the invite to its demonstration.
+  const tour = pathname === "/app/settings" ? "/tour/settings" : guide ? LIVE_TOURS[guide.id] : undefined
   // One invite per demonstration (WhatsApp and its automatic answers share one).
   const inviteKey = tour ? `kiara-guide:v1:${userId}:${tour}` : ""
   const [invite, setInvite] = useState(false)
 
   useEffect(() => {
-    if (!guide) return
+    if (!guide && !tour) return
     // Modules with a live demonstration offer it instead of the guide; KIARA Leads is offered on the home screen.
     const storeKey = tour ? inviteKey : key
     if (tour && !INVITES[tour]) return
@@ -52,7 +54,7 @@ export function ModuleGuide({ userId, previewPath }: { userId: string; /** Devel
     if (seen) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- first visit to a module opens its guide once
     if (tour) setInvite(true)
-    else { setStep(0); setOpenId(guide.id) }
+    else if (guide) { setStep(0); setOpenId(guide.id) }
   }, [guide, key, tour, inviteKey])
 
   useEffect(() => {
