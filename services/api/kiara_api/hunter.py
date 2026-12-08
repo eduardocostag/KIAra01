@@ -623,6 +623,42 @@ async def exa_search(query: str, source: str, limit: int) -> list[dict[str, Any]
             for item in data.get("results", []) if item.get("url")]
 
 
+def _read_serpapi(query: str) -> dict[str, Any]:
+    key = os.getenv("SERPAPI_API_KEY", "").strip()
+    endpoint = "https://serpapi.com/search.json?" + urlencode({
+        "engine": "google", "q": query, "gl": "br", "hl": "pt-br", "google_domain": "google.com.br", "api_key": key,
+    })
+    with build_opener().open(UrlRequest(endpoint, headers={"Accept": "application/json"}), timeout=30) as response:
+        body = response.read(3_000_001)
+    if len(body) > 3_000_000:
+        raise RuntimeError("serpapi_response_too_large")
+    data = json.loads(body.decode("utf-8", errors="replace"))
+    if not isinstance(data, dict) or data.get("error"):
+        raise RuntimeError("serpapi_failed")  # out of searches, bad key: the other providers carry on
+    return data
+
+
+async def serpapi_search(query: str, source: str, limit: int) -> list[dict[str, Any]]:
+    """Google results through SerpAPI: optional, used only when its key is registered (free plan)."""
+    if not os.getenv("SERPAPI_API_KEY", "").strip():
+        raise RuntimeError("serpapi_not_configured")
+    if source not in {"instagram", "facebook"}:
+        raise RuntimeError("serpapi_social_only")  # the free quota is short: spent where the snippet is a bio
+    domain = DOMAIN_BY_SOURCE[source]
+    if f"site:{domain}" not in query:
+        query = f"site:{domain} {query}"
+    data = await asyncio.to_thread(_read_serpapi, query)
+    rows: list[dict[str, Any]] = []
+    for item in data.get("organic_results") or []:
+        url = safe_public_url(item.get("link")) if isinstance(item, dict) else None
+        if not url:
+            continue
+        rows.append({"source": source, "title": clean_summary(item.get("title"), 500) or "Resultado público",
+                     "url": url, "summary": clean_summary(item.get("snippet"), 700),
+                     "public_data": {"provider": "serpapi_google"}})
+    return rows[:limit]
+
+
 async def firecrawl_search(query: str, source: str, limit: int) -> list[dict[str, Any]]:
     """Discover public pages through the already configured Firecrawl search API."""
     key = os.getenv("FIRECRAWL_API_KEY", "").strip()
@@ -665,10 +701,21 @@ class _PublicIndexParser(HTMLParser):
         self._title: list[str] = []
         self._in_result = False
         self._result_tag = ""
+        self._snippet: list[str] | None = None
+        self._skip_snippet = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         fields = dict(attrs)
         classes = (fields.get("class") or "").split()
+        if tag == "a" and "result__snippet" in classes:
+            # The excerpt the engine shows under the result (for a profile: the start of its bio), kept
+            # only when it points at the result just read: a skipped result's excerpt is never borrowed.
+            href = "https:" + (fields.get("href") or "") if (fields.get("href") or "").startswith("//") else fields.get("href") or ""
+            target = safe_public_url(unquote((parse_qs(urlsplit(href).query).get("uddg") or [""])[0]))
+            matches = bool(self.rows and target) and canonical_public_identity(target) == canonical_public_identity(self.rows[-1]["url"])
+            self._snippet = [] if matches else None
+            self._skip_snippet = not matches
+            return
         if tag == "a" and "result__a" in classes and len(self.rows) < self.limit or tag == "a" and (fields.get("href") or "").startswith(("https://", "http://")) and len(self.rows) < self.limit:
             self._href = fields.get("href") or ""
             self._title = []
@@ -682,10 +729,21 @@ class _PublicIndexParser(HTMLParser):
             self._result_tag = "h3"
 
     def handle_data(self, data: str) -> None:
-        if self._in_result:
+        if self._snippet is not None:
+            self._snippet.append(data)
+        elif self._in_result:
             self._title.append(data)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._skip_snippet:
+            self._skip_snippet = False
+            return
+        if tag == "a" and self._snippet is not None:
+            row = self.rows[-1]
+            if not row["summary"]:
+                row["summary"] = clean_summary(" ".join(self._snippet), 700)
+            self._snippet = None
+            return
         if tag != self._result_tag or not self._in_result:
             return
         self._in_result = False
@@ -837,6 +895,7 @@ async def public_search(query: str, source: str, limit: int) -> list[dict[str, A
         "exa": exa_search(query, source, limit),
         "firecrawl": firecrawl_search(query, source, limit),
         "index": indexed_search(query, source, limit),
+        "serpapi": serpapi_search(query, source, limit),
     }
     if source in {"instagram", "facebook"}:
         providers["website_links"] = website_social_search(original_query, source, limit)
