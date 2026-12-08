@@ -62,7 +62,7 @@ def met_facts(attributes: dict[str, Any]) -> list[str]:
         facts.append("Você passou pessoalmente em frente ao negócio" + (f", em {met['address']}" if met.get("address") else "")
                      + "; ninguém de lá conhece você ainda")
         if isinstance(met.get("rating"), (int, float)):
-            facts.append(f"Nota no Google: {met['rating']:.1f} com {met.get('user_rating_count') or 0} avaliações")
+            facts.append(google_rating(met))
         if met.get("website_status") == "not_listed":
             facts.append("Não tem site próprio")
         if met.get("note"):
@@ -98,7 +98,7 @@ def lead_facts(name: str, attributes: dict[str, Any]) -> list[str]:
     elif hunter.get("website_quality_signals"):
         facts.append("Site com pontos a melhorar: " + ", ".join(str(item) for item in hunter["website_quality_signals"][:3]))
     if isinstance(hunter.get("rating"), (int, float)):
-        facts.append(f"Nota no Google: {hunter['rating']:.1f} com {hunter.get('user_rating_count') or 0} avaliações")
+        facts.append(google_rating(hunter))
     if hunter.get("profile_bio"):
         facts.append(f"Descrição pública: {hunter['profile_bio'][:300]}")
     for reason in (hunter.get("match_reasons") or [])[:3]:
@@ -111,9 +111,29 @@ def lead_facts(name: str, attributes: dict[str, Any]) -> list[str]:
     return facts
 
 
+def google_rating(data: dict[str, Any]) -> str:
+    """The Google rating as a fact; the review count only when it is known (a missing count is not "0 reviews")."""
+    count = data.get("user_rating_count")
+    known = isinstance(count, int) and not isinstance(count, bool) and count > 0
+    return f"Nota no Google: {data['rating']:.1f}" + (f" com {count} avaliações" if known else " (número de avaliações não informado)")
+
+
+async def account_sender(connection: Any, org: Any) -> str:
+    """The account owner's first name (each workspace is its owner's login), for signing when the sales profile has none."""
+    try:
+        async with connection.transaction():  # a savepoint: without access to auth.users the draft still goes on
+            row = await (await connection.execute(
+                "SELECT raw_user_meta_data AS meta FROM auth.users WHERE id=%s", (org,))).fetchone()
+    except Exception:  # noqa: BLE001 - the signature is optional
+        return ""
+    meta = (row or {}).get("meta") or {}
+    name = str(meta.get("first_name") or meta.get("full_name") or meta.get("name") or "").strip()
+    return name[:80]
+
+
 def draft_prompt(kind: str, profile: dict[str, Any], knowledge: str, facts: list[str], history: list[str], note: str,
                  met: bool | str = False) -> list[dict[str, str]]:
-    sender = profile.get("sender_name") or "a equipe"
+    sender = (profile.get("sender_name") or profile.get("business_name") or "").strip()
     if met == "fachada":
         met = False
         first = ("a PRIMEIRA mensagem para um negócio que você viu pessoalmente (passou em frente): diga que passou por lá "
@@ -133,7 +153,8 @@ def draft_prompt(kind: str, profile: dict[str, Any], knowledge: str, facts: list
         "nota alta no Google, especialidade). Nunca invente fatos, números, nomes ou resultados que não estão nos dados. "
         "Diga quem você é em poucas palavras, o benefício para ele e termine com UMA pergunta simples e fácil de responder. "
         "Sem links, sem preço (a não ser que esteja no conhecimento e faça sentido), sem promessas exageradas, no máximo um emoji. "
-        f"Assine como {sender}. Responda SOMENTE com o texto da mensagem, sem aspas e sem comentários."
+        + (f"Assine como {sender}. " if sender else "Não assine e não invente um nome de quem escreve (ainda não foi informado). ")
+        + "Responda SOMENTE com o texto da mensagem, sem aspas e sem comentários."
     )
     if kind != "first_contact":
         rules += " Não repita a mensagem anterior: traga um ângulo novo e seja ainda mais breve."
@@ -255,6 +276,9 @@ class OutreachAI:
                    ORDER BY created_at""", (org, entry))).fetchall()]
             profile = await (await connection.execute(
                 "SELECT business_name,sender_name,offer,tone FROM sales_profiles WHERE organization_id=%s", (org,))).fetchone() or {}
+            profile = dict(profile)
+            if not (profile.get("sender_name") or "").strip():
+                profile["sender_name"] = await account_sender(connection, org)
             knowledge = await knowledge_context(connection, org, 4000)
         if self._usage:
             await self._usage.consume(context, "ai_messages")

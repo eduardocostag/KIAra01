@@ -698,6 +698,10 @@ class AutomationRepository:
                    ORDER BY p.updated_at DESC LIMIT %s""", (org, limit * 3))).fetchall()
             profile = await (await connection.execute(
                 "SELECT business_name,sender_name,offer,tone FROM sales_profiles WHERE organization_id=%s", (org,))).fetchone() or {}
+            profile = dict(profile)
+            if not (profile.get("sender_name") or "").strip():
+                from .outreach_ai import account_sender
+                profile["sender_name"] = await account_sender(connection, org)
             knowledge = await knowledge_context(connection, org, 3000)
         made: list[str] = []
         without_phone = 0
