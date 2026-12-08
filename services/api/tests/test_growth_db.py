@@ -295,3 +295,28 @@ def test_learning_tick_teaches_each_workspace_and_shares_only_counts():
     assert not any("Clínica" in text or orgs[0] in text for text in vault.values())
     run(service.tick())                                            # a second run replaces, never duplicates, the lessons
     assert len([i for i in run(MemoryRepository(app).list(orgs[0])) if i["source"] == "learned"]) == len(learned)
+
+
+def test_first_messages_learn_from_what_the_salesperson_rewrote(seeded):
+    from kiara_api.adapters.postgres import PostgresRepository
+    from kiara_api.outreach_ai import DraftRequest, OutreachAI
+    from kiara_api.sales import OutreachCreate, SalesRepository
+
+    org, entries = seeded
+    user = str(uuid4())
+    sales = SalesRepository(PostgresRepository(URL))
+    run(sales.record(ctx(org, user), OutreachCreate(pipeline_entry_id=str(entries[3][0]), channel="whatsapp", status="sent",
+                                                    body="Oi! Sou a Ana, faço sites pra clínicas. Posso te mandar um exemplo?",
+                                                    drafted="Olá, tudo bem? Espero que esteja ótimo! Gostaria de apresentar nossas soluções digitais.")))
+    run(sales.record(ctx(org, user), OutreachCreate(pipeline_entry_id=str(entries[1][0]), channel="whatsapp", status="sent",
+                                                    body="Mensagem igual", drafted="Mensagem  igual")))  # only spacing: nothing to learn
+    seen = []
+
+    async def ask(conversation):
+        seen.append(conversation)
+        return "Oi! Aqui é a Ana."
+
+    run(OutreachAI(PostgresRepository(URL), ask=ask).draft(ctx(org), DraftRequest(pipeline_entry_id=str(entries[4][0]))))
+    system = seen[0][0]["content"]
+    assert 'o dono corrigiu para: "Oi! Sou a Ana, faço sites pra clínicas. Posso te mandar um exemplo?"' in system
+    assert "Mensagem igual" not in system

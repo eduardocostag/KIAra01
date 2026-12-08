@@ -46,6 +46,8 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
   const [index, setIndex] = useState(0)
   const [profile, setProfile] = useState<SalesProfile | null>(null)
   const [message, setMessage] = useState("")
+  // What Kiara wrote: when the person changes it before sending, the change teaches Kiara their style.
+  const [aiDraft, setAiDraft] = useState("")
   const [writing, setWriting] = useState(false)
   const [opened, setOpened] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -76,7 +78,7 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
     // Never a message with a blank or "[seu nome]" signature: until a name exists the field below asks for it.
     const text = sender || !template.includes("{remetente}") ? template.replace(/\{(remetente|nome|nicho|cidade|oferta)\}/g, (_, key: string) => values[key]) : ""
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMessage(text); setOpened(false); setError("")
+    setMessage(text); setAiDraft(""); setOpened(false); setError("")
   }, [current, profile, sender])
 
   async function saveSender() {
@@ -97,7 +99,7 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
     setWriting(true); setError("")
     try {
       const reply = await growth<{ message: string }>("sales/draft", { method: "POST", body: JSON.stringify({ pipeline_entry_id: current.entry.id, kind: current.kind, note }) })
-      setMessage(reply.message)
+      setMessage(reply.message); setAiDraft(reply.message)
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível escrever agora.") }
     finally { setWriting(false) }
   }
@@ -106,7 +108,7 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
     if (!current) return
     const channel = whatsappLink(message, current.entry.consumer.whatsapp_url, current.entry.consumer.phone) ? "whatsapp"
       : instagramDirect(current.entry.consumer.instagram_username) ? "instagram" : "phone"
-    await salesRequest("/api/sales/activities", { method: "POST", body: JSON.stringify({ pipeline_entry_id: current.entry.id, channel, status, body: message, follow_up_hours: status === "sent" ? profile?.follow_up_hours ?? 48 : null }) })
+    await salesRequest("/api/sales/activities", { method: "POST", body: JSON.stringify({ pipeline_entry_id: current.entry.id, channel, status, body: message, follow_up_hours: status === "sent" ? profile?.follow_up_hours ?? 48 : null, ...(status === "sent" && aiDraft ? { drafted: aiDraft } : {}) }) })
   }
 
   async function markSent() {

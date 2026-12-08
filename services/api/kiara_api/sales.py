@@ -55,6 +55,8 @@ class OutreachCreate(BaseModel):
     status: Literal["opened", "sent", "replied", "no_response"]
     body: str = Field(default="", max_length=20000)
     follow_up_hours: int | None = Field(default=None, ge=1, le=720)
+    # What Kiara wrote before the salesperson edited it (empty when they sent it as written or used a template).
+    drafted: str = Field(default="", max_length=20000)
 
 
 class SalesRepository:
@@ -113,9 +115,10 @@ class SalesRepository:
                 raise ApiError(404, "pipeline_entry_not_found", "Lead não encontrado no Pipeline.")
             await connection.execute("SELECT kiara.ensure_current_user('supabase', %s)", (context.user_id,))
             row = await (await connection.execute(
-                """INSERT INTO outreach_activities (organization_id,id,pipeline_entry_id,actor_user_id,channel,status,body,next_follow_up_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,pipeline_entry_id,channel,status,body,next_follow_up_at,created_at""",
-                (organization_uuid, uuid4(), entry_uuid, user_uuid, activity.channel, activity.status, activity.body.strip(), follow_up_at),
+                """INSERT INTO outreach_activities (organization_id,id,pipeline_entry_id,actor_user_id,channel,status,body,next_follow_up_at,drafted)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id,pipeline_entry_id,channel,status,body,next_follow_up_at,created_at""",
+                (organization_uuid, uuid4(), entry_uuid, user_uuid, activity.channel, activity.status, activity.body.strip(), follow_up_at,
+                 activity.drafted.strip() if activity.status == "sent" and " ".join(activity.drafted.split()) != " ".join(activity.body.split()) else ""),
             )).fetchone()
             if activity.status == "sent":
                 next_action = f"Fazer follow-up por {activity.channel}" if follow_up_at else "Aguardar resposta"

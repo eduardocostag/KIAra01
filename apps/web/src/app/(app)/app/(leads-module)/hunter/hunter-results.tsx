@@ -130,7 +130,7 @@ function LeadRow({ result, searchId, location, index }: { result: HunterResult; 
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span>{sourceLabels[result.source]}</span>
           <span className={`inline-flex items-center gap-1 ${verified ? "text-emerald-400" : ""}`}>{verified ? <BadgeCheck className="size-3.5" aria-hidden="true" /> : null}{hunterEvidenceLabel(result.source, data)}</span>
-          {result.source === "google_maps" && data?.rating != null ? <span className="inline-flex items-center gap-1"><Star className="size-3 fill-amber-400 text-amber-400" aria-hidden="true" />{data.rating.toFixed(1).replace(".", ",")} ({data.user_rating_count ?? 0})</span> : null}
+          {result.source === "google_maps" && data?.rating != null ? <span className="inline-flex items-center gap-1"><Star className="size-3 fill-amber-400 text-amber-400" aria-hidden="true" />{data.rating.toFixed(1).replace(".", ",")}</span> : null}
         </p>
         {data?.decision_maker?.name ? <p className="flex items-start gap-1.5 text-sm"><UserRound className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /><span><span className="font-medium">{data.decision_maker.name}</span>{data.decision_maker.role ? <span className="text-muted-foreground"> · {data.decision_maker.role}</span> : null}<span className="text-xs text-muted-foreground">{data.decision_maker.source === "receita" ? " · Receita Federal" : data.decision_maker.source === "site" ? " · site da empresa" : " · Google Maps"}</span></span></p> : null}
         <p className="flex items-start gap-1.5 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{hunterResultLocation(result.source, data, location)}</p>
@@ -187,20 +187,18 @@ export function HunterResults({ jobs, selected, loading, onRefresh, onClear, onS
 
     {selected.status === "failed" ? <div role="alert" className="space-y-3 px-5 py-6 text-sm">
       <p className="flex items-start gap-2"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />{failureMessage(selected.error_code)}</p>
-      {selected.warnings?.length ? <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Detalhes</summary>{selected.warnings.map((warning, index) => <p key={`${index}-${warning}`} className="mt-1">{warning}</p>)}</details> : null}
     </div> : null}
     {selected.status === "running" ? <p className="px-5 py-6 text-sm text-muted-foreground">A busca ainda está em andamento. Atualize em instantes.</p> : null}
     {selected.status === "cancelled" || selected.status === "pending_confirmation" ? <p className="px-5 py-6 text-sm text-muted-foreground">Esta busca não foi executada. Faça uma nova busca.</p> : null}
     {selected.status === "completed" && !selected.results.length ? <div className="px-5 py-10 text-center">
       <p className="font-medium">Nenhum lead atendeu aos critérios</p>
-      <p className="mt-1 text-sm text-muted-foreground">{selected.warnings?.length ? "As fontes não forneceram dados públicos suficientes para confirmar os leads. Confira os avisos abaixo ou ajuste a busca." : "Tente outra região ou ajuste os filtros."}</p>
+      <p className="mt-1 text-sm text-muted-foreground">Tente de novo em alguns minutos, outra região ou ajuste os filtros.</p>
       <Button variant="outline" className="mt-4" onClick={() => onBroaden(selected)}>Ajustar busca</Button>
     </div> : null}
     {selected.status === "completed" && selected.results.length > 0 && selected.results.length < selected.result_limit ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-primary/5 px-5 py-3 text-sm">
       <p className="min-w-0 flex-1">Encontrei {selected.results.length} de {selected.result_limit}. Quer que eu continue procurando?</p>
       <Button size="sm" onClick={() => onSearchMore(selected)}><Search />Buscar mais {selected.result_limit - selected.results.length}</Button>
     </div> : null}
-    {selected.status === "completed" && Boolean(selected.warnings?.length) ? <details className="border-t px-5 py-4 text-sm" open={!selected.results.length}><summary className="cursor-pointer font-medium text-muted-foreground">Detalhes da busca</summary><ul className="mt-2 list-disc space-y-2 pl-5 text-xs leading-5 text-muted-foreground">{selected.warnings?.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}</ul></details> : null}
     {selected.results.length ? <ul className="divide-y">{selected.results.map((result, index) => <LeadRow key={result.id} index={index} result={result} searchId={selected.id} location={selected.location} />)}</ul> : null}
   </section>
 }

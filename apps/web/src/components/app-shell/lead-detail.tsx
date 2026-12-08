@@ -19,7 +19,7 @@ export function LeadDetail({ entry }: { entry: PipelineEntry }) {
     { label: "Telefone", value: consumer.phone || "Não informado", icon: MessageCircle },
     { label: "WhatsApp", value: consumer.whatsapp_url ? "Link público encontrado" : "Não confirmado", icon: MessageCircle },
     { label: "Site", value: websiteLabel(consumer.website_status), icon: Globe2 },
-    ...(typeof consumer.rating === "number" ? [{ label: "Google", value: `Nota ${consumer.rating.toFixed(1)}${typeof consumer.user_rating_count === "number" ? ` · ${consumer.user_rating_count} avaliações` : ""}`, icon: Star }] : []),
+    ...(typeof consumer.rating === "number" ? [{ label: "Google", value: `Nota ${consumer.rating.toFixed(1).replace(".", ",")}`, icon: Star }] : []),
     { label: "Endereço", value: consumer.address || "Não informado", icon: MapPin },
     { label: "Pesquisa", value: consumer.research_query || "Não informada", icon: Search },
   ]

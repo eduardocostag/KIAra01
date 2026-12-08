@@ -197,7 +197,7 @@ export function PresencialCapture() {
         <p className="flex items-center gap-2 font-medium text-fuchsia-200"><Store className="size-4" />{place.segment || "Negócio identificado"}{place.found_on_maps ? <span className="ml-auto rounded-full bg-emerald-400/15 px-2 text-[11px] text-emerald-300">achado no Google Maps</span> : <span className="ml-auto rounded-full bg-amber-400/15 px-2 text-[11px] text-amber-200">não achado no mapa</span>}</p>
         {place.address ? <p className="flex items-start gap-1.5 text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" />{place.address}</p> : null}
         <div className="flex flex-wrap gap-1.5 text-xs">
-          {place.rating ? <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{place.rating.toFixed(1).replace(".", ",")} · {place.user_rating_count ?? 0} avaliações</span> : null}
+          {place.rating ? <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{place.rating.toFixed(1).replace(".", ",")}</span> : null}
           {place.website_status === "not_listed" ? <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-300">Sem site</span> : null}
           {place.details ? <span className="rounded-full border px-2 py-0.5 text-muted-foreground">{place.details}</span> : null}
         </div>
