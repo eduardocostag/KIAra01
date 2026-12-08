@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 import os
-import time
 import re
+import time
 import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -35,7 +36,18 @@ from .adapters.postgres import PostgresRepository, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
+from .search_learning import (
+    ALL_NICHES,
+    MIN_TERM_PROFILES,
+    MIN_TERM_WORKSPACES,
+    PAID_SEARCH_TOOLS,
+    TERMS_PER_SEARCH,
+    niche_key,
+    skip_paid_tools,
+    workspace_key,
+)
 
+logger = logging.getLogger(__name__)
 MIN_WORKSPACES = 2          # a general pattern needs at least this many workspaces (no single client is exposed)
 MAX_WORKSPACES = 300        # per tick
 LESSONS = 5
@@ -362,6 +374,79 @@ class LearningService:
         _, patterns, guides = self._cache
         return prompt_block(patterns) + guides_block(guides, query)
 
+    async def search_hints(self, search: dict[str, Any]) -> dict[str, Any]:
+        """What earlier searches taught for this niche: paid tools to skip and words that find good profiles."""
+        if self.postgres is None:
+            return {}
+        sources = [str(source) for source in search.get("sources") or []]
+        niche = niche_key(search)
+        try:
+            async with await self.postgres._connect() as connection:
+                stats = await (await connection.execute(
+                    """SELECT source,niche,tool,runs,kept_only FROM kiara_tool_stats
+                       WHERE niche = ANY(%s) AND source = ANY(%s)""", ([niche, ALL_NICHES], sources))).fetchall()
+                words = await (await connection.execute(
+                    """SELECT source,term FROM kiara_search_terms
+                       WHERE niche=%s AND source = ANY(%s) AND profiles >= %s AND cardinality(workspaces) >= %s
+                       ORDER BY profiles DESC, term""", (niche, sources, MIN_TERM_PROFILES, MIN_TERM_WORKSPACES))).fetchall()
+        except Exception as exc:  # noqa: BLE001 - learning never breaks a search
+            logger.warning("learning.search_hints_failed", extra={"error_class": type(exc).__name__})
+            return {}
+        terms: dict[str, list[str]] = {}
+        for row in words:
+            if len(terms.setdefault(row["source"], [])) < TERMS_PER_SEARCH:
+                terms[row["source"]].append(row["term"])
+        return {"skip": skip_paid_tools([dict(row) for row in stats]), "terms": terms}
+
+    async def record_search(self, organization_id: str, search: dict[str, Any], learned: dict[str, Any] | None) -> None:
+        """Adds one search to the tool scoreboard and the search vocabulary (numbers and market words only)."""
+        if self.postgres is None or not learned:
+            return
+        niche, member = niche_key(search), workspace_key(organization_id)
+        skipped = {tuple(item.split(":", 1)) for item in learned.get("skipped") or [] if ":" in item}
+        try:
+            async with await self.postgres._connect() as connection, connection.transaction():
+                for item in learned.get("tools") or []:
+                    for key in (niche, ALL_NICHES):
+                        await connection.execute(
+                            """INSERT INTO kiara_tool_stats(source,niche,tool,runs,candidates,kept,kept_only)
+                               VALUES(%s,%s,%s,%s,%s,%s,%s)
+                               ON CONFLICT (source,niche,tool) DO UPDATE SET runs=kiara_tool_stats.runs+EXCLUDED.runs,
+                                 candidates=kiara_tool_stats.candidates+EXCLUDED.candidates, kept=kiara_tool_stats.kept+EXCLUDED.kept,
+                                 kept_only=kiara_tool_stats.kept_only+EXCLUDED.kept_only, updated_at=now()""",
+                            (item["source"][:40], key, item["tool"][:60], item["runs"], item["candidates"], item["kept"], item["kept_only"]))
+                for source, tool in skipped:
+                    for key in (niche, ALL_NICHES):
+                        await connection.execute(
+                            """INSERT INTO kiara_tool_stats(source,niche,tool,skipped) VALUES(%s,%s,%s,1)
+                               ON CONFLICT (source,niche,tool) DO UPDATE SET skipped=kiara_tool_stats.skipped+1, updated_at=now()""",
+                            (source[:40], key, tool[:60]))
+                for source, counts in (learned.get("terms") or {}).items():
+                    for term, profiles in sorted(counts.items(), key=lambda pair: -pair[1])[:30]:
+                        await connection.execute(
+                            """INSERT INTO kiara_search_terms(source,niche,term,profiles,workspaces) VALUES(%s,%s,%s,%s,ARRAY[%s])
+                               ON CONFLICT (source,niche,term) DO UPDATE SET profiles=kiara_search_terms.profiles+EXCLUDED.profiles,
+                                 workspaces=CASE WHEN EXCLUDED.workspaces[1] = ANY(kiara_search_terms.workspaces)
+                                                   OR cardinality(kiara_search_terms.workspaces) >= 20
+                                                 THEN kiara_search_terms.workspaces
+                                                 ELSE kiara_search_terms.workspaces || EXCLUDED.workspaces END,
+                                 updated_at=now()""",
+                            (source, niche, term, profiles, member))
+        except Exception as exc:  # noqa: BLE001 - learning never breaks a search
+            logger.warning("learning.record_search_failed", extra={"error_class": type(exc).__name__})
+
+    async def tool_report(self) -> dict[str, Any]:
+        """General scoreboard (all niches together) and the words already in use, for the team's vault."""
+        async with await self.postgres._connect() as connection:
+            tools = await (await connection.execute(
+                "SELECT source,tool,runs,candidates,kept,kept_only,skipped FROM kiara_tool_stats WHERE niche=%s ORDER BY source,kept DESC",
+                (ALL_NICHES,))).fetchall()
+            terms = await (await connection.execute(
+                """SELECT source,niche,term,profiles FROM kiara_search_terms
+                   WHERE profiles >= %s AND cardinality(workspaces) >= %s ORDER BY niche,profiles DESC LIMIT 200""",
+                (MIN_TERM_PROFILES, MIN_TERM_WORKSPACES))).fetchall()
+        return {"tools": [dict(row) for row in tools], "terms": [dict(row) for row in terms]}
+
     async def vault(self) -> dict[str, Any]:
         patterns = await self.patterns()
         async with await self.postgres._connect() as connection:
@@ -370,7 +455,38 @@ class LearningService:
             guides = await self.guides()
         except Exception:  # noqa: BLE001
             guides = []
-        return {"files": vault_notes(patterns, int(row["total"]), guides=guides)}
+        files = vault_notes(patterns, int(row["total"]), guides=guides)
+        try:
+            files["Kiara/Ferramentas de busca.md"] = tools_note(await self.tool_report())
+        except Exception as exc:  # noqa: BLE001 - the other notes still go out if the scoreboard is missing
+            logger.warning("learning.tool_report_failed", extra={"error_class": type(exc).__name__})
+        return {"files": files}
+
+
+_TOOL_NAMES = {"serpapi": "SerpAPI (Google)", "exa": "Exa", "firecrawl": "Firecrawl", "index": "Busca grátis (DuckDuckGo)",
+               "website_links": "Links nos sites das empresas", "google_places": "Google Places", "dataforseo_maps": "DataForSEO"}
+
+
+def tools_note(report: dict[str, Any], now: datetime | None = None) -> str:
+    """Vault note: which search tools bring leads, which ones Kiara stopped paying for, the words she learned."""
+    stamp = (now or datetime.now(UTC)).strftime("%d/%m/%Y %H:%M UTC")
+    rows = "\n".join(
+        f"| {item['source']} | {_TOOL_NAMES.get(item['tool'], item['tool'])}{' (paga)' if item['tool'] in PAID_SEARCH_TOOLS else ''} | "
+        f"{item['runs']} | {item['candidates']} | {item['kept']} | {item['kept_only']} | {item['skipped']} |"
+        for item in report.get("tools") or []) or "| — | Ainda sem buscas registradas | | | | | |"
+    by_niche: dict[str, list[str]] = defaultdict(list)
+    for item in report.get("terms") or []:
+        by_niche[f"{item['niche']} ({item['source']})"].append(f"{item['term']} ({item['profiles']})")
+    words = "\n".join(f"- **{niche}:** {', '.join(terms[:8])}" for niche, terms in sorted(by_niche.items())) or \
+        f"- Ainda nenhuma: uma palavra entra depois de aparecer em {MIN_TERM_PROFILES} perfis de {MIN_TERM_WORKSPACES} empresas."
+    return (
+        f"---\ntags: [kiara]\natualizado: {stamp}\n---\n# Ferramentas de busca\n\n"
+        "A cada busca de leads a Kiara anota quantos leads cada ferramenta trouxe e quantos só ela encontrou. Uma ferramenta paga "
+        "que, num nicho, só acha o que as grátis já acham passa a ser pulada (uma busca em cada cinco ainda pergunta a ela, para "
+        "conferir). Assim a Kiara depende cada vez menos de API paga.\n\n"
+        "| Fonte | Ferramenta | Buscas | Candidatos | Viraram lead | Só ela achou | Vezes pulada |\n|---|---|---|---|---|---|---|\n"
+        f"{rows}\n\n## Palavras que acham bons perfis\n\nTiradas das bios dos perfis entregues como lead e usadas nas buscas grátis "
+        f"(entre parênteses, em quantos perfis apareceram).\n\n{words}\n\nVeja também [[Como a Kiara aprende]].\n")
 
 
 def _worker(request: Request) -> None:

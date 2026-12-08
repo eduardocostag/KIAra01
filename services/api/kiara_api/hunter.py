@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-import importlib.util
 import hmac
+import importlib.util
 import ipaddress
 import json
 import logging
@@ -28,17 +28,16 @@ from pydantic import BaseModel, Field, field_validator
 
 from .adapters.postgres import PostgresRepository, _iso, _uuid
 from .browser_runtime import browser_task
+from .company_data import CompanyLookupError, fetch_company, find_cnpjs
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
-from .company_data import CompanyLookupError, fetch_company, find_cnpjs
 from .hunter_crm import sync_hunter_results
-from .hunter_people import decision_maker, people_from_text
 from .hunter_intelligence import expand_provider_query, understand_search
+from .hunter_people import decision_maker, people_from_text
 from .hunter_research import (
     assign_relative_temperature,
     buying_signals,
-    site_markers,
     canonical_public_identity,
     clean_summary,
     extract_contacts,
@@ -46,16 +45,17 @@ from .hunter_research import (
     filter_results,
     folded,
     lead_identities,
-    national_phone,
-    phone_kind,
-    split_locations,
     maps_detail_result,
     merge_public_contacts,
+    national_phone,
     normalize_result,
+    phone_kind,
+    phone_number,
     research_options,
     safe_public_url,
+    site_markers,
+    split_locations,
     website_opportunity,
-    phone_number,
     whatsapp_link,
 )
 from .scraping_adapters import (
@@ -64,6 +64,7 @@ from .scraping_adapters import (
     parse_with_scrapling,
     protected_emails,
 )
+from .search_learning import bio_terms, learned_query, tally
 
 ALLOWED_SOURCES = {"web", "google_maps", "instagram", "facebook"}
 DOMAIN_BY_SOURCE = {"instagram": "instagram.com", "facebook": "facebook.com", "google_maps": "google.com"}
@@ -891,15 +892,13 @@ async def public_search(query: str, source: str, limit: int) -> list[dict[str, A
     def profiles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [row for row in rows if _social_profile_url(row.get("url"), source)] if source in {"instagram", "facebook"} else rows
 
-    providers: dict[str, Any] = {
-        "exa": exa_search(query, source, limit),
-        "firecrawl": firecrawl_search(query, source, limit),
-        "index": indexed_search(query, source, limit),
-        "serpapi": serpapi_search(query, source, limit),
-    }
+    tools: dict[str, Any] = {"exa": exa_search, "firecrawl": firecrawl_search, "index": indexed_search, "serpapi": serpapi_search}
+    skipped = _SKIP_TOOLS.get()  # paid tools that, for this niche, keep finding only what the free ones already find
+    providers: dict[str, Any] = {name: tool(query, source, limit) for name, tool in tools.items() if (source, name) not in skipped}
     if source in {"instagram", "facebook"}:
         providers["website_links"] = website_social_search(original_query, source, limit)
     names = list(providers)
+    asked = _TOOLS_ASKED.get()
     outcomes = await asyncio.gather(*providers.values(), return_exceptions=True)
     batches: list[list[dict[str, Any]]] = []
     for name, outcome in zip(names, outcomes, strict=True):
@@ -909,6 +908,9 @@ async def public_search(query: str, source: str, limit: int) -> list[dict[str, A
         rows = profiles(outcome)
         for row in rows:
             row.setdefault("discovered_by", name)
+            row["found_by"] = [name]
+        if asked is not None:
+            asked.add((source, name))
         batches.append(rows)
         logger.info("hunter.discovery.provider_completed", extra={"source": source, "provider": name, "candidate_count": len(rows)})
     if not batches:
@@ -919,7 +921,7 @@ async def public_search(query: str, source: str, limit: int) -> list[dict[str, A
 def interleave_unique(batches: list[list[dict[str, Any]]], limit: int) -> list[dict[str, Any]]:
     """Round-robin across providers, skipping URLs another provider already returned."""
     merged: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     for position in range(max((len(batch) for batch in batches), default=0)):
         for batch in batches:
             if position >= len(batch):
@@ -928,12 +930,22 @@ def interleave_unique(batches: list[list[dict[str, Any]]], limit: int) -> list[d
             url = safe_public_url(row.get("url"))
             identity = canonical_public_identity(url) if url else f"invalid:{row.get('url')}:{row.get('title')}"
             if identity in seen:
+                _also_found_by(seen[identity], row)
                 continue
-            seen.add(identity)
-            merged.append(row)
             if len(merged) >= limit:
-                return merged
+                continue  # past the limit only the "also found by" marks are still collected
+            seen[identity] = row
+            merged.append(row)
     return merged
+
+
+def _also_found_by(kept: dict[str, Any], duplicate: dict[str, Any]) -> None:
+    """Remember every tool that found the same profile: what only one tool finds is what that tool is worth."""
+    tools = [*(kept.get("found_by") or []), *(duplicate.get("found_by") or [])]
+    if tools:
+        kept["found_by"] = list(dict.fromkeys(tools))
+    if not kept.get("summary") and duplicate.get("summary"):
+        kept["summary"] = duplicate["summary"]
 
 
 async def multi_public_search(queries: list[str], source: str, limit: int) -> list[dict[str, Any]]:
@@ -943,7 +955,7 @@ async def multi_public_search(queries: list[str], source: str, limit: int) -> li
         *(public_search(query, source, limit) for query in unique_queries), return_exceptions=True,
     )
     merged: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     errors: list[BaseException] = []
     for batch in batches:
         if isinstance(batch, BaseException):
@@ -956,11 +968,12 @@ async def multi_public_search(queries: list[str], source: str, limit: int) -> li
             else:
                 identity = f"invalid:{row.get('url')}:{row.get('title')}"
             if identity in seen:
+                _also_found_by(seen[identity], row)
                 continue
-            seen.add(identity)
-            merged.append(row)
             if len(merged) >= limit:
-                return merged
+                continue
+            seen[identity] = row
+            merged.append(row)
     if not merged and errors:
         raise RuntimeError(str(errors[0])) from errors[0]
     return merged
@@ -1799,6 +1812,10 @@ async def _in_browser_line(operation: Any, queue_seconds: float) -> Any:
 
 # Maps places ("place:<id>") the workspace already has, set for the duration of one search.
 _KNOWN_PLACES: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar("hunter_known_places", default=frozenset())
+# What Kiara learned from earlier searches (see search_learning): paid tools to skip, words that find good profiles.
+_SKIP_TOOLS: contextvars.ContextVar[frozenset[tuple[str, str]]] = contextvars.ContextVar("hunter_skip_tools", default=frozenset())
+_LEARNED_TERMS: contextvars.ContextVar[dict[str, list[str]] | None] = contextvars.ContextVar("hunter_learned_terms", default=None)
+_TOOLS_ASKED: contextvars.ContextVar[set[tuple[str, str]] | None] = contextvars.ContextVar("hunter_tools_asked", default=None)
 _PLACE_TOKEN = re.compile(r"!1s([^!/?&]+)")
 
 
@@ -2227,7 +2244,14 @@ async def maps_search_cities(search: dict[str, Any], limit: int) -> list[dict[st
 async def web_search_cities(search: dict[str, Any], source: str, limit: int) -> list[dict[str, Any]]:
     searches = city_searches(search)
     if len(searches) == 1:
-        return await multi_public_search(research_query_variants(search), source, limit)
+        variants = research_query_variants(search)
+        terms = (_LEARNED_TERMS.get() or {}).get(source) or []
+        if terms and len(variants) > 1:
+            # Words the bios of good profiles in this niche use replace the generic "contato telefone site".
+            options = research_options(search)
+            concise = " ".join(filter(None, [options["provider_query"], search.get("location")]))
+            variants = [*variants[:2], learned_query(concise, terms)]
+        return await multi_public_search(variants, source, limit)
     # One concise query per city keeps the index cost close to a single-city search.
     return await multi_public_search([research_query(item) for item in searches], source, limit)
 
@@ -2399,12 +2423,18 @@ def combine_same_business(candidates: list[dict[str, Any]]) -> tuple[list[dict[s
 
 
 async def execute_research(search: dict[str, Any], known: set[str] | None = None,
-                           instagram_lookup: Any = None) -> dict[str, Any]:
+                           instagram_lookup: Any = None, hints: dict[str, Any] | None = None) -> dict[str, Any]:
     """Bound provider work, retain partial successes, then apply hard filters.
 
     `known` holds identities (place, phone, website) of businesses this workspace already found: they are
-    skipped so a new search brings new companies.
+    skipped so a new search brings new companies. `hints` is what earlier searches taught (search_learning):
+    paid tools to skip and words to search with. The outcome's "learning" says what this search taught.
     """
+    hints = hints or {}
+    _SKIP_TOOLS.set(frozenset(hints.get("skip") or ()))
+    _LEARNED_TERMS.set(dict(hints.get("terms") or {}))
+    asked: set[tuple[str, str]] = set()
+    _TOOLS_ASKED.set(asked)
     options = research_options(search)
     started = time.monotonic()
     logger.info("hunter.research.started", extra={
@@ -2603,7 +2633,9 @@ async def execute_research(search: dict[str, Any], known: set[str] | None = None
         "candidate_count": len(candidates), "accepted_count": len(results),
         "excluded_count": validation["excluded"], "source_failures": len(failures), "error_code": error,
     })
-    return {"results": results, "validation": validation, "warnings": warnings, "error": error}
+    learned = {"tools": tally(asked, candidates, results), "terms": bio_terms(results, search),
+               "skipped": sorted(f"{source}:{tool}" for source, tool in _SKIP_TOOLS.get())}
+    return {"results": results, "validation": validation, "warnings": warnings, "error": error, "learning": learned}
 
 
 def create_hunter_router(repository: HunterRepository, usage=None, learning=None, instagram=None) -> APIRouter:
@@ -2626,7 +2658,8 @@ def create_hunter_router(repository: HunterRepository, usage=None, learning=None
                     lookup = await instagram.for_organization(context.organization_id)
                 except Exception as exc:  # noqa: BLE001 - the public reading remains
                     logger.info("hunter.instagram_discovery.unavailable", extra={"error_class": type(exc).__name__})
-            outcome = await execute_research(search, known, lookup)
+            hints = await learning.search_hints(search) if learning is not None else None
+            outcome = await execute_research(search, known, lookup, hints)
         except Exception as exc:  # noqa: BLE001 — the durable boundary must requeue unknown transient failures
             logger.warning("hunter.research.unexpected_error", extra={"error_class": type(exc).__name__})
             outcome = {"results": [], "error": "transient_worker_error", "validation": {},
@@ -2644,6 +2677,8 @@ def create_hunter_router(repository: HunterRepository, usage=None, learning=None
                                             validation=outcome["validation"], warnings=outcome["warnings"])
         if not outcome["error"]:
             await repository.complete_work(context, search_id)
+            if learning is not None:  # each search teaches which tools pay off and which words find good profiles
+                await learning.record_search(context.organization_id, search, outcome.get("learning"))
         return completed
 
     @router.post("/instagram/import", status_code=201)
