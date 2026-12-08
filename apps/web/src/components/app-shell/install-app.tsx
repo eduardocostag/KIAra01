@@ -135,3 +135,47 @@ export function InstallApp({ aboveTabBar = false }: { aboveTabBar?: boolean }) {
     </div>
   )
 }
+
+/** Configurações → Minha conta: how to put Kiara on the phone's home screen, for iPhone and Android, always visible. */
+export function InstallAppCard() {
+  const [state, setState] = useState<{ installed: boolean; prompt: boolean }>({ installed: false, prompt: false })
+  useEffect(() => {
+    const update = () => setState({ installed: installed(), prompt: Boolean(deferred) })
+    update()
+    window.addEventListener("beforeinstallprompt", update)
+    window.addEventListener("appinstalled", update)
+    return () => { window.removeEventListener("beforeinstallprompt", update); window.removeEventListener("appinstalled", update) }
+  }, [])
+
+  async function install() {
+    if (!deferred) return
+    await deferred.prompt()
+    await deferred.userChoice
+    deferred = null
+    setState({ installed: installed(), prompt: false })
+  }
+
+  const site = <span className="font-medium text-foreground">kiaraleads.com.br</span>
+  return <section data-tour="install-app" aria-labelledby="install-app-title" className="rounded-2xl border bg-card p-5 sm:p-6">
+    <div className="flex items-start gap-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- tiny static icon */}
+      <img src="/icons/icon-192.png" alt="" className="size-11 shrink-0 rounded-xl" />
+      <div className="min-w-0 flex-1">
+        <h2 id="install-app-title" className="font-semibold">Kiara no celular</h2>
+        <p className="text-sm text-muted-foreground">Grátis: abre em tela cheia, direto do ícone, como um app.</p>
+      </div>
+      {state.prompt && !state.installed ? <Button type="button" onClick={() => void install()}><Download />Instalar agora</Button> : null}
+    </div>
+    {state.installed ? <p className="mt-3 text-sm text-emerald-400">Já instalado neste aparelho.</p> : <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <div className="rounded-xl border p-3"><p className="font-medium">iPhone</p><ol className="mt-1.5 space-y-1 text-muted-foreground">
+        <li>1. Abra {site} no Safari</li>
+        <li>2. Toque em <span className="whitespace-nowrap font-medium text-foreground"><Share className="mr-0.5 inline size-4 align-[-3px]" aria-hidden="true" />Compartilhar</span></li>
+        <li>3. Escolha <span className="whitespace-nowrap font-medium text-foreground"><SquarePlus className="mr-0.5 inline size-4 align-[-3px]" aria-hidden="true" />Adicionar à Tela de Início</span></li>
+      </ol></div>
+      <div className="rounded-xl border p-3"><p className="font-medium">Android</p><ol className="mt-1.5 space-y-1 text-muted-foreground">
+        <li>1. Abra {site} no Chrome</li>
+        <li>2. Toque em <span className="font-medium text-foreground">Instalar</span>, ou no menu ⋮ → <span className="font-medium text-foreground">Instalar app</span></li>
+      </ol></div>
+    </div>}
+  </section>
+}

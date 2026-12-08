@@ -53,6 +53,8 @@ function WhatsAppScene({ name }: { name: string }) {
   const conversations = useSyncExternalStore(demoInbox.subscribe, demoInbox.get, demoInbox.get)
   if (name === "flows") return <AttendanceHome />
   if (name === "editor") return <FlowEditor flowId="demo-flow-clinic" />
+  // Before connecting: no conversations yet, and the way to the official Meta API.
+  if (name === "connect") return <WhatsAppInbox conversations={[]} />
   return <WhatsAppInbox conversations={conversations} canSend official />
 }
 
@@ -288,6 +290,8 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
     sound().tick()
     burst(pointerRef.current, "#b794ff", 16)
     setMood("acting")
+    // Tabs switch on the mouse press, not on the click.
+    if (element.getAttribute("role") === "tab") element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }))
     element.click()
   }, [sound])
 

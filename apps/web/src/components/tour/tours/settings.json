@@ -4,7 +4,7 @@
   "module": "/app/settings",
   "opening": {
     "headline": "me ensine sobre a sua empresa",
-    "sub": "Em um minuto e meio, eu mostro o que você me conta aqui e como eu uso isso para atender, vender e cuidar do seu marketing."
+    "sub": "Em dois minutos, eu mostro o que você me conta aqui e como eu uso isso para atender, vender e cuidar do seu marketing."
   },
   "finish": {
     "label": "Ensinar a Kiara",
@@ -99,6 +99,24 @@
       "action": "click",
       "at": "start",
       "say": "Salvou, e eu já atendo assim."
+    },
+    {
+      "id": "conta",
+      "scene": "settings",
+      "chapter": "No celular",
+      "target": "[role=tab]",
+      "text": "Minha conta",
+      "action": "click",
+      "at": "start",
+      "say": "E para ter a Kiara sempre à mão, instale o app no seu celular. É grátis, e fica aqui, em Minha conta."
+    },
+    {
+      "id": "celular",
+      "scene": "settings",
+      "chapter": "No celular",
+      "target": "[data-tour=install-app]",
+      "action": "spot",
+      "say": "No iPhone, abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início. No Android, é só tocar em Instalar. Ela abre em tela cheia, direto do ícone."
     },
     {
       "id": "outro",

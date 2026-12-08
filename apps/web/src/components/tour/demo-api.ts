@@ -342,6 +342,7 @@ async function answer(path: string, method: string, body: Record<string, unknown
     }
     return [200, { ok: true }]
   }
+  if (path === "/api/whatsapp-official/status") return [200, { connected: false, platform_ready: false, app_id: "", config_id: "", graph_version: "" }]
   if (path === "/api/attendance/flows" && method === "GET") return [200, { items: flows }]
   const flowPath = path.match(/^\/api\/attendance\/flows\/([^/]+)$/)
   if (flowPath) {

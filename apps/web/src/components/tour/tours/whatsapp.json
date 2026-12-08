@@ -158,10 +158,46 @@
       "say": "Gostou? Um toque, e o fluxo começa a atender no seu WhatsApp."
     },
     {
+      "id": "conectar",
+      "scene": "connect",
+      "chapter": "Conectar",
+      "target": "button",
+      "text": "Conectar WhatsApp oficial",
+      "action": "click",
+      "at": "start",
+      "wait": "[role=dialog]",
+      "say": "E para começar de verdade, você conecta o WhatsApp oficial da Meta. É a API oficial, na conta da sua empresa, sem risco de bloqueio do número."
+    },
+    {
+      "id": "passos",
+      "scene": "connect",
+      "chapter": "Conectar",
+      "target": "[role=dialog] ol",
+      "action": "spot",
+      "say": "São cinco passos na Meta, uns quinze minutos. Cada botão abre a página certa, e eu explico o que fazer em cada uma."
+    },
+    {
+      "id": "pagamento",
+      "scene": "connect",
+      "chapter": "Conectar",
+      "target": "[role=dialog] li",
+      "text": "Cadastre a forma de pagamento",
+      "action": "spot",
+      "say": "A Meta cobra direto de você, só pelo que usar, e as primeiras mil respostas do mês são grátis."
+    },
+    {
+      "id": "dados",
+      "scene": "connect",
+      "chapter": "Conectar",
+      "target": "[role=dialog] form",
+      "action": "spot",
+      "say": "No fim, você cola quatro dados aqui. Eu confiro tudo com a Meta, ligo o recebimento das mensagens e ativo o número sozinha."
+    },
+    {
       "id": "outro",
       "scene": "outro",
       "chapter": "Sua vez",
-      "say": "É isso! Conecte o WhatsApp oficial da sua empresa em cinco passos, e eu começo a atender hoje mesmo."
+      "say": "É isso! Agora é a sua vez: conecte o seu WhatsApp oficial, e eu começo a atender hoje mesmo."
     }
   ]
 }

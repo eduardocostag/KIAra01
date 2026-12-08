@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { InstallAppCard } from "@/components/app-shell/install-app"
 import { salesRequest, type SalesProfile } from "@/lib/api/sales"
 import { createClient } from "@/lib/supabase/browser"
 import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
@@ -19,7 +20,7 @@ import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
 type Section = "company" | "account" | "data"
 const sections = {
   company: { label: "Minha empresa", description: "Negócio, nicho e preços", icon: Store },
-  account: { label: "Minha conta", description: "Perfil, senha e sessão", icon: UserRound },
+  account: { label: "Minha conta", description: "Perfil, senha e app no celular", icon: UserRound },
   data: { label: "Dados", description: "Reiniciar dados de Leads", icon: Database },
 } satisfies Record<Section, { label: string; description: string; icon: typeof Store }>
 
@@ -176,6 +177,7 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
         </div></TabsContent>
 
         <TabsContent value="account"><div className="space-y-4">
+          <InstallAppCard />
           {accountMessage ? <Alert variant={accountMessage.ok ? "default" : "destructive"} className={accountMessage.ok ? "border-emerald-500/20 bg-emerald-500/5" : undefined}>{accountMessage.ok ? <CheckCircle2 /> : <ShieldCheck />}<AlertTitle>{accountMessage.ok ? "Conta atualizada" : "Não foi possível atualizar a conta"}</AlertTitle><AlertDescription>{accountMessage.text}</AlertDescription></Alert> : null}
           <Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5 sm:p-6"><CardTitle>Perfil do usuário</CardTitle><CardDescription>Dados pessoais vinculados à sua conta de acesso.</CardDescription></CardHeader><CardContent className="grid gap-5 p-5 sm:p-6 md:grid-cols-2">
             <Field id="account-first-name" label="Nome" help="Como você será identificado na Kiara."><Input id="account-first-name" value={resolvedFirstName} onChange={(event) => setAccountFirstName(event.target.value)} disabled={!userLoaded || !user || accountBusy !== null} maxLength={100} autoComplete="given-name" /></Field>

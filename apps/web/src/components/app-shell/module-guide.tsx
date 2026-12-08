@@ -15,7 +15,7 @@ const OPEN_EVENT = "kiara:guide"
 /** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page) and the first-visit invite. */
 const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads", whatsapp: "/tour/whatsapp", automation: "/tour/whatsapp", marketing: "/tour/marketing" }
 const INVITES: Record<string, { title: string; text: string }> = {
-  "/tour/settings": { title: "Quer me ensinar sobre a sua empresa?", text: "Eu mostro, em um minuto e meio, o que você me conta aqui e como eu uso isso em tudo que faço." },
+  "/tour/settings": { title: "Quer me ensinar sobre a sua empresa?", text: "Eu mostro, em dois minutos, o que você me conta aqui, como eu uso isso e como me instalar no seu celular." },
   "/tour/marketing": { title: "Quer ver eu cuidando do seu marketing?", text: "Eu mostro, nas telas de verdade, como planejo o mês, escrevo os posts e publico por você." },
   "/tour/whatsapp": { title: "Quer me ver atendendo?", text: "Eu mesma mostro, nas telas de verdade, como atendo seus clientes no WhatsApp e passo para você o que precisa de você." },
 }
