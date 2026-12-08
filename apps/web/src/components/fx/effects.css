@@ -83,10 +83,11 @@
 }
 
 /* Route change: the old screen folds back in depth, the new one arrives. */
-::view-transition-old(.fx-route) { animation: fx-route-out .28s cubic-bezier(.4, 0, 1, 1) both; }
-::view-transition-new(.fx-route) { animation: fx-route-in .42s cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes fx-route-out { to { opacity: 0; transform: perspective(1200px) translateZ(-80px) rotateX(4deg); filter: blur(3px); } }
-@keyframes fx-route-in { from { opacity: 0; transform: perspective(1200px) translateZ(60px); filter: blur(4px); } }
+::view-transition-old(.fx-route) { animation: fx-route-out .14s ease-in both; }
+::view-transition-new(.fx-route) { animation: fx-route-in .22s cubic-bezier(.2, .8, .2, 1) both; }
+/* Light on purpose: blur and 3D on the whole page made switching screens feel stuck. */
+@keyframes fx-route-out { to { opacity: 0; transform: scale(.99); } }
+@keyframes fx-route-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* Phones and tablets (touch): the same feel, at a cost the GPU of a phone carries smoothly. No blur filters
    (each one repaints the whole element every frame), no 3D layers kept alive for a tilt that needs a mouse,

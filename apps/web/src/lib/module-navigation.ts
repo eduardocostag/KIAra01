@@ -15,6 +15,7 @@ export function modulePrefixForPath(pathname: string): string | null {
 export function isModuleNavActive(pathname: string, hash: string, href: string): boolean {
   const [path, section] = href.split("#")
   if (section) return pathname === path && hash === `#${section}`
-  if (path === "/app/whatsapp" || path === "/app/chat") return pathname === path && !hash
+  // A module's home ("Visão geral") is only active on itself, not on every page below it.
+  if (["/app/whatsapp", "/app/chat", "/app/marketing", "/app/leads"].includes(path)) return pathname === path && !hash
   return pathname === path || pathname.startsWith(`${path}/`)
 }

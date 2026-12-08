@@ -117,14 +117,16 @@ function Overview({ data, brand, onOpen, onChanged }: { data: MarketingData; bra
   const review = deliverables.filter((item) => item.status === "review")
   const ready = deliverables.filter((item) => item.publish_status === "ready")
   const autopilot = Boolean(brand.autopilot?.enabled)
+  // The accounts list asks Meta: only when opened, so the overview opens fast.
+  const [accountsOpen, setAccountsOpen] = useState(false)
 
   return <div className="space-y-6">
     <section className={cn("space-y-4 rounded-2xl border p-4", autopilot ? "border-emerald-400/30 bg-emerald-400/5" : "border-primary/30 bg-primary/5")}>
       <h2 className="flex items-center gap-2 text-base font-semibold"><Bot className={cn("size-5", autopilot ? "text-emerald-300" : "text-primary")} aria-hidden="true" />Piloto automático</h2>
       <AutopilotTab client={brand} onChanged={onChanged} />
-      <details className="rounded-xl border bg-background/40 px-3 py-2">
+      <details className="rounded-xl border bg-background/40 px-3 py-2" onToggle={(event) => setAccountsOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm text-muted-foreground">Contas do Instagram e Facebook</summary>
-        <div className="mt-3"><SocialTab client={brand} onChanged={onChanged} /></div>
+        {accountsOpen ? <div className="mt-3"><SocialTab client={brand} onChanged={onChanged} /></div> : null}
       </details>
     </section>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
