@@ -24,11 +24,11 @@ const TABS: { key: Tab; label: string; icon: typeof Bot }[] = [
 const errorText = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback
 
 /** Automação: where the company's posts go, the autopilot, the marketing plan and its Google Ads. */
-export function AutomationPanel({ client, onChanged }: { client: AgencyClient; onChanged: () => void }) {
+export function AutomationPanel({ client, onChanged, admin = false }: { client: AgencyClient; onChanged: () => void; admin?: boolean }) {
   const [tab, setTab] = useState<Tab>("autopilot")
   return <section className="space-y-4 rounded-2xl border bg-card/60 p-4">
     <div role="tablist" aria-label="Partes da automação" className="flex gap-1 overflow-x-auto rounded-xl border p-1">
-      {TABS.map(({ key, label, icon: Icon }) => <button key={key} role="tab" type="button" aria-selected={tab === key} onClick={() => setTab(key)}
+      {TABS.filter(({ key }) => key !== "ads" || admin).map(({ key, label, icon: Icon }) => <button key={key} role="tab" type="button" aria-selected={tab === key} onClick={() => setTab(key)}
         className={cn("inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium", tab === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
         <Icon className="size-3.5" aria-hidden="true" />{label}</button>)}
     </div>
@@ -36,7 +36,7 @@ export function AutomationPanel({ client, onChanged }: { client: AgencyClient; o
       {tab === "social" ? <SocialTab client={client} onChanged={onChanged} /> : null}
       {tab === "autopilot" ? <AutopilotTab client={client} onChanged={onChanged} /> : null}
       {tab === "plan" ? <PlanTab client={client} onChanged={onChanged} /> : null}
-      {tab === "ads" ? <AdsTab client={client} onChanged={onChanged} /> : null}
+      {tab === "ads" && admin ? <AdsTab client={client} onChanged={onChanged} /> : null}
     </div>
   </section>
 }

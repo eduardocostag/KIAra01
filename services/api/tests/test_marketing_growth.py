@@ -97,3 +97,20 @@ def test_failed_ad_creation_removes_what_was_created():
               daily_budget_cents=2000, days=7, latitude=-25.4, longitude=-49.2, radius_km=5, now=datetime(2026, 12, 7, tzinfo=UTC))
     assert calls[-1] == ("POST", "1", {"status": "DELETED"})
     assert calls[0][2]["status"] == "PAUSED" and calls[1][2]["status"] == "PAUSED"  # nothing ever spent while half-built
+
+
+def test_connection_check_says_what_each_permission_unlocks():
+    from kiara_api.marketing_publishing import capabilities, token_scopes
+    assert capabilities(set()) is None  # Meta did not tell: nothing is claimed missing
+    found = capabilities({"pages_manage_posts", "instagram_content_publish", "instagram_manage_insights", "pages_read_engagement", "ads_read"})
+    assert found["publish"]["ok"] and found["insights"]["ok"]
+    assert not found["ads"]["ok"] and found["ads"]["missing"] == ["ads_management", "pages_manage_ads"]
+    assert found["leads"]["missing"] == ["leads_retrieval"]
+
+    def graph(method, path, **kwargs):
+        return {"data": {"expires_at": 0, "scopes": ["ads_read"]}}
+    assert token_scopes(MetaClient("t", graph=graph), "t") == (0, {"ads_read"})
+
+    def broken(method, path, **kwargs):
+        raise GraphError(400, 190, "invalid")
+    assert token_scopes(MetaClient("t", graph=broken), "t") == (0, set())

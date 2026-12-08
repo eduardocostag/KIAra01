@@ -37,6 +37,30 @@ from .marketing_tiktok import TikTokCallbackInput, TikTokClient, TikTokConnectio
 from .whatsapp_cloud import GraphError, graph as default_graph
 
 PROVIDER = "meta_publishing"
+# What the owner can do with the token, by the permissions marked when it was generated.
+CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "publish": ("pages_manage_posts", "instagram_content_publish"),
+    "insights": ("instagram_manage_insights", "pages_read_engagement"),
+    "ads": ("ads_management", "ads_read", "pages_manage_ads"),
+    "leads": ("leads_retrieval",),
+}
+
+
+def capabilities(scopes: set[str] | None) -> dict[str, dict[str, Any]] | None:
+    """Each capability with the permissions still missing; None when Meta did not tell (the token still works)."""
+    if not scopes:
+        return None
+    return {name: {"ok": all(scope in scopes for scope in needed), "missing": [scope for scope in needed if scope not in scopes]}
+            for name, needed in CAPABILITIES.items()}
+
+
+def token_scopes(meta: "MetaClient", token: str) -> tuple[int, set[str]]:
+    try:
+        debug = meta.call("GET", "debug_token", params={"input_token": token})
+        data = debug.get("data") or {}
+        return int(data.get("expires_at") or 0), {str(scope) for scope in data.get("scopes") or []}
+    except (PublishError, TypeError, ValueError, AttributeError):
+        return 0, set()
 GRAPH_VERSION = "v23.0"
 WRITE_ROLES = {"owner", "admin", "operator"}
 BUCKET = "marketing-media"
@@ -371,13 +395,15 @@ class PublishingService:
         credentials = await self._credentials(organization_id)
         if not credentials:
             return {"connected": False, "accounts": [], "vault": self._integrations is not None}
+        meta = self._client(credentials)
         try:
-            accounts = await asyncio.to_thread(self._client(credentials).accounts)
+            accounts = await asyncio.to_thread(meta.accounts)
             problem = ""
         except PublishError as error:
             accounts, problem = [], str(error)
+        _expires, scopes = await asyncio.to_thread(token_scopes, meta, credentials["access_token"]) if not problem else (0, set())
         return {"connected": True, "name": credentials.get("name", ""), "connected_at": credentials.get("connected_at", ""),
-                "accounts": accounts, "problem": problem, "vault": True}
+                "accounts": accounts, "problem": problem, "vault": True, "capabilities": capabilities(scopes)}
 
     async def connect(self, organization_id: str, body: MetaConnectInput) -> dict[str, Any]:
         if self._integrations is None:
@@ -388,12 +414,8 @@ class PublishingService:
             accounts = await asyncio.to_thread(meta.accounts)
         except PublishError as error:
             raise ApiError(422, "meta_invalid", str(error)) from None
-        try:  # a temporary token stops working in hours; only a permanent System User token keeps posting
-            debug = await asyncio.to_thread(meta.call, "GET", "debug_token", params={"input_token": body.access_token})
-            expires = int((debug.get("data") or {}).get("expires_at") or 0)
-            scopes = set((debug.get("data") or {}).get("scopes") or [])
-        except (PublishError, TypeError, ValueError, AttributeError):
-            expires, scopes = 0, set()
+        # A temporary token stops working in hours; only a permanent System User token keeps posting.
+        expires, scopes = await asyncio.to_thread(token_scopes, meta, body.access_token)
         if expires and expires < self._now().timestamp() + 30 * 86400:
             raise ApiError(422, "meta_temporary_token",
                            "Esse token é temporário e vai parar de funcionar. Gere um token permanente de Usuário do sistema.")
@@ -409,7 +431,7 @@ class PublishingService:
             credentials["app_secret"] = body.app_secret
         await self._integrations.save(organization_id, PROVIDER, credentials)
         return {"connected": True, "name": credentials["name"], "connected_at": credentials["connected_at"],
-                "accounts": accounts, "problem": "", "vault": True}
+                "accounts": accounts, "problem": "", "vault": True, "capabilities": capabilities(scopes)}
 
     async def disconnect(self, organization_id: str) -> None:
         if self._integrations is not None:
@@ -437,6 +459,9 @@ class PublishingService:
                 """UPDATE marketing_clients SET fb_page_id=%s,fb_page_name=%s,ig_user_id=%s,ig_username=%s,require_approval=%s,
                    updated_at=now() WHERE organization_id=%s AND id=%s RETURNING id""",
                 (body.fb_page_id, page_name, body.ig_user_id, ig_username, body.require_approval, org, client_id))).fetchone()
+            if row and (body.fb_page_id or body.ig_user_id):  # start measuring the posts right away
+                from .marketing_insights import queue_insights
+                await queue_insights(connection, org, client_id, self._now())
         if not row:
             raise ApiError(404, "client_not_found", "Cliente não encontrado.")
         return {"fb_page_id": body.fb_page_id, "fb_page_name": page_name, "ig_user_id": body.ig_user_id,

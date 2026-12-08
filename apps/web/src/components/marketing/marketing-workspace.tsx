@@ -41,7 +41,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
  * KIARA Marketing: the marketing of the company that uses Kiara (its own brand, posts, calendar and automation).
  * The API keeps one marketing "client" row per workspace as the brand and creates it on first load.
  */
-export function MarketingWorkspace({ view }: { view: MarketingView }) {
+export function MarketingWorkspace({ view, admin = false }: { view: MarketingView; admin?: boolean }) {
   const [data, setData] = useState<MarketingData | null>(null)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
@@ -86,7 +86,7 @@ export function MarketingWorkspace({ view }: { view: MarketingView }) {
       ? <Overview data={data} brand={brand} onOpen={setPostForm} onPlan={() => setPlanOpen(true)} />
       : view === "posts"
         ? <Posts data={data} onEdit={setPostForm} onStatus={quickStatus} />
-        : <div className="space-y-4"><BrandCard key={brand.id} brand={brand} onSaved={() => void load()} /><AutomationPanel client={brand} onChanged={() => void load()} /></div>}
+        : <div className="space-y-4"><BrandCard key={brand.id} brand={brand} onSaved={() => void load()} /><AutomationPanel client={brand} admin={admin} onChanged={() => void load()} /></div>}
     {packOpen && brand && data ? <MonthPackDialog items={data.deliverables} brand={brand} onClose={() => setPackOpen(false)} onSaved={() => void load()} /> : null}
     {planOpen && brand ? <ContentPlanDialog brand={brand} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); void load() }} /> : null}
     {postForm && brand ? <DeliverableDialog item={postForm} brand={brand} onClose={() => setPostForm(null)} onSaved={() => { setPostForm(null); void load() }} /> : null}

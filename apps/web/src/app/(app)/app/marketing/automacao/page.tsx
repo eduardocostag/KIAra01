@@ -5,7 +5,7 @@ import { requireWorkspace } from "@/lib/auth"
 export const metadata = { title: "Automação · Kiara Marketing" }
 
 export default async function MarketingAutomationPage() {
-  const { modules } = await requireWorkspace()
+  const { modules, isSystemAdmin } = await requireWorkspace()
   if (!modules.includes("marketing")) redirect("/app")  // the proxy redirects first; this is the backstop
-  return <MarketingWorkspace view="automation" />
+  return <MarketingWorkspace view="automation" admin={isSystemAdmin} />
 }

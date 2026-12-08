@@ -5,9 +5,9 @@ import { requireWorkspace } from "@/lib/auth"
 export const metadata = { title: "Integrações · Kiara Marketing" }
 
 export default async function MarketingIntegrationsPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
-  const { modules } = await requireWorkspace()
+  const { modules, isSystemAdmin } = await requireWorkspace()
   if (!modules.includes("marketing")) redirect("/app")  // the proxy redirects first; this is the backstop
   const { conectado } = await searchParams
-  return <IntegrationsWorkspace notice={conectado === "google" ? "Google Ads conectado. Agora escolha a conta de anúncios da empresa em Automação → Google Ads."
+  return <IntegrationsWorkspace admin={isSystemAdmin} notice={conectado === "google" ? "Google Ads conectado. Agora escolha a conta da empresa em Automação → Google Ads."
     : conectado === "tiktok" ? "TikTok conectado. Escolha abaixo quem pode ver os vídeos." : undefined} />
 }
