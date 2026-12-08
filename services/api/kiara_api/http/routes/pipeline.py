@@ -15,6 +15,7 @@ from ..errors import ApiError
 
 _ETAG = re.compile(r'^"([1-9][0-9]*)"$')
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._~-]{16,128}$")
+CONTACT_ONLY = {"notes", "no_whatsapp"}  # facts about the contact: no version check needed (nothing to overwrite)
 
 
 class PipelineUpdate(BaseModel):
@@ -23,6 +24,8 @@ class PipelineUpdate(BaseModel):
     stage: Literal["new", "qualified", "contacted", "opportunity", "won", "lost"] | None = None
     next_action: str | None = None
     notes: str | None = Field(default=None, max_length=5000)
+    # The salesperson found out the lead's phone is not on WhatsApp: the queue stops offering it.
+    no_whatsapp: bool | None = None
 
 
 def create_pipeline_router(repository: PipelineRepository) -> APIRouter:
@@ -48,7 +51,7 @@ def create_pipeline_router(repository: PipelineRepository) -> APIRouter:
         changes = update.model_dump(exclude_unset=True)
         if not changes:
             raise ApiError(422, "empty_update", "Informe ao menos uma alteração.")
-        notes_only = set(changes) == {"notes"}
+        notes_only = set(changes) <= CONTACT_ONLY
         version_header = kiara_version or if_match
         if not notes_only and version_header is None:
             raise ApiError(428, "precondition_required", "Cabeçalho X-Kiara-Version obrigatório.")

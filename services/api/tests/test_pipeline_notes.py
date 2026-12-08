@@ -87,3 +87,16 @@ async def test_notes_merge_over_the_latest_pipeline_version_without_conflict() -
     assert saved["stage"] == "contacted"
     assert saved["next_action"] == "Retornar amanhã"
     assert saved["version"] == 9
+
+
+@pytest.mark.asyncio
+async def test_a_phone_without_whatsapp_is_remembered_without_a_version_check() -> None:
+    entries = [{"id": "entry-a", "organization_id": "org-a",
+                "consumer": {"id": "consumer-a", "display_name": "Pizzaria", "instagram_username": None, "phone": "+5551991530226"},
+                "stage": "new", "next_action": None, "version": 3, "updated_at": "2026-12-08T12:00:00Z"}]
+    repository = InMemoryPipelineRepository(entries)
+    outcome, saved = await repository.update_entry("org-a", "entry-a", "no-whatsapp-00001", 0, {"no_whatsapp": True})
+    assert outcome == "updated" and saved["consumer"]["no_whatsapp"] is True and saved["consumer"]["phone"] == "+5551991530226"
+    outcome, saved = await repository.update_entry("org-a", "entry-a", "no-whatsapp-00002", 0, {"no_whatsapp": False})
+    assert "no_whatsapp" not in saved["consumer"]
+    assert PipelineUpdate(no_whatsapp=True).model_dump(exclude_unset=True) == {"no_whatsapp": True}

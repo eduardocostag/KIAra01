@@ -42,13 +42,18 @@ class InMemoryPipelineRepository:
             )
             if item is None:
                 return "missing", None
-            notes_only = set(changes) == {"notes"}
+            notes_only = set(changes) <= {"notes", "no_whatsapp"}
             if item["version"] != expected_version and not notes_only:
                 return "conflict", None
             entry_changes = dict(changes)
             if "notes" in entry_changes:
                 notes = entry_changes.pop("notes")
                 item["consumer"]["notes"] = notes.strip() if isinstance(notes, str) else None
+            if "no_whatsapp" in entry_changes:
+                if entry_changes.pop("no_whatsapp"):
+                    item["consumer"]["no_whatsapp"] = True
+                else:
+                    item["consumer"].pop("no_whatsapp", None)
             item.update(entry_changes)
             item["version"] += 1
             item["updated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")

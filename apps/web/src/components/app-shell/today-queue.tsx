@@ -5,7 +5,7 @@ import Link from "next/link"
 import { ArrowRight, AtSign, Check, Clock3, Copy, Flame, Loader2, MapPin, MessageCircle, Phone, RotateCcw, SkipForward, Sparkles, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { growth, whatsappLink } from "@/lib/api/growth"
-import { addressCity, leadDisplayName, type PipelineEntry } from "@/lib/api/pipeline"
+import { addressCity, leadDisplayName, requestPipeline, type PipelineEntry } from "@/lib/api/pipeline"
 import { salesRequest, type SalesProfile } from "@/lib/api/sales"
 import { createClient } from "@/lib/supabase/browser"
 import { cn } from "@/lib/utils"
@@ -53,6 +53,11 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const pending = queue.filter((item) => !done.has(item.entry.id))
+  // Phones the salesperson found are not on WhatsApp (saved on the lead; kept here so the card changes at once).
+  const [withoutWhatsapp, setWithoutWhatsapp] = useState<Set<string>>(new Set())
+  const [markingNoWhatsapp, setMarkingNoWhatsapp] = useState(false)
+  const whatsappFor = (entry: PipelineEntry, text: string) =>
+    entry.consumer.no_whatsapp || withoutWhatsapp.has(entry.id) ? null : whatsappLink(text, entry.consumer.whatsapp_url, entry.consumer.phone)
   const current = pending[Math.min(index, Math.max(0, pending.length - 1))]
 
   const [accountName, setAccountName] = useState("")
@@ -106,9 +111,22 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
 
   async function record(status: "opened" | "sent") {
     if (!current) return
-    const channel = whatsappLink(message, current.entry.consumer.whatsapp_url, current.entry.consumer.phone) ? "whatsapp"
+    const channel = whatsappFor(current.entry, message) ? "whatsapp"
       : instagramDirect(current.entry.consumer.instagram_username) ? "instagram" : "phone"
     await salesRequest("/api/sales/activities", { method: "POST", body: JSON.stringify({ pipeline_entry_id: current.entry.id, channel, status, body: message, follow_up_hours: status === "sent" ? profile?.follow_up_hours ?? 48 : null, ...(status === "sent" && aiDraft ? { drafted: aiDraft } : {}) }) })
+  }
+
+  async function markNoWhatsapp() {
+    if (!current) return
+    setMarkingNoWhatsapp(true); setError("")
+    try {
+      await requestPipeline(`/api/pipeline/${encodeURIComponent(current.entry.id)}`, {
+        method: "PATCH", body: JSON.stringify({ no_whatsapp: true }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      })
+      setWithoutWhatsapp((value) => new Set(value).add(current.entry.id)); setOpened(false)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar agora.") }
+    finally { setMarkingNoWhatsapp(false) }
   }
 
   async function markSent() {
@@ -132,8 +150,11 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
   </div>
 
   const consumer = current.entry.consumer
-  const link = whatsappLink(message, consumer.whatsapp_url, consumer.phone)
+  const link = whatsappFor(current.entry, message)
   const direct = instagramDirect(consumer.instagram_username)
+  const call = !link && !direct && consumer.phone ? `tel:${consumer.phone.replace(/[^\d+]/g, "")}` : null
+  // Only a plain phone can turn out not to be on WhatsApp; a link the business published is its own WhatsApp.
+  const guessedWhatsapp = Boolean(link && !consumer.whatsapp_url)
 
   return <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6">
     <aside aria-label="Fila de hoje" className="kiara-soft-panel -mx-1 h-fit rounded-2xl border p-2 lg:sticky lg:top-4 lg:mx-0 lg:p-3">
@@ -175,7 +196,7 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
         </div>
         <textarea id="queue-message" value={message} onChange={(event) => setMessage(event.target.value)} rows={6} className="w-full resize-y rounded-xl border bg-background p-3 text-[15px] leading-6 outline-none focus:border-primary/50" />
         <div className="flex flex-wrap gap-1.5">{ADJUSTMENTS.map((note) => <button key={note} type="button" disabled={writing} onClick={() => void write(note)} className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground disabled:opacity-50"><RotateCcw className="mr-1 inline size-3" aria-hidden="true" />{note}</button>)}</div>
-        <p className="text-xs text-muted-foreground">{message.length} caracteres · a mensagem sai do seu WhatsApp, sem risco para o número.</p>
+        <p className="text-xs text-muted-foreground">{message.length} caracteres{link ? " · a mensagem sai do seu WhatsApp, sem risco para o número." : ""}</p>
       </div>
 
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -187,12 +208,16 @@ export function TodayQueue({ entries }: { entries: PipelineEntry[] }) {
               void navigator.clipboard.writeText(message).catch(() => undefined)
               setOpened(true); void record("opened").catch(() => undefined)
             }}><AtSign />Copiar e abrir no Instagram</a></Button>
+          : call ? <Button asChild size="lg" className="flex-1 sm:flex-none"><a href={call} onClick={() => { setOpened(true); void record("opened").catch(() => undefined) }}><Phone />Ligar</a></Button>
           : <Button type="button" size="lg" variant="outline" className="flex-1 sm:flex-none" onClick={() => void navigator.clipboard.writeText(message).then(() => setOpened(true))}><Copy />Copiar mensagem</Button>}
-        <Button type="button" size="lg" variant={opened ? "default" : "outline"} disabled={saving || !message.trim()} onClick={() => void markSent()}>{saving ? <Loader2 className="animate-spin" /> : <Check />}Enviei</Button>
+        <Button type="button" size="lg" variant={opened ? "default" : "outline"} disabled={saving || !message.trim()} onClick={() => void markSent()}>{saving ? <Loader2 className="animate-spin" /> : <Check />}{call ? "Liguei" : "Enviei"}</Button>
         <Button type="button" variant="ghost" aria-label="Pular" className="px-2 text-muted-foreground sm:ml-auto" onClick={() => setIndex((value) => (value + 1) % Math.max(1, pending.length))}><SkipForward /><span className="hidden sm:inline">Pular</span></Button>
       </div>
-      {!link && direct ? <p className="text-xs text-muted-foreground">Sem WhatsApp público: a mensagem é copiada e o direct do Instagram abre. É só colar e enviar.</p>
-        : !link ? <p className="text-xs text-muted-foreground">Este lead não tem WhatsApp público: copie a mensagem e use outro canal.</p> : null}
+      {guessedWhatsapp && opened ? <button type="button" disabled={markingNoWhatsapp} onClick={() => void markNoWhatsapp()} className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50">
+          {markingNoWhatsapp ? "Salvando…" : "O WhatsApp disse que este número não existe? Marcar sem WhatsApp"}</button> : null}
+      {!link && direct ? <p className="text-xs text-muted-foreground">Sem WhatsApp: a mensagem é copiada e o direct do Instagram abre. É só colar e enviar.</p>
+        : call ? <p className="text-xs text-muted-foreground">Este número não tem WhatsApp: ligue e use a mensagem como roteiro.</p>
+        : !link ? <p className="text-xs text-muted-foreground">Este lead não tem WhatsApp: copie a mensagem e use outro canal.</p> : null}
     </section>
   </div>
 }

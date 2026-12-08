@@ -17,8 +17,11 @@ export type Preset = { id: string; label: string; offer: string; searches: strin
 /** wa.me link with the message ready; Brazilian numbers without country code get 55. */
 export function whatsappLink(text: string, whatsappUrl?: string | null, phone?: string | null): string | null {
   const fromUrl = whatsappUrl?.match(/(?:wa\.me\/|phone=)(\d{10,15})/)?.[1]
-  let digits = fromUrl ?? (phone ?? "").replace(/\D/g, "")
+  let digits = fromUrl ?? (phone ?? "").replace(/\D/g, "").replace(/^0(?=\d{10,11}$)/, "")
   if (!digits || digits.length < 10) return null
   if (!fromUrl && (digits.length === 10 || digits.length === 11)) digits = `55${digits}`
+  // A plain phone only becomes WhatsApp when it is a Brazilian mobile (DDD + 9 digits starting with 9):
+  // landlines (fixo) are never on WhatsApp. A link the business published itself is always trusted.
+  if (!fromUrl && digits.startsWith("55") && !/^55\d{2}9\d{8}$/.test(digits)) return null
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
 }

@@ -39,6 +39,8 @@ export type PipelineEntry = {
     research_query?: string | null
     search_id?: string | null
     notes?: string | null
+    /** The salesperson found out the phone is not on WhatsApp. */
+    no_whatsapp?: boolean
     prospecting_status?: "review_required" | "public_contact"
     quality_gaps?: string[]
     rating?: number | null

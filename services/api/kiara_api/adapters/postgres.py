@@ -363,20 +363,25 @@ class PostgresRepository:
             )).fetchone()
             if current is None:
                 return "missing", None
-            notes_only = set(changes) == {"notes"}
+            notes_only = set(changes) <= {"notes", "no_whatsapp"}
             if current["version"] != expected_version and not notes_only:
                 return "conflict", None
-            if "notes" in changes:
+            if "notes" in changes or "no_whatsapp" in changes:
                 consumer_row = await (await connection.execute(
                     "SELECT attributes FROM consumers WHERE organization_id=%s AND id=%s FOR UPDATE",
                     (organization_uuid, current["consumer_id"]),
                 )).fetchone()
                 attributes = dict((consumer_row or {}).get("attributes") or {})
-                notes = changes["notes"]
-                if isinstance(notes, str) and notes.strip():
-                    attributes["notes"] = notes.strip()
-                else:
-                    attributes.pop("notes", None)
+                if "notes" in changes:
+                    notes = changes["notes"]
+                    if isinstance(notes, str) and notes.strip():
+                        attributes["notes"] = notes.strip()
+                    else:
+                        attributes.pop("notes", None)
+                if changes.get("no_whatsapp"):
+                    attributes["no_whatsapp"] = True
+                elif "no_whatsapp" in changes:
+                    attributes.pop("no_whatsapp", None)
                 await connection.execute(
                     "UPDATE consumers SET attributes=%s,updated_at=now() WHERE organization_id=%s AND id=%s",
                     (json.dumps(attributes), organization_uuid, current["consumer_id"]),
@@ -452,6 +457,8 @@ class PostgresRepository:
             consumer["instagram_username"] = found.group(1)
         if isinstance(notes, str):
             consumer["notes"] = notes
+        if (row.get("attributes") or {}).get("no_whatsapp") is True:
+            consumer["no_whatsapp"] = True
         for key in ("phone", "email", "whatsapp_url", "source_url", "source", "website_status",
                     "website_url", "research_query", "search_id", "location", "address",
                     "website_evidence", "criterion_status", "enrichment", "provider"):
