@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import type { User } from "@supabase/supabase-js"
-import { Building2, CheckCircle2, Database, KeyRound, LoaderCircle, LogOut, Mail, MessageSquareText, Plus, Save, ShieldCheck, Trash2, UserRound } from "lucide-react"
+import { Building2, CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, MessageSquareText, Plus, Save, ShieldCheck, Trash2, UserRound } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,9 +14,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { salesRequest, type SalesProfile, templateLabels } from "@/lib/api/sales"
 import { createClient } from "@/lib/supabase/browser"
+import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
+import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
 
-type Section = "account" | "operation" | "templates" | "data"
+type Section = "company" | "account" | "operation" | "templates" | "data"
 const sections = {
+  company: { label: "Minha empresa", description: "Negócio, nicho e preços", icon: Store },
   account: { label: "Minha conta", description: "Perfil, senha e sessão", icon: UserRound },
   operation: { label: "Identidade", description: "Quem fala e o que oferece", icon: Building2 },
   templates: { label: "Mensagens", description: "Textos para cada situação", icon: MessageSquareText },
@@ -48,13 +51,13 @@ function authErrorMessage(error: unknown) {
 }
 
 /** `fullAccess`: only the system administrators see Identidade and Mensagens. */
-export function SettingsForm({ fullAccess = false }: { fullAccess?: boolean }) {
+export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { fullAccess?: boolean; hasWhatsApp?: boolean }) {
   const router = useRouter()
   const [supabase] = useState(createClient)
   const [user, setUser] = useState<User | null>(null)
   const [userLoaded, setUserLoaded] = useState(false)
   const [profile, setProfile] = useState<SalesProfile | null>(null)
-  const [section, setSection] = useState<Section>(fullAccess ? "operation" : "account")
+  const [section, setSection] = useState<Section>("company")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string; title?: string } | null>(null)
   const [newMessageOpen, setNewMessageOpen] = useState(false)
@@ -197,6 +200,11 @@ export function SettingsForm({ fullAccess = false }: { fullAccess?: boolean }) {
       </CardContent></Card></aside>
 
       <div className="min-w-0 space-y-4">
+        <TabsContent value="company"><div className="space-y-6">
+          <CompanyWorkspace />
+          {hasWhatsApp ? <section className="space-y-3"><h2 className="text-lg font-semibold">Atendimento no WhatsApp</h2><ServiceSetupWorkspace isAdmin={fullAccess} /></section> : null}
+        </div></TabsContent>
+
         <TabsContent value="account"><div className="space-y-4">
           {accountMessage ? <Alert variant={accountMessage.ok ? "default" : "destructive"} className={accountMessage.ok ? "border-emerald-500/20 bg-emerald-500/5" : undefined}>{accountMessage.ok ? <CheckCircle2 /> : <ShieldCheck />}<AlertTitle>{accountMessage.ok ? "Conta atualizada" : "Não foi possível atualizar a conta"}</AlertTitle><AlertDescription>{accountMessage.text}</AlertDescription></Alert> : null}
           <Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5 sm:p-6"><CardTitle>Perfil do usuário</CardTitle><CardDescription>Dados pessoais vinculados à sua conta de acesso.</CardDescription></CardHeader><CardContent className="grid gap-5 p-5 sm:p-6 md:grid-cols-2">

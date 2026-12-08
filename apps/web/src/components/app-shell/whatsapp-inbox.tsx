@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowUp, Bot, Cable, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, SlidersHorizontal, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
+import { ArrowLeft, ArrowUp, Bot, Cable, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { ConversationConstellation } from "@/components/app-shell/conversation-constellation"
 import { WhatsAppConnectionPanel, WhatsAppWebConnectionPanel, syncWhatsAppConversations } from "@/components/app-shell/whatsapp-gateway-workspace"
@@ -58,7 +58,6 @@ function WhatsAppFooter({ onConnection, isAdmin = false, connected }: { onConnec
     </button>
     <Link href="/app/atendimento" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Respostas automáticas</Link>
     <Link href="/app/whatsapp/automacao" className={footerLink}><Bot className="size-4" aria-hidden="true" />Follow-ups</Link>
-    <Link href="/app/whatsapp/atendimento" className={footerLink}><SlidersHorizontal className="size-4" aria-hidden="true" />Seu negócio</Link>
     {isAdmin ? <Link href="/app/whatsapp/simulador" className={footerLink}><FlaskConical className="size-4" aria-hidden="true" />Simulador</Link> : null}
   </>
 }

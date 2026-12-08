@@ -143,7 +143,7 @@ function chain(name: string, nodes: FlowNode[], extra: FlowEdge[] = []): Workflo
 
 export const templates: { id: string; title: string; description: string; build: () => Workflow }[] = [
   { id: "crm-digest", title: "Resumo diário do CRM", description: "Dias úteis às 8h a Kiara lê seus leads e diz o que fazer primeiro.", build: () => chain("Resumo diário do CRM", [
-    node("trigger.schedule", 60, 160, { cadence: "weekdays", time: "08:00" }), node("crm.read", 330, 160, { stage: "active", limit: 30 }), node("ai.generate", 600, 160, { prompt: "Com base nestes leads, diga em até 5 tópicos curtos o que priorizar hoje e por quê (quem abordar, quem acompanhar, qual negociação retomar):\n{{entrada}}" }), node("logic.notify", 870, 160, { title: "Prioridades de hoje" }),
+    node("trigger.schedule", 60, 160, { cadence: "weekdays", time: "08:00" }), node("crm.read", 330, 160, { stage: "active", limit: 30 }), node("ai.generate", 600, 160, { prompt: "Diga em até 3 linhas curtas o que fazer hoje, começando pelo mais urgente (ex.: 1. Chamar a Padaria Sol: pediu orçamento.):\n{{entrada}}" }), node("logic.notify", 870, 160, { title: "Prioridades de hoje" }),
   ]) },
   { id: "first-messages", title: "Primeira mensagem para leads novos", description: "Dias úteis às 9h a Kiara escreve a abordagem de cada lead novo e deixa pronta para você enviar.", build: () => chain("Primeira mensagem para leads novos", [
     node("trigger.schedule", 60, 160, { cadence: "weekdays", time: "09:00" }), node("crm.drafts", 330, 160, { kind: "first_contact", limit: 10 }), node("logic.notify", 600, 160, { title: "Abordagens prontas para enviar" }),

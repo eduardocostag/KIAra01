@@ -48,7 +48,7 @@ function Notice({ children, tone }: { children: React.ReactNode; tone?: "warn" |
 
 // ------------------------------------------------------------------ social
 
-function SocialTab({ client, onChanged }: { client: AgencyClient; onChanged: () => void }) {
+export function SocialTab({ client, onChanged }: { client: AgencyClient; onChanged: () => void }) {
   const [status, setStatus] = useState<SocialStatus | null>(null)
   const [page, setPage] = useState(client.fb_page_id)
   const [insta, setInsta] = useState(client.ig_user_id)
@@ -102,7 +102,7 @@ function SocialTab({ client, onChanged }: { client: AgencyClient; onChanged: () 
 
 // ------------------------------------------------------------------ autopilot
 
-function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: () => void }) {
+export function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: () => void }) {
   const stored = client.autopilot ?? {}
   const [form, setForm] = useState<AutopilotSettings>({ ...DEFAULT_AUTOPILOT, ...Object.fromEntries(Object.entries(stored).filter(([key]) => key in DEFAULT_AUTOPILOT)) })
   const [state, setState] = useState(stored)
@@ -160,7 +160,6 @@ function AutopilotTab({ client, onChanged }: { client: AgencyClient; onChanged: 
         <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ap-focus">Foco fixo</Label>
           <Textarea id="ap-focus" value={form.focus} onChange={(event) => set("focus", event.target.value)} maxLength={600} rows={2} placeholder="Ex.: sempre puxar para o pedido no WhatsApp" /></div>
         <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.generate_art} onChange={(event) => set("generate_art", event.target.checked)} />Criar as artes com IA</label>
-        <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={form.monthly_report} onChange={(event) => set("monthly_report", event.target.checked)} />Relatório do mês no dia 1º</label>
       </div>
     </details>
     {state.last_run_at ? <p className="text-xs text-muted-foreground">Última execução: {formatDateTime(state.last_run_at)}{state.last_result ? ` · ${state.last_result}` : ""}

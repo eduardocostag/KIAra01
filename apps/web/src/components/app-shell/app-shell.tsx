@@ -20,13 +20,11 @@ import {
   SlidersHorizontal,
   ListChecks,
   ScanLine,
-  Building2,
   Ellipsis,
   Download,
   Megaphone,
   Bot,
   CalendarCheck,
-  FileBarChart,
   Plug,
 } from "lucide-react";
 import { KiaraBrand } from "@/components/brand/kiara-brand";
@@ -64,7 +62,6 @@ const navConfigs = {
     { href: "/app/pipeline", label: "Contatos", icon: UsersRound },
     { href: "/app/automation", label: "Rotinas", icon: Workflow },
     { href: "/app/presencial", label: "Presencial", icon: ScanLine },
-    { href: "/app/empresa", label: "Minha empresa", icon: Building2 },
   ],
   "/app/whatsapp": [
     { href: "/app/whatsapp", label: "Visão geral", icon: House },
@@ -78,9 +75,7 @@ const navConfigs = {
   "/app/marketing": [
     { href: "/app/marketing", label: "Visão geral", icon: House },
     { href: "/app/marketing/posts", label: "Posts", icon: CalendarCheck },
-    { href: "/app/marketing/automacao", label: "Automação", icon: Bot },
     { href: "/app/marketing/anuncios", label: "Anúncios", icon: Megaphone },
-    { href: "/app/marketing/relatorios", label: "Relatórios", icon: FileBarChart },
     { href: "/app/marketing/integracoes", label: "Integrações", icon: Plug },
   ],
   "/app/chat": [

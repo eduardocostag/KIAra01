@@ -246,6 +246,26 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def brand_from_company(profile: dict[str, Any] | None) -> dict[str, str]:
+    """The brand as the company already described it in Minha empresa and Seu negócio (no form to fill twice)."""
+    from .outreach_ai import PRESETS
+    from .service_setup import NICHES
+
+    profile = profile or {}
+    service = profile.get("service") if isinstance(profile.get("service"), dict) else {}
+    niche = NICHES.get(str(service.get("niche") or ""), {})
+    segment = (str(service.get("niche_other") or "").strip() if service.get("niche") == "outro" or not niche else niche["label"])
+    preset = str(profile.get("segment") or "").strip()
+    segment = segment or (PRESETS[preset]["label"] if preset in PRESETS else preset)
+    tone = str(profile.get("tone") or "").strip()
+    return {
+        "name": str(profile.get("business_name") or "").strip()[:120],
+        "segment": segment[:80],
+        "goals": str(profile.get("offer") or "").strip()[:2000],
+        "notes": f"Tom de voz: {tone}"[:4000] if tone else "",
+    }
+
+
 class MarketingRepository:
     def __init__(self, postgres: PostgresRepository) -> None:
         self._postgres = postgres
@@ -268,6 +288,7 @@ class MarketingRepository:
                 clients = [await (await connection.execute(
                     """INSERT INTO marketing_clients(organization_id,name,status,require_approval) VALUES (%s,%s,'active',false)
                        RETURNING *""", (org, name))).fetchone()]
+            clients[0] = await self._fill_brand(connection, org, clients[0])
             items = await (await connection.execute(
                 """SELECT * FROM marketing_deliverables WHERE organization_id=%s
                    ORDER BY due_date NULLS LAST, created_at LIMIT 2000""", (org,))).fetchall()
@@ -275,6 +296,25 @@ class MarketingRepository:
                 "SELECT * FROM marketing_feedback WHERE organization_id=%s ORDER BY created_at DESC LIMIT 500", (org,))).fetchall()
         return {"clients": [_client_row(row) for row in clients], "deliverables": [_deliverable_row(row) for row in items],
                 "feedback": [_feedback_row(row) for row in feedback]}
+
+    @staticmethod
+    async def _fill_brand(connection: Any, org: Any, brand: dict[str, Any]) -> dict[str, Any]:
+        """Blank brand fields come from the company profile; what the client wrote is never overwritten."""
+        try:
+            async with connection.transaction():
+                profile = await (await connection.execute(
+                    "SELECT business_name,offer,tone,service,segment FROM sales_profiles WHERE organization_id=%s", (org,))).fetchone()
+        except Exception:  # noqa: BLE001 - no profile yet
+            return brand
+        company = brand_from_company(profile)
+        changes = {key: value for key, value in company.items() if value and (
+            not str(brand.get(key) or "").strip() or (key == "name" and brand.get(key) == "Minha empresa"))}
+        if not changes:
+            return brand
+        sets = ",".join(f"{key}=%s" for key in changes)  # keys come from brand_from_company, never from input
+        return await (await connection.execute(
+            f"UPDATE marketing_clients SET {sets},updated_at=now() WHERE organization_id=%s AND id=%s RETURNING *",
+            (*changes.values(), org, brand["id"]))).fetchone() or brand
 
     async def create_link(self, organization_id: str, client_id: str) -> dict[str, Any]:
         """A new secret link for the client; the previous one stops working."""

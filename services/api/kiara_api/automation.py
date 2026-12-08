@@ -250,7 +250,9 @@ async def execute_node(node: dict[str, Any], value: str, env: RunEnv, *, resumed
             raise RuntimeError("Ainda não há leads no CRM.")
         return latest, None
     if kind == "ai.generate":
-        return plain(await env.ask(fill(config.get("prompt"), value, lead)))[:MAX_TEXT], None
+        # Older saved flows may ask for long lists: the short, decisive format wins.
+        prompt = fill(config.get("prompt"), value, lead) + "\n\nFormato: curto e decisivo, no máximo 3 linhas."
+        return plain(await env.ask(prompt))[:MAX_TEXT], None
     if kind == "ai.classify":
         answer = await env.ask(f"{fill(config.get('question'), value, lead)}\n\nResponda apenas com SIM ou NÃO.")
         yes = re.search(r"\bsim\b", answer, re.IGNORECASE) and not re.search(r"\bn[ãa]o\b", answer, re.IGNORECASE)
@@ -345,7 +347,11 @@ def run_status(state: RunState) -> str:
 # ---------------------------------------------------------------- AI and web helpers
 
 AUTOMATION_CONTEXT = ("Você é a Kiara, executando uma automação de um cliente. Responda em português do Brasil, "
-                      "de forma direta, sem inventar dados, em texto simples (sem markdown, sem asteriscos). Os dados abaixo vêm do fluxo e do CRM do cliente.\n\n")
+                      "de forma direta, sem inventar dados, em texto simples (sem markdown, sem asteriscos). "
+                      "Seja curto e decisivo: em listas, resumos e avisos, no máximo 3 itens de uma linha (até 15 palavras), "
+                      "cada um começando com o que fazer e com quem (ex.: '1. Chamar a Padaria Sol: pediu orçamento.'). "
+                      "Sem introdução, sem justificar demais e sem falar dos dados que faltam ou das suas limitações. "
+                      "Os dados abaixo vêm do fluxo e do CRM do cliente.\n\n")
 
 
 def default_ask() -> Callable[[str], Awaitable[str]]:

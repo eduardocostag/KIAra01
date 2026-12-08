@@ -1,12 +1,6 @@
-import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
-import { WhatsAppSectionShell } from "@/components/app-shell/whatsapp-inbox"
-import { requireWorkspace } from "@/lib/auth"
+import { redirect } from "next/navigation"
 
-export const metadata = { title: "Seu negócio" }
-
-export default async function ServiceSetupPage() {
-  const { isSystemAdmin } = await requireWorkspace()
-  return <WhatsAppSectionShell title="Seu negócio" isAdmin={isSystemAdmin}>
-    <ServiceSetupWorkspace isAdmin={isSystemAdmin} />
-  </WhatsAppSectionShell>
+/** Seu negócio moved to Configurações → Minha empresa (2026-12-08). */
+export default function Page() {
+  redirect("/app/settings")
 }

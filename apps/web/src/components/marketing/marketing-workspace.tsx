@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   AlertTriangle, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, LoaderCircle, Megaphone, Plus,
@@ -15,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { PushToggle } from "@/components/marketing/push-toggle"
 import { CaptionButton, PublishingSection, PublishStatusPill, type PublishForm } from "@/components/marketing/publishing-panel"
-import { AutomationPanel } from "@/components/marketing/client-automation"
+import { AutomationPanel, AutopilotTab, SocialTab } from "@/components/marketing/client-automation"
 import { MonthPackDialog } from "@/components/marketing/month-pack"
 import { InsightsCard } from "@/components/marketing/insights-card"
 import {
@@ -83,7 +82,7 @@ export function MarketingWorkspace({ view, admin = false }: { view: MarketingVie
     <PageHeader eyebrow="KIARA Marketing" title={header.title} description={header.description} actions={actions} />
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     {!data || !brand ? (loading ? <LoadingCards /> : null) : view === "overview"
-      ? <Overview data={data} brand={brand} onOpen={setPostForm} onPlan={() => setPlanOpen(true)} />
+      ? <Overview data={data} brand={brand} onOpen={setPostForm} onChanged={() => void load()} />
       : view === "posts"
         ? <Posts data={data} onEdit={setPostForm} onStatus={quickStatus} />
         : <div className="space-y-4"><BrandCard key={brand.id} brand={brand} onSaved={() => void load()} /><AutomationPanel client={brand} admin={admin} onChanged={() => void load()} /></div>}
@@ -105,7 +104,7 @@ function Metric({ icon: Icon, label, value, hint, tone }: { icon: LucideIcon; la
   </div>
 }
 
-function Overview({ data, brand, onOpen, onPlan }: { data: MarketingData; brand: AgencyClient; onOpen: (item: Deliverable) => void; onPlan: () => void }) {
+function Overview({ data, brand, onOpen, onChanged }: { data: MarketingData; brand: AgencyClient; onOpen: (item: Deliverable) => void; onChanged: () => void }) {
   const { deliverables } = data
   const today = todayIso()
   const month = today.slice(0, 7)
@@ -117,21 +116,17 @@ function Overview({ data, brand, onOpen, onPlan }: { data: MarketingData; brand:
     .sort((a, b) => a.due_date!.localeCompare(b.due_date!))
   const review = deliverables.filter((item) => item.status === "review")
   const ready = deliverables.filter((item) => item.publish_status === "ready")
-  const setUp = Boolean(brand.segment || brand.goals)
   const autopilot = Boolean(brand.autopilot?.enabled)
 
   return <div className="space-y-6">
-    {!setUp || !autopilot ? <section className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
-      <Bot className="size-8 shrink-0 text-primary" aria-hidden="true" />
-      <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold">{!setUp ? "Conte sobre a sua marca" : "Ligue o piloto automático"}</h2>
-        <p className="text-xs text-muted-foreground">{!setUp
-          ? "Diga o segmento, os objetivos e o tom de voz da empresa. Com isso a Kiara monta o calendário do mês, escreve as legendas e cria as artes."
-          : "Todo mês a Kiara planeja os posts, cria as artes e, no horário, publica ou avisa no seu celular para você postar em um toque."}</p></div>
-      <div className="flex shrink-0 flex-wrap gap-2">
-        <Button size="sm" asChild><Link href="/app/marketing/automacao"><Bot />{!setUp ? "Configurar a marca" : "Ligar piloto automático"}</Link></Button>
-        {setUp ? <Button size="sm" variant="outline" onClick={onPlan}><Sparkles />Montar o mês agora</Button> : null}
-      </div>
-    </section> : null}
+    <section className={cn("space-y-4 rounded-2xl border p-4", autopilot ? "border-emerald-400/30 bg-emerald-400/5" : "border-primary/30 bg-primary/5")}>
+      <h2 className="flex items-center gap-2 text-base font-semibold"><Bot className={cn("size-5", autopilot ? "text-emerald-300" : "text-primary")} aria-hidden="true" />Piloto automático</h2>
+      <AutopilotTab client={brand} onChanged={onChanged} />
+      <details className="rounded-xl border bg-background/40 px-3 py-2">
+        <summary className="cursor-pointer text-sm text-muted-foreground">Contas do Instagram e Facebook</summary>
+        <div className="mt-3"><SocialTab client={brand} onChanged={onChanged} /></div>
+      </details>
+    </section>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Metric icon={CalendarCheck} label="Posts neste mês" value={String(thisMonth.length)} hint={`${published} já publicado(s)`} />
       <Metric icon={Clock3} label="Agendados" value={String(scheduled)} hint="saem sozinhos ou com aviso no celular" />

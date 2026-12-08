@@ -1,11 +1,6 @@
-import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
+import { redirect } from "next/navigation"
 
-export default function CompanyPage() {
-  return <div className="mx-auto w-full max-w-4xl space-y-6">
-    <header>
-      <h1 className="text-3xl font-medium tracking-tight">Minha empresa</h1>
-      <p className="mt-1 text-sm text-muted-foreground">O que a Kiara precisa saber para vender por você.</p>
-    </header>
-    <CompanyWorkspace />
-  </div>
+/** Minha empresa moved to Configurações → Minha empresa (2026-12-08). */
+export default function Page() {
+  redirect("/app/settings")
 }

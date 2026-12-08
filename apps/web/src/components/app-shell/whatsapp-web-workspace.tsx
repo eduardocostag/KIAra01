@@ -197,7 +197,7 @@ export function WhatsAppWebWorkspace({ entries }: { entries: PipelineEntry[] }) 
               <Field id="wa-daily-limit" label="Envios por dia"><Input id="wa-daily-limit" type="number" min={1} max={200} value={config.daily_limit ?? 50} onChange={(event) => update({ daily_limit: Number(event.target.value) })} /></Field>
             </div>
             <Toggle checked={config.auto_reply_enabled ?? true} onChange={(value) => update({ auto_reply_enabled: value })} label="Responder mensagens com IA" />
-            <Field id="wa-ai-context" label="Algo a mais que a Kiara deve saber" hint={<>Preços e serviços ficam em <Link href="/app/whatsapp/atendimento" className="text-primary underline-offset-4 hover:underline">Seu negócio e preços</Link>.</>}>
+            <Field id="wa-ai-context" label="Algo a mais que a Kiara deve saber" hint={<>Preços e serviços ficam em <Link href="/app/settings" className="text-primary underline-offset-4 hover:underline">Configurações</Link>.</>}>
               <Textarea id="wa-ai-context" maxLength={6000} value={config.ai_context} onChange={(event) => update({ ai_context: event.target.value })} className="min-h-20" />
             </Field>
             <Field id="wa-reply" label="Mensagem ao passar para você" hint="{name} vira o nome do contato.">

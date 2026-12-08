@@ -8,6 +8,6 @@ export default async function MarketingIntegrationsPage({ searchParams }: { sear
   const { modules, isSystemAdmin } = await requireWorkspace()
   if (!modules.includes("marketing")) redirect("/app")  // the proxy redirects first; this is the backstop
   const { conectado } = await searchParams
-  return <IntegrationsWorkspace admin={isSystemAdmin} notice={conectado === "google" ? "Google Ads conectado. Agora escolha a conta da empresa em Automação → Google Ads."
+  return <IntegrationsWorkspace admin={isSystemAdmin} notice={conectado === "google" ? "Google Ads conectado."
     : conectado === "tiktok" ? "TikTok conectado. Escolha abaixo quem pode ver os vídeos." : undefined} />
 }

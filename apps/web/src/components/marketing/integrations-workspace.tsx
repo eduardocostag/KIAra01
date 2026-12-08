@@ -152,7 +152,7 @@ function MetaCard() {
       {wizard}
       {step === null ? <div className="flex flex-wrap gap-2">
         {status.capabilities && Object.values(status.capabilities).some((item) => !item.ok) ? <Button onClick={() => setStep(META_STEPS.length - 1)}>Atualizar o token</Button> : null}
-        {!linked ? <Button variant="outline" asChild><Link href="/app/marketing/automacao">Escolher as contas da empresa</Link></Button> : null}
+        {!linked ? <Button variant="outline" asChild><Link href="/app/marketing">Escolher as contas da empresa</Link></Button> : null}
         <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button>
       </div> : null}
     </div> : wizard ?? <Button onClick={() => setStep(0)}><Plug />Conectar passo a passo</Button>}
@@ -257,7 +257,7 @@ function GoogleAdsCard() {
         <div><p className="mb-1.5 text-sm font-medium">{status.accounts.length} conta(s) de anúncios</p>
           <ul className="grid gap-1.5 sm:grid-cols-2">{status.accounts.map((account) => <li key={account.customer_id} className="rounded-xl border px-3 py-2 text-sm">
             <span className="block truncate font-medium">{account.name}</span><span className="text-xs text-muted-foreground">{account.customer_id.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")}{account.currency ? ` · ${account.currency}` : ""}</span></li>)}</ul></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing/automacao">Ligar a conta da empresa</Link></Button>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing">Ligar a conta da empresa</Link></Button>
           <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button></div>
         <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Trocar as credenciais ou reconectar</summary><div className="pt-3">{googleForm()}</div></details>
       </div> : <Setup>{googleForm()}</Setup>}
