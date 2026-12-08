@@ -129,14 +129,14 @@ export const guides: Record<string, ModuleGuide> = {
     intro: "A Kiara planeja, escreve, cria as artes e publica os posts da sua empresa.",
     steps: [
       {
-        icon: "Workflow", title: "1. Piloto automático", text: "Ligue na Visão geral e escolha quantos posts por semana.",
-        points: ["A Kiara já usa o que você contou em Minha empresa: não precisa preencher de novo."],
-        action: { label: "Abrir Visão geral", href: "/app/marketing" },
+        icon: "Workflow", title: "1. Piloto automático", text: "Ligue no topo de Posts e escolha quantos por semana.",
+        points: ["A Kiara já usa o que você contou em Configurações → Minha empresa."],
+        action: { label: "Abrir Posts", href: "/app/marketing" },
       },
       {
-        icon: "ListChecks", title: "2. Posts", text: "Seu calendário. Revise, ajuste ou crie um post.",
-        points: ["Calendário com IA monta o mês em um toque."],
-        action: { label: "Abrir Posts", href: "/app/marketing/posts" },
+        icon: "ListChecks", title: "2. Posts", text: "Seu calendário. Toque num dia para criar um post.",
+        points: ["Mês com IA monta o mês em um toque."],
+        action: { label: "Abrir Posts", href: "/app/marketing" },
       },
       {
         icon: "Cable", title: "3. Publicar", text: "No horário, um toque no celular e pronto.",

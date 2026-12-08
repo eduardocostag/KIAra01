@@ -73,8 +73,7 @@ const navConfigs = {
     { href: "/app/whatsapp#configuracoes", label: "Configuração local", icon: Settings2 },
   ],
   "/app/marketing": [
-    { href: "/app/marketing", label: "Visão geral", icon: House },
-    { href: "/app/marketing/posts", label: "Posts", icon: CalendarCheck },
+    { href: "/app/marketing", label: "Posts", icon: CalendarCheck },
     { href: "/app/marketing/anuncios", label: "Anúncios", icon: Megaphone },
     { href: "/app/marketing/integracoes", label: "Integrações", icon: Plug },
   ],

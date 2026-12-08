@@ -1,9 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react"
 import {
-  AlertTriangle, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, LoaderCircle, Megaphone, Plus,
-  RefreshCw, Save, Send, Sparkles, Trash2, type LucideIcon,
+  AlertTriangle, AtSign, Bot, CalendarCheck, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Columns3, LoaderCircle, Megaphone, Plus,
+  RefreshCw, Save, Send, SlidersHorizontal, Sparkles, Trash2, type LucideIcon,
 } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Button } from "@/components/ui/button"
@@ -17,13 +17,14 @@ import { CaptionButton, PublishingSection, PublishStatusPill, type PublishForm }
 import { AutomationPanel, AutopilotTab, SocialTab } from "@/components/marketing/client-automation"
 import { MonthPackDialog } from "@/components/marketing/month-pack"
 import { InsightsCard } from "@/components/marketing/insights-card"
+import { CountUp } from "@/components/fx/fx"
 import {
-  addDays, CHANNELS, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, fromLocalInput, isLate, toLocalInput,
+  addDays, CHANNELS, DEFAULT_AUTOPILOT, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, fromLocalInput, isLate, toLocalInput,
   monthGrid, monthLabel, shiftMonth, todayIso,
-  type AgencyClient, type ContentPlan, type PlanPost, type Deliverable, type DeliverableKind, type DeliverableStatus, type MarketingData,
+  type AgencyClient, type AutopilotSettings, type ContentPlan, type PlanPost, type Deliverable, type DeliverableKind, type DeliverableStatus, type MarketingData,
 } from "@/lib/marketing"
 
-export type MarketingView = "overview" | "posts" | "automation"
+export type MarketingView = "posts" | "automation"
 
 const selectClass = "h-8 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
 
@@ -44,7 +45,7 @@ export function MarketingWorkspace({ view, admin = false }: { view: MarketingVie
   const [data, setData] = useState<MarketingData | null>(null)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
-  const [postForm, setPostForm] = useState<Deliverable | Record<string, never> | null>(null)
+  const [postForm, setPostForm] = useState<Partial<Deliverable> | null>(null)
   const [planOpen, setPlanOpen] = useState(false)
   const [packOpen, setPackOpen] = useState(false)
 
@@ -66,26 +67,23 @@ export function MarketingWorkspace({ view, admin = false }: { view: MarketingVie
 
   const brand = data?.clients[0]
   const header = {
-    overview: { title: brand ? `Marketing · ${brand.name}` : "Seu marketing", description: "Os posts da sua marca, o que sai hoje e o que precisa da sua atenção." },
-    posts: { title: "Posts", description: "O calendário de conteúdo da sua marca, da ideia à publicação." },
+    posts: { title: brand ? `Marketing · ${brand.name}` : "Seu marketing", description: "Toque num dia para criar um post." },
     automation: { title: "Automação", description: "Conte sobre a sua marca e deixe a Kiara planejar, criar e publicar os posts por você." },
   }[view]
 
   const actions = <>
     <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} aria-label="Atualizar">{loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}</Button>
     {view === "posts" ? <Button size="sm" variant="outline" onClick={() => setPackOpen(true)} disabled={!brand}><CalendarCheck />Agendar o mês</Button> : null}
-    {view !== "automation" ? <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)} disabled={!brand}><Sparkles />Calendário com IA</Button> : null}
+    {view !== "automation" ? <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)} disabled={!brand}><Sparkles />Mês com IA</Button> : null}
     {view !== "automation" ? <Button size="sm" onClick={() => setPostForm({})} disabled={!brand}><Plus />Novo post</Button> : null}
   </>
 
   return <div className="mx-auto w-full max-w-6xl space-y-6">
     <PageHeader eyebrow="KIARA Marketing" title={header.title} description={header.description} actions={actions} />
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
-    {!data || !brand ? (loading ? <LoadingCards /> : null) : view === "overview"
-      ? <Overview data={data} brand={brand} onOpen={setPostForm} onChanged={() => void load()} />
-      : view === "posts"
-        ? <Posts data={data} onEdit={setPostForm} onStatus={quickStatus} />
-        : <div className="space-y-4"><BrandCard key={brand.id} brand={brand} onSaved={() => void load()} /><AutomationPanel client={brand} admin={admin} onChanged={() => void load()} /></div>}
+    {!data || !brand ? (loading ? <LoadingCards /> : null) : view === "posts"
+      ? <Posts data={data} brand={brand} onEdit={setPostForm} onNew={(day) => setPostForm(day ? { due_date: day } : {})} onStatus={quickStatus} onChanged={() => void load()} />
+      : <div className="space-y-4"><BrandCard key={brand.id} brand={brand} onSaved={() => void load()} /><AutomationPanel client={brand} admin={admin} onChanged={() => void load()} /></div>}
     {packOpen && brand && data ? <MonthPackDialog items={data.deliverables} brand={brand} onClose={() => setPackOpen(false)} onSaved={() => void load()} /> : null}
     {planOpen && brand ? <ContentPlanDialog brand={brand} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); void load() }} /> : null}
     {postForm && brand ? <DeliverableDialog item={postForm} brand={brand} onClose={() => setPostForm(null)} onSaved={() => { setPostForm(null); void load() }} /> : null}
@@ -96,78 +94,80 @@ function LoadingCards() {
   return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((index) => <div key={index} className="h-24 animate-pulse rounded-2xl border bg-muted/20" />)}</div>
 }
 
-function Metric({ icon: Icon, label, value, hint, tone }: { icon: LucideIcon; label: string; value: string; hint?: string; tone?: "bad" | "warn" }) {
-  return <div className="rounded-2xl border bg-card/60 p-4">
-    <div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className={cn("size-4", tone === "bad" ? "text-red-400" : tone === "warn" ? "text-amber-400" : "text-primary")} aria-hidden="true" />{label}</div>
-    <p className={cn("mt-2 text-2xl font-semibold tabular-nums", tone === "bad" && "text-red-300", tone === "warn" && "text-amber-200")}>{value}</p>
-    {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
-  </div>
+function IconBubble({ icon: Icon, color, glow = false, className }: { icon: LucideIcon; color: string; glow?: boolean; className?: string }) {
+  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-2xl", className)}
+    style={{ background: `color-mix(in oklab, ${color} 18%, transparent)`, color, boxShadow: glow ? `0 0 28px -6px ${color}` : undefined }}>
+    <Icon className="size-5" aria-hidden="true" />
+  </span>
 }
 
-function Overview({ data, brand, onOpen, onChanged }: { data: MarketingData; brand: AgencyClient; onOpen: (item: Deliverable) => void; onChanged: () => void }) {
-  const { deliverables } = data
-  const today = todayIso()
-  const month = today.slice(0, 7)
-  const thisMonth = deliverables.filter((item) => item.due_date?.startsWith(month))
-  const published = thisMonth.filter((item) => item.status === "published").length
-  const scheduled = deliverables.filter((item) => item.publish_status === "scheduled" || item.publish_status === "waiting_approval").length
-  const late = deliverables.filter((item) => isLate(item, today))
-  const week = deliverables.filter((item) => item.due_date && item.due_date >= today && item.due_date <= addDays(today, 7) && item.status !== "published")
-    .sort((a, b) => a.due_date!.localeCompare(b.due_date!))
-  const review = deliverables.filter((item) => item.status === "review")
-  const ready = deliverables.filter((item) => item.publish_status === "ready")
-  const autopilot = Boolean(brand.autopilot?.enabled)
-  // The accounts list asks Meta: only when opened, so the overview opens fast.
-  const [accountsOpen, setAccountsOpen] = useState(false)
-
-  return <div className="space-y-6">
-    <section className={cn("space-y-4 rounded-2xl border p-4", autopilot ? "border-emerald-400/30 bg-emerald-400/5" : "border-primary/30 bg-primary/5")}>
-      <h2 className="flex items-center gap-2 text-base font-semibold"><Bot className={cn("size-5", autopilot ? "text-emerald-300" : "text-primary")} aria-hidden="true" />Piloto automático</h2>
-      <AutopilotTab client={brand} onChanged={onChanged} />
-      <details className="rounded-xl border bg-background/40 px-3 py-2" onToggle={(event) => setAccountsOpen(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm text-muted-foreground">Contas do Instagram e Facebook</summary>
-        {accountsOpen ? <div className="mt-3"><SocialTab client={brand} onChanged={onChanged} /></div> : null}
-      </details>
-    </section>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <Metric icon={CalendarCheck} label="Posts neste mês" value={String(thisMonth.length)} hint={`${published} já publicado(s)`} />
-      <Metric icon={Clock3} label="Agendados" value={String(scheduled)} hint="saem sozinhos ou com aviso no celular" />
-      <Metric icon={Send} label="Prontos para postar" value={String(ready.length)} hint="esperando você postar" tone={ready.length ? "warn" : undefined} />
-      <Metric icon={AlertTriangle} label="Atrasados" value={String(late.length)} hint={`${week.length} nos próximos 7 dias`} tone={late.length ? "bad" : undefined} />
-    </div>
-    <InsightsCard clientId={brand.id} />
-    <PushToggle />
-    {ready.length ? <section className="rounded-2xl border border-fuchsia-400/30 bg-fuchsia-400/5 p-4">
-      <h2 className="text-sm font-semibold">Prontos para postar agora ({ready.length})</h2>
-      <p className="mt-1 text-xs text-muted-foreground">Chegou a hora destes posts. Abra pelo celular e toque em Compartilhar post: a arte vai para o Instagram ou Facebook e a legenda já fica copiada.</p>
-      <ul className="mt-2 space-y-1">{ready.map((item) => <PostRow key={item.id} item={item} today={today} onOpen={onOpen} />)}</ul>
-    </section> : null}
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Panel title="Próximos 7 dias" icon={CalendarClock} empty="Nenhum post nesta semana. Use o Calendário com IA para montar o mês.">
-        {week.map((item) => <PostRow key={item.id} item={item} today={today} onOpen={onOpen} />)}
-      </Panel>
-      <Panel title="Para você revisar" icon={CheckCircle2} empty="Nada esperando a sua revisão.">
-        {review.map((item) => <PostRow key={item.id} item={item} today={today} onOpen={onOpen} />)}
-      </Panel>
-      <Panel title="Atrasados" icon={AlertTriangle} empty="Nada atrasado. Bom trabalho!">
-        {late.map((item) => <PostRow key={item.id} item={item} today={today} onOpen={onOpen} />)}
-      </Panel>
-    </div>
-  </div>
+function Switch({ on, busy, onChange, label }: { on: boolean; busy: boolean; onChange: () => void; label: string }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} onClick={onChange}
+    className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60", on ? "bg-emerald-400" : "bg-muted")}>
+    <span className={cn("absolute top-1 grid size-5 place-items-center rounded-full bg-white shadow transition-all", on ? "left-6" : "left-1")}>
+      {busy ? <LoaderCircle className="size-3 animate-spin text-neutral-500" aria-hidden="true" /> : null}
+    </span>
+  </button>
 }
 
-function Panel({ title, icon: Icon, empty, children }: { title: string; icon: LucideIcon; empty: string; children: React.ReactNode[] }) {
-  return <section className="rounded-2xl border bg-card/60 p-4">
-    <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 text-primary" aria-hidden="true" />{title}</h2>
-    {children.length ? <ul className="space-y-1.5">{children.slice(0, 8)}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>}
+/** One line: autopilot on/off, with its settings and the Instagram/Facebook accounts one tap away. */
+function AutopilotBar({ brand, onChanged }: { brand: AgencyClient; onChanged: () => void }) {
+  const stored = brand.autopilot ?? {}
+  const on = Boolean(stored.enabled)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  // Accounts ask Meta: mounted only when opened, so the screen opens fast.
+  const [open, setOpen] = useState<"settings" | "accounts" | null>(null)
+  const settings: AutopilotSettings = { ...DEFAULT_AUTOPILOT, ...Object.fromEntries(Object.entries(stored).filter(([key]) => key in DEFAULT_AUTOPILOT)) }
+
+  async function toggle() {
+    setBusy(true); setError("")
+    try { await call(`/clients/${brand.id}/autopilot`, { method: "PUT", body: JSON.stringify({ ...settings, enabled: !on }) }); onChanged() }
+    catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível salvar.") } finally { setBusy(false) }
+  }
+
+  const tab = (key: "settings" | "accounts", label: string, Icon: LucideIcon) => <Button type="button" size="sm" variant={open === key ? "secondary" : "ghost"} aria-expanded={open === key} aria-label={label}
+    onClick={() => setOpen(open === key ? null : key)}><Icon /><span className="hidden sm:inline">{label}</span></Button>
+
+  return <section className={cn("rounded-2xl border p-3 transition-colors", on ? "border-emerald-400/30" : "bg-card/60")}
+    style={on ? { background: "linear-gradient(120deg, color-mix(in oklab, #34d399 12%, transparent), transparent 70%)" } : undefined}>
+    <div className="flex flex-wrap items-center gap-3">
+      <IconBubble icon={Bot} color={on ? "#34d399" : "#94a3b8"} glow={on} />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold leading-tight">Piloto automático</p>
+        <p className="text-xs text-muted-foreground">{on ? `${settings.posts_per_week} por semana · ${settings.publish_time}` : "Desligado"}</p>
+      </div>
+      <div className="flex items-center gap-1">
+        {tab("settings", "Ajustar", SlidersHorizontal)}
+        {tab("accounts", "Contas", AtSign)}
+      </div>
+      <Switch on={on} busy={busy} onChange={() => void toggle()} label={on ? "Desligar o piloto automático" : "Ligar o piloto automático"} />
+    </div>
+    {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
+    {open === "settings" ? <div className="mt-3 border-t pt-3"><AutopilotTab key={String(on)} client={brand} onChanged={onChanged} /></div> : null}
+    {open === "accounts" ? <div className="mt-3 border-t pt-3"><SocialTab client={brand} onChanged={onChanged} /></div> : null}
   </section>
 }
 
+type Focus = "week" | "ready" | "review" | "late"
+
+const FOCUS: { key: Focus; label: string; icon: LucideIcon; color: string; empty: string }[] = [
+  { key: "week", label: "Próximos 7 dias", icon: CalendarClock, color: "#38bdf8", empty: "Semana livre. Toque num dia para criar." },
+  { key: "ready", label: "Prontos", icon: Send, color: "#e879f9", empty: "Nada esperando você postar." },
+  { key: "review", label: "Revisar", icon: CheckCircle2, color: "#fbbf24", empty: "Nada para revisar." },
+  { key: "late", label: "Atrasados", icon: AlertTriangle, color: "#fb7185", empty: "Nada atrasado." },
+]
+
+const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })
+
 function PostRow({ item, today, onOpen }: { item: Deliverable; today: string; onOpen: (item: Deliverable) => void }) {
   const late = isLate(item, today)
-  return <li><button type="button" onClick={() => onOpen(item)} className="flex w-full flex-col rounded-xl border border-transparent px-3 py-2 text-left hover:border-border hover:bg-muted/30">
-    <span className="text-sm font-medium">{item.title}</span>
-    <span className={cn("text-xs text-muted-foreground", late && "text-red-300")}>{DELIVERABLE_KIND[item.kind]}{item.channel ? ` · ${item.channel}` : ""} · {late ? "atrasado desde " : ""}{formatDate(item.due_date)}</span>
+  return <li><button type="button" onClick={() => onOpen(item)} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-muted/40">
+    <span className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[item.status])} aria-hidden="true" />
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-sm font-medium">{item.title}</span>
+      <span className={cn("block text-xs text-muted-foreground", late && "text-red-300")}>{item.due_date ? dayLabel(item.due_date) : "Sem data"}{item.channel ? ` · ${item.channel}` : ""}</span>
+    </span>
   </button></li>
 }
 
@@ -207,33 +207,98 @@ function BrandCard({ brand, onSaved }: { brand: AgencyClient; onSaved: () => voi
 
 const COLUMNS: DeliverableStatus[] = ["todo", "production", "review", "approved", "published"]
 
-function Posts({ data, onEdit, onStatus }: { data: MarketingData; onEdit: (item: Deliverable) => void; onStatus: (item: Deliverable, status: DeliverableStatus) => void }) {
-  const [hidePublished, setHidePublished] = useState(true)
-  const [layout, setLayout] = useState<"board" | "calendar">("calendar")
+type PostsProps = {
+  data: MarketingData; brand: AgencyClient; onEdit: (item: Deliverable) => void; onNew: (day?: string) => void
+  onStatus: (item: Deliverable, status: DeliverableStatus) => void; onChanged: () => void
+}
+
+/** The single Marketing screen: autopilot, the numbers that need attention, a clickable calendar and the lists beside it. */
+function Posts({ data, brand, onEdit, onNew, onStatus, onChanged }: PostsProps) {
   const today = todayIso()
-  const shown = data.deliverables
-  const columns = COLUMNS.filter((status) => !(hidePublished && status === "published"))
+  const { deliverables } = data
+  const lists: Record<Focus, Deliverable[]> = useMemo(() => ({
+    week: deliverables.filter((item) => item.due_date && item.due_date >= today && item.due_date <= addDays(today, 7) && item.status !== "published")
+      .sort((a, b) => a.due_date!.localeCompare(b.due_date!)),
+    ready: deliverables.filter((item) => item.publish_status === "ready"),
+    review: deliverables.filter((item) => item.status === "review"),
+    late: deliverables.filter((item) => isLate(item, today)),
+  }), [deliverables, today])
+  const [focus, setFocus] = useState<Focus>(lists.ready.length ? "ready" : lists.late.length ? "late" : "week")
+  const [day, setDay] = useState<string | null>(null)
+  const [layout, setLayout] = useState<"board" | "calendar">("calendar")
+  const current = FOCUS.find((entry) => entry.key === focus)!
+  const dayItems = day ? deliverables.filter((item) => item.due_date === day) : []
+
   return <div className="space-y-4">
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      {layout === "board" ? <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={hidePublished} onChange={(event) => setHidePublished(event.target.checked)} className="size-4 accent-primary" />Esconder publicados</label> : null}
-      <div role="group" aria-label="Forma de ver" className="flex rounded-lg border p-0.5 sm:ml-auto">
-        {([["calendar", "Calendário", CalendarCheck], ["board", "Quadro", Columns3]] as const).map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={layout === key} onClick={() => setLayout(key)}
-          className={cn("inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium", layout === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}><Icon className="size-3.5" aria-hidden="true" />{label}</button>)}
-      </div>
+    <AutopilotBar brand={brand} onChanged={onChanged} />
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      {FOCUS.map((entry, index) => {
+        const count = lists[entry.key].length
+        const active = focus === entry.key && !day
+        return <button key={entry.key} type="button" aria-pressed={active} onClick={() => { setFocus(entry.key); setDay(null) }}
+          style={{ "--i": index, borderColor: active ? `color-mix(in oklab, ${entry.color} 55%, transparent)` : undefined,
+            background: active ? `linear-gradient(150deg, color-mix(in oklab, ${entry.color} 14%, transparent), transparent 75%)` : undefined } as CSSProperties}
+          className="fx-rise flex items-center gap-3 rounded-2xl border bg-card p-3 text-left transition-colors hover:bg-muted/30 sm:p-4">
+          <IconBubble icon={entry.icon} color={count ? entry.color : "#94a3b8"} glow={count > 0 && entry.key !== "week"} />
+          <span className="min-w-0">
+            <CountUp value={count} className="block text-2xl font-semibold leading-none tabular-nums sm:text-3xl" />
+            <span className="mt-1 block truncate text-[11px] text-muted-foreground sm:text-xs">{entry.label}</span>
+          </span>
+        </button>
+      })}
     </div>
-    {!shown.length ? <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nenhum post ainda. Use “Calendário com IA” para montar o mês inteiro, ou “Novo post”.</p> : null}
-    {layout === "calendar" ? <CalendarView items={shown} today={today} onEdit={onEdit} /> : <div className={cn("grid gap-3 md:grid-cols-2", columns.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0 space-y-3">
+        {layout === "calendar"
+          ? <CalendarView items={deliverables} today={today} selected={day} onSelect={setDay} onEdit={onEdit} onNew={onNew}
+            switcher={<LayoutSwitch layout={layout} onChange={setLayout} />} />
+          : <><div className="flex justify-end"><LayoutSwitch layout={layout} onChange={setLayout} /></div><Board items={deliverables} today={today} onEdit={onEdit} onStatus={onStatus} /></>}
+      </div>
+      <aside className="h-fit rounded-2xl border bg-card/60 p-3 lg:sticky lg:top-4" aria-label={day ? dayLabel(day) : current.label}>
+        <div className="mb-2 flex items-center gap-2 px-1">
+          <h2 className="flex-1 text-sm font-semibold first-letter:uppercase">{day ? dayLabel(day) : current.label}</h2>
+          {day ? <Button size="sm" variant="ghost" onClick={() => setDay(null)}>Voltar</Button> : null}
+        </div>
+        {day
+          ? <>{dayItems.length ? <ul className="space-y-0.5">{dayItems.map((item) => <PostRow key={item.id} item={item} today={today} onOpen={onEdit} />)}</ul> : null}
+            <Button className="mt-2 w-full" size="sm" variant="outline" onClick={() => onNew(day)}><Plus />Post neste dia</Button></>
+          : lists[focus].length
+            ? <>{focus === "ready" ? <p className="mb-1 px-1 text-xs text-muted-foreground">Abra e toque em Compartilhar post.</p> : null}
+              <ul className="max-h-[420px] space-y-0.5 overflow-y-auto">{lists[focus].map((item) => <PostRow key={item.id} item={item} today={today} onOpen={onEdit} />)}</ul></>
+            : <p className="px-1 py-4 text-center text-sm text-muted-foreground">{current.empty}</p>}
+      </aside>
+    </div>
+    <div className="grid gap-3 lg:grid-cols-2">
+      <InsightsCard clientId={brand.id} />
+      <PushToggle />
+    </div>
+  </div>
+}
+
+function LayoutSwitch({ layout, onChange }: { layout: "board" | "calendar"; onChange: (layout: "board" | "calendar") => void }) {
+  return <div role="group" aria-label="Forma de ver" className="flex rounded-lg border p-0.5">
+    {([["calendar", "Calendário", CalendarCheck], ["board", "Quadro", Columns3]] as const).map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={layout === key} onClick={() => onChange(key)}
+      className={cn("inline-flex min-h-7 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium", layout === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+      <Icon className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">{label}</span></button>)}
+  </div>
+}
+
+function Board({ items, today, onEdit, onStatus }: { items: Deliverable[]; today: string; onEdit: (item: Deliverable) => void; onStatus: (item: Deliverable, status: DeliverableStatus) => void }) {
+  const [hidePublished, setHidePublished] = useState(true)
+  const columns = COLUMNS.filter((status) => !(hidePublished && status === "published"))
+  return <div className="space-y-3">
+    <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={hidePublished} onChange={(event) => setHidePublished(event.target.checked)} className="size-4 accent-primary" />Esconder publicados</label>
+    <div className={cn("grid gap-3 md:grid-cols-2", columns.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
       {columns.map((status) => {
-        const items = shown.filter((item) => item.status === status)
+        const shown = items.filter((item) => item.status === status)
         return <section key={status} className="rounded-2xl border bg-muted/10 p-3" aria-label={DELIVERABLE_STATUS[status]}>
-          <h2 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground">{DELIVERABLE_STATUS[status]}<span className="tabular-nums">{items.length}</span></h2>
-          <ul className="space-y-2">{items.map((item) => {
+          <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><span className={cn("size-2 rounded-full", STATUS_DOT[status])} />{DELIVERABLE_STATUS[status]}<span className="ml-auto tabular-nums">{shown.length}</span></h2>
+          <ul className="space-y-2">{shown.map((item) => {
             const late = isLate(item, today)
             return <li key={item.id} className={cn("rounded-xl border bg-card p-3", late && "border-red-400/40")}>
               <button type="button" onClick={() => onEdit(item)} className="block w-full text-left">
                 <span className="block text-sm font-medium">{item.title}</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">{DELIVERABLE_KIND[item.kind]}{item.channel ? ` · ${item.channel}` : ""}</span>
-                <span className={cn("mt-1 block text-xs", late ? "text-red-300" : "text-muted-foreground")}>{late ? "Atrasado · " : ""}{formatDate(item.due_date)}{item.owner ? ` · ${item.owner}` : ""}</span>
+                <span className={cn("mt-0.5 block text-xs", late ? "text-red-300" : "text-muted-foreground")}>{DELIVERABLE_KIND[item.kind]} · {formatDate(item.due_date)}</span>
                 {item.media?.length ? <span className="mt-1.5 flex gap-1">{item.media.slice(0, 4).map((media) => media.type === "image"
                   // eslint-disable-next-line @next/next/no-img-element -- public file in Storage
                   ? <img key={media.url} src={media.url} alt="" className="size-9 rounded-md object-cover" loading="lazy" />
@@ -247,7 +312,7 @@ function Posts({ data, onEdit, onStatus }: { data: MarketingData; onEdit: (item:
           })}</ul>
         </section>
       })}
-    </div>}
+    </div>
   </div>
 }
 
@@ -257,38 +322,74 @@ const STATUS_DOT: Record<DeliverableStatus, string> = {
   todo: "bg-muted-foreground", production: "bg-sky-400", review: "bg-amber-400", approved: "bg-emerald-400", published: "bg-violet-400",
 }
 
-function CalendarView({ items, today, onEdit }: { items: Deliverable[]; today: string; onEdit: (item: Deliverable) => void }) {
+type CalendarProps = {
+  items: Deliverable[]; today: string; selected: string | null; onSelect: (day: string | null) => void
+  onEdit: (item: Deliverable) => void; onNew: (day?: string) => void; switcher: React.ReactNode
+}
+
+/** Month calendar: tap an empty day to create a post on it, tap a post to edit, tap a busy day to see its posts beside. */
+function CalendarView({ items, today, selected, onSelect, onEdit, onNew, switcher }: CalendarProps) {
   const [month, setMonth] = useState(today.slice(0, 7))
   const byDay = useMemo(() => {
     const map = new Map<string, Deliverable[]>()
     for (const item of items) if (item.due_date?.startsWith(month)) map.set(item.due_date, [...(map.get(item.due_date) ?? []), item])
     return map
   }, [items, month])
+  const monthItems = [...byDay.values()].flat()
+  const published = monthItems.filter((item) => item.status === "published").length
+  const scheduled = monthItems.filter((item) => item.publish_status === "scheduled" || item.publish_status === "waiting_approval").length
   const undated = items.filter((item) => !item.due_date && item.status !== "published").length
-  return <section className="space-y-3" aria-label={`Calendário de ${monthLabel(month)}`}>
-    <div className="flex items-center gap-2">
-      <Button size="icon" variant="outline" className="size-8" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Mês anterior"><ChevronLeft /></Button>
-      <h2 className="min-w-40 text-center text-sm font-semibold">{capitalized(monthLabel(month))}</h2>
-      <Button size="icon" variant="outline" className="size-8" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Próximo mês"><ChevronRight /></Button>
+
+  function open(day: string) {
+    if (byDay.get(day)?.length) onSelect(selected === day ? null : day)
+    else onNew(day)
+  }
+
+  return <section className="overflow-hidden rounded-2xl border bg-card/60" aria-label={`Calendário de ${monthLabel(month)}`}>
+    <div className="flex flex-wrap items-center gap-2 border-b p-2.5">
+      <Button size="icon" variant="ghost" className="size-8" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Mês anterior"><ChevronLeft /></Button>
+      <h2 className="min-w-32 text-center text-sm font-semibold">{capitalized(monthLabel(month))}</h2>
+      <Button size="icon" variant="ghost" className="size-8" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Próximo mês"><ChevronRight /></Button>
       {month !== today.slice(0, 7) ? <Button size="sm" variant="ghost" onClick={() => setMonth(today.slice(0, 7))}>Hoje</Button> : null}
-      <div className="ml-auto hidden flex-wrap gap-3 text-[11px] text-muted-foreground lg:flex">{COLUMNS.map((status) => <span key={status} className="inline-flex items-center gap-1"><span className={cn("size-2 rounded-full", STATUS_DOT[status])} />{DELIVERABLE_STATUS[status]}</span>)}</div>
+      <p className="hidden text-xs text-muted-foreground md:block"><span className="font-semibold tabular-nums text-foreground">{monthItems.length}</span> posts · {published} publicados · {scheduled} agendados</p>
+      <div className="ml-auto">{switcher}</div>
     </div>
-    <div className="overflow-x-auto"><div className="grid min-w-[700px] grid-cols-7 gap-px overflow-hidden rounded-2xl border bg-border">
-      {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <div key={day} className="bg-muted/30 px-2 py-1.5 text-center text-[11px] font-semibold uppercase text-muted-foreground">{day}</div>)}
-      {monthGrid(month).flat().map((day, index) => <div key={day ?? `empty-${index}`} className={cn("min-h-28 bg-background p-1.5", !day && "bg-muted/10")}>
-        {day ? <>
-          <p className={cn("mb-1 text-right text-xs tabular-nums text-muted-foreground", day === today && "font-bold text-primary")}>{Number(day.slice(8))}</p>
-          <ul className="space-y-1">{(byDay.get(day) ?? []).map((item) => <li key={item.id}>
-            <button type="button" onClick={() => onEdit(item)} title={item.title}
-              className={cn("flex w-full items-center gap-1.5 rounded-md bg-muted/40 px-1.5 py-1 text-left text-[11px] hover:bg-muted", isLate(item, today) && "ring-1 ring-red-400/50")}>
+    <div className="grid grid-cols-7 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((label) => <div key={label} className="py-2">{label}</div>)}
+    </div>
+    <div className="grid grid-cols-7 gap-px border-t bg-border/60">
+      {monthGrid(month).flat().map((day, index) => {
+        if (!day) return <div key={`empty-${index}`} className="min-h-14 bg-background/40 sm:min-h-24" />
+        const posts = byDay.get(day) ?? []
+        const isToday = day === today
+        const past = day < today
+        const isSelected = selected === day
+        return <div key={day} role="button" tabIndex={0} aria-label={`${dayLabel(day)}: ${posts.length ? `${posts.length} post(s)` : "criar post"}`}
+          onClick={() => open(day)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(day) } }}
+          className={cn("group relative min-h-14 cursor-pointer bg-background p-1 text-left outline-none transition-colors hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-24 sm:p-1.5",
+            isSelected && "bg-primary/10 ring-1 ring-inset ring-primary/60")}>
+          <div className="mb-1 flex items-center justify-between">
+            <span className={cn("grid size-6 place-items-center rounded-full text-xs tabular-nums", isToday ? "bg-primary font-bold text-primary-foreground shadow-[0_0_16px_-2px_var(--primary)]" : past ? "text-muted-foreground/60" : "text-muted-foreground")}>{Number(day.slice(8))}</span>
+            {!past || isToday ? <button type="button" tabIndex={-1} aria-hidden="true" onClick={(event) => { event.stopPropagation(); onNew(day) }}
+              className="hidden size-5 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-primary hover:text-primary-foreground group-hover:opacity-100 sm:grid"><Plus className="size-3.5" /></button> : null}
+          </div>
+          {posts.length ? <div className="flex flex-wrap gap-1 px-0.5 sm:hidden">{posts.slice(0, 4).map((item) => <span key={item.id} className={cn("size-1.5 rounded-full", STATUS_DOT[item.status])} />)}</div> : null}
+          <ul className="hidden space-y-1 sm:block">{posts.slice(0, 3).map((item) => <li key={item.id}>
+            <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(item) }} title={item.title}
+              className={cn("flex w-full items-center gap-1.5 rounded-md border border-transparent bg-muted/50 px-1.5 py-1 text-left text-[11px] transition-colors hover:border-primary/40 hover:bg-muted",
+                isLate(item, today) && "border-red-400/50", item.status === "published" && "opacity-60")}>
               <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[item.status])} aria-hidden="true" />
               <span className="min-w-0 truncate font-medium">{item.title}</span>
             </button>
-          </li>)}</ul>
-        </> : null}
-      </div>)}
-    </div></div>
-    {undated ? <p className="text-xs text-muted-foreground">{undated} post(s) sem data não aparecem no calendário.</p> : null}
+          </li>)}
+            {posts.length > 3 ? <li className="px-1.5 text-[10px] text-muted-foreground">+{posts.length - 3}</li> : null}</ul>
+        </div>
+      })}
+    </div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2 text-[11px] text-muted-foreground">
+      {COLUMNS.map((status) => <span key={status} className="inline-flex items-center gap-1"><span className={cn("size-2 rounded-full", STATUS_DOT[status])} />{DELIVERABLE_STATUS[status]}</span>)}
+      {undated ? <span className="ml-auto">{undated} sem data</span> : null}
+    </div>
   </section>
 }
 
@@ -347,7 +448,7 @@ function ContentPlanDialog({ brand, onClose, onSaved }: { brand: AgencyClient; o
         </fieldset>
         <Field label="Foco do mês (opcional)" htmlFor="cp-focus" className="sm:col-span-2"><Textarea id="cp-focus" value={focus} onChange={(event) => setFocus(event.target.value)} maxLength={600} rows={2}
           placeholder="Ex.: lançamento do panetone, promoção de Natal, mostrar a equipe" /></Field>
-        {!brand.segment && !brand.goals ? <p className="text-xs text-amber-300 sm:col-span-2">Dica: preencha o segmento e os objetivos da sua empresa em Automação para a IA acertar mais o tom e os temas.</p> : null}
+        {!brand.segment && !brand.goals ? <p className="text-xs text-amber-300 sm:col-span-2">Dica: preencha Minha empresa em Configurações para a IA acertar o tom.</p> : null}
         {error ? <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p> : null}
         <DialogFooter className="sm:col-span-2"><Button variant="ghost" onClick={onClose} disabled={busy !== null}>Cancelar</Button>
           <Button onClick={() => void generate()} disabled={busy !== null || !clientId || !channels.length}>{busy === "plan" ? <LoaderCircle className="animate-spin" /> : <Sparkles />}{busy === "plan" ? "Escrevendo o mês… (até 1 minuto)" : "Gerar calendário"}</Button></DialogFooter>
@@ -384,17 +485,17 @@ function Field({ label, htmlFor, children, className }: { label: string; htmlFor
   return <div className={cn("space-y-1.5", className)}><Label htmlFor={htmlFor}>{label}</Label>{children}</div>
 }
 
-function DeliverableDialog({ item, brand, onClose, onSaved }: { item: Deliverable | Record<string, never>; brand: AgencyClient; onClose: () => void; onSaved: () => void }) {
-  const existing = "id" in item ? (item as Deliverable) : null
+function DeliverableDialog({ item, brand, onClose, onSaved }: { item: Partial<Deliverable>; brand: AgencyClient; onClose: () => void; onSaved: () => void }) {
+  const existing = item.id ? (item as Deliverable) : null
   const [form, setForm] = useState({
     client_id: existing?.client_id ?? brand.id, title: existing?.title ?? "", kind: existing?.kind ?? "post" as DeliverableKind,
-    channel: existing?.channel ?? "Instagram", due_date: existing?.due_date ?? "", status: existing?.status ?? "todo" as DeliverableStatus,
+    channel: existing?.channel ?? "Instagram", due_date: item.due_date ?? "", status: existing?.status ?? "todo" as DeliverableStatus,
     owner: existing?.owner ?? "", notes: existing?.notes ?? "", preview_url: existing?.preview_url ?? "", caption: existing?.caption ?? "",
   })
   const [publish, setPublish] = useState<PublishForm>({
     media: existing?.media ?? [], publish_targets: existing?.publish_targets ?? [],
     publish_enabled: Boolean(existing?.publish_at) && existing?.publish_status !== "none",
-    publish_at: toLocalInput(existing?.publish_at ?? null) || (existing?.due_date ? `${existing.due_date}T18:00` : ""),
+    publish_at: toLocalInput(existing?.publish_at ?? null) || (item.due_date ? `${item.due_date}T18:00` : ""),
   })
   const [busy, setBusy] = useState<"save" | "delete" | null>(null)
   const [error, setError] = useState("")

@@ -85,7 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
   // KIARA Marketing screens; the browser check intercepts /api/marketing with sample data.
-  if (workspace === "marketing") return <AppShell previewModule="/app/marketing"><MarketingWorkspace view={view === "posts" || view === "automation" ? view : "overview"} /></AppShell>
+  if (workspace === "marketing") return <AppShell previewModule="/app/marketing"><MarketingWorkspace view={view === "automation" ? "automation" : "posts"} /></AppShell>
   if (workspace === "marketing-integrations") return <AppShell previewModule="/app/marketing"><IntegrationsWorkspace /></AppShell>
   if (workspace === "marketing-reports") return <AppShell previewModule="/app/marketing">{view ? <ReportEditor reportId={view} /> : <ReportsWorkspace />}</AppShell>
   if (workspace === "marketing-approval") return <main className="min-h-dvh bg-background px-4 pt-8 sm:px-8"><div className="mx-auto max-w-3xl"><ApprovalPortal token={"x".repeat(43)} reports={[{ id: "r1", month: "2026-11" }]} initial={{ agency: "Agência Norte", client: "Padaria Sol", pending: view === "empty" ? [] : [

@@ -68,10 +68,10 @@ export function PushToggle() {
   return <div className="flex flex-col gap-2 rounded-2xl border p-3 sm:flex-row sm:items-center">
     <span className="flex min-w-0 flex-1 items-start gap-2 text-sm">
       {state === "on" ? <BellRing className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /> : <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-      <span>{state === "on" ? "Este aparelho recebe um aviso quando um post fica pronto para postar ou falha."
-        : state === "blocked" ? "Os avisos estão bloqueados neste aparelho. Libere as notificações da Kiara nas configurações do navegador."
-        : state === "ios-install" ? "No iPhone, os avisos funcionam com a Kiara instalada: toque em Compartilhar → Adicionar à Tela de Início e abra por lá."
-        : "Receba um aviso no celular na hora de postar."}</span>
+      <span>{state === "on" ? "Avisos ligados neste aparelho."
+        : state === "blocked" ? "Avisos bloqueados. Libere as notificações no navegador."
+        : state === "ios-install" ? "No iPhone: Compartilhar → Adicionar à Tela de Início para receber avisos."
+        : "Aviso no celular na hora de postar."}</span>
     </span>
     {state === "off" ? <Button type="button" size="sm" onClick={() => void turnOn()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <BellRing />}Avisar neste celular</Button> : null}
     {state === "on" ? <Button type="button" size="sm" variant="ghost" onClick={() => void turnOff()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <BellOff />}Desativar</Button> : null}
