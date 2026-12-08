@@ -553,8 +553,13 @@ class AutomationRepository:
             if row["status"] == "approved" and decision.decision != "done":
                 raise ApiError(409, "request_changed", "Este pedido já foi aprovado.")
             payload = dict(row["payload"])
+            original = str(payload.get("text") or "")
             if decision.payload:
                 payload.update({key: value for key, value in decision.payload.items() if key in payload})
+            # A reply the owner rewrote before approving teaches Kiara their style (sdr.style_lessons).
+            if (row["kind"] == "whatsapp.reply" and decision.decision == "approve" and "original_text" not in payload
+                    and " ".join(str(payload.get("text") or "").split()) != " ".join(original.split())):
+                payload["original_text"] = original[:1500]
             status = {"approve": "done" if row["kind"] == "notice" else "approved", "reject": "rejected", "done": "done"}[decision.decision]
             updated = await (await connection.execute(
                 """UPDATE action_requests SET status=%s,payload=%s,note=%s,decided_by=%s,decided_at=now(),version=version+1,updated_at=now()

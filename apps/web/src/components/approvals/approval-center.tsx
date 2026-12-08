@@ -94,7 +94,7 @@ function RequestCard({ item, onChange, swipeable = false }: { item: ActionReques
   const kiaraSends = item.kind === "whatsapp.reply"
   const text = notice ? String(item.payload.text ?? "") : draft
   const wa = item.kind === "whatsapp" ? whatsappLink(item.payload.to, draft) : null
-  const details = Object.entries(item.payload).filter(([key, value]) => key !== "entrada" && key !== "pipeline_entry_id" && key !== field && !(notice && key === "text") && String(value).trim())
+  const details = Object.entries(item.payload).filter(([key, value]) => key !== "entrada" && key !== "pipeline_entry_id" && key !== "original_text" && key !== field && !(notice && key === "text") && String(value).trim())
 
   async function decide(decision: "approve" | "reject" | "done") {
     setBusy(decision); setError("")
