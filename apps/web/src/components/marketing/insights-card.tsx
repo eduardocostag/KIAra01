@@ -27,7 +27,7 @@ export function InsightsCard({ clientId }: { clientId: string }) {
   if (!data || !data.connected) return null
   const top = data.posts.slice().sort((a, b) => b.interactions - a.interactions).slice(0, 3)
 
-  return <section className="rounded-2xl border bg-card/60 p-4">
+  return <section data-tour="insights" className="rounded-2xl border bg-card/60 p-4">
     <div className="flex items-center gap-2">
       <h2 className="flex flex-1 items-center gap-2 text-sm font-semibold"><Lightbulb className="size-4 text-primary" aria-hidden="true" />O que funcionou</h2>
       <Button size="sm" variant="ghost" onClick={() => void fetchInsights(true)} disabled={busy} aria-label="Medir agora">

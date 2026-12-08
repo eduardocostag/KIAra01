@@ -1,0 +1,134 @@
+{
+  "id": "marketing",
+  "title": "KIARA Marketing",
+  "module": "/app/marketing",
+  "opening": {
+    "headline": "veja a Kiara no seu marketing",
+    "sub": "Eu mesma vou te mostrar como planejo o mês, escrevo os posts e publico no Instagram e no Facebook da sua empresa."
+  },
+  "finish": {
+    "label": "Começar meu marketing",
+    "href": "/app/marketing"
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "scene": "intro",
+      "chapter": "Boas-vindas",
+      "say": "Agora, o seu marketing. Eu planejo, escrevo e publico os posts da sua empresa, para você aparecer todo dia sem perder tempo com isso."
+    },
+    {
+      "id": "numeros",
+      "scene": "marketing",
+      "chapter": "Visão geral",
+      "target": "[data-tour=marketing-numbers]",
+      "action": "spot",
+      "say": "Aqui você vê o que importa: o que sai esta semana, o que está pronto, o que precisa da sua revisão e o que atrasou."
+    },
+    {
+      "id": "calendario",
+      "scene": "marketing",
+      "chapter": "Calendário",
+      "target": "section[aria-label^='Calendário']",
+      "action": "spot",
+      "say": "E aqui, o mês inteiro. Cada post no seu dia, e é só tocar num dia livre para criar um."
+    },
+    {
+      "id": "mes-ia",
+      "scene": "marketing",
+      "chapter": "Mês com IA",
+      "target": "button",
+      "text": "Mês com IA",
+      "action": "click",
+      "wait": "[role=dialog]",
+      "say": "Mas você não precisa pensar em tudo sozinho. Eu monto o mês com você.",
+      "at": "start"
+    },
+    {
+      "id": "gerar",
+      "scene": "marketing",
+      "chapter": "Mês com IA",
+      "target": "button",
+      "within": "[role=dialog]",
+      "text": "Gerar calendário",
+      "action": "click",
+      "wait": "[role=dialog] ul",
+      "say": "Eu escolho os melhores dias, lembro das datas comemorativas e escrevo o título, a legenda e a ideia de cada post.",
+      "at": "start"
+    },
+    {
+      "id": "revisar",
+      "scene": "marketing",
+      "chapter": "Mês com IA",
+      "target": "[role=dialog] li",
+      "action": "spot",
+      "say": "Você lê, muda o que quiser e tira o que não gostar. Nada sai sem você ver."
+    },
+    {
+      "id": "adicionar",
+      "scene": "marketing",
+      "chapter": "Mês com IA",
+      "target": "button",
+      "within": "[role=dialog]",
+      "text": "Adicionar",
+      "action": "click",
+      "say": "Aprovou? Pronto, o mês inteiro já está no calendário.",
+      "at": "start"
+    },
+    {
+      "id": "abrir-post",
+      "scene": "marketing",
+      "chapter": "Post",
+      "target": "aside li button",
+      "text": "Dica: fio dental todo dia",
+      "action": "click",
+      "wait": "[role=dialog]",
+      "say": "Cada post abre assim: título, legenda e onde e quando ele vai ser publicado.",
+      "at": "start"
+    },
+    {
+      "id": "legenda",
+      "scene": "marketing",
+      "chapter": "Post",
+      "target": "button",
+      "within": "[role=dialog]",
+      "text": "Escrever com IA",
+      "action": "click",
+      "say": "Falta a legenda? Eu escrevo, no tom da sua marca.",
+      "at": "start"
+    },
+    {
+      "id": "publicacao",
+      "scene": "marketing",
+      "chapter": "Post",
+      "target": "[role=dialog] fieldset",
+      "text": "Publicação",
+      "action": "spot",
+      "say": "E no horário marcado, eu publico sozinha no Instagram e no Facebook da sua empresa."
+    },
+    {
+      "id": "piloto",
+      "scene": "marketing",
+      "chapter": "Piloto automático",
+      "close": true,
+      "target": "[data-tour=autopilot] button[role=switch]",
+      "action": "click",
+      "say": "Quer mais tranquilidade? Ligue o piloto automático. Todo mês eu planejo, crio as artes e publico, sem você precisar lembrar.",
+      "at": "start"
+    },
+    {
+      "id": "aprende",
+      "scene": "marketing",
+      "chapter": "Resultados",
+      "target": "[data-tour=insights]",
+      "action": "spot",
+      "say": "Depois, eu meço o alcance de cada post e aprendo o que o seu público mais gosta. O mês seguinte já vem melhor."
+    },
+    {
+      "id": "outro",
+      "scene": "outro",
+      "chapter": "Sua vez",
+      "say": "É isso! Me conte sobre a sua marca e eu começo o seu calendário hoje mesmo."
+    }
+  ]
+}

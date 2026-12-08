@@ -4,6 +4,7 @@ import type { HunterJob, HunterResult } from "@/lib/api/hunter-client"
 import type { InboxConversationDTO, InboxMessageDTO } from "@/lib/api/inbox-contract"
 import type { ServerFlow } from "@/lib/attendance/api"
 import { templates } from "@/lib/attendance/catalog"
+import { addDays, todayIso, type AgencyClient, type ContentPlan, type Deliverable, type DeliverableKind, type DeliverableStatus, type PlanPost } from "@/lib/marketing"
 
 /**
  * Demonstration data for the live tour. While the tour runs, every request to this site's /api/ is answered here:
@@ -151,6 +152,103 @@ const flows: ServerFlow[] = [
 ]
 const firstOf = (type: string) => clinic.definition.nodes.find((node) => node.type === type)
 
+// ---- KIARA Marketing: the same clinic's own Instagram and Facebook, planned and posted by Kiara. ----
+
+const isoDay = (offset: number) => addDays(todayIso(), offset)
+function post(id: string, title: string, offset: number, status: DeliverableStatus, extra: Partial<Deliverable> = {}): Deliverable {
+  return {
+    id, client_id: "demo-brand", title, kind: "post", channel: "Instagram", due_date: isoDay(offset), status, owner: "", notes: "", preview_url: "",
+    caption: "", media: [], publish_at: null, publish_targets: ["instagram", "facebook"], publish_status: "none", publish_error: "",
+    published_links: {}, published_at: null, ...extra,
+  }
+}
+function freshMarketing(): { brand: AgencyClient; posts: Deliverable[] } {
+  return {
+    brand: {
+      id: "demo-brand", name: "Clínica Sorriso Vivo", segment: "Odontologia", contact_name: "", contact_phone: "", contact_email: "", monthly_fee_cents: 0,
+      status: "active", services: [], renewal_date: null, goals: "Lotar a agenda de clareamento e implantes", notes: "Próximo e acolhedor; mostrar a equipe",
+      approval_token: null, fb_page_id: "demo-page", fb_page_name: "Clínica Sorriso Vivo", ig_user_id: "demo-ig", ig_username: "clinicasorrisovivo",
+      google_ads_customer_id: "", google_ads_name: "", require_approval: false, autopilot: { enabled: false }, plan: {},
+    },
+    posts: [
+      post("mk-1", "Antes e depois: clareamento", -6, "published", { kind: "post", publish_status: "published", published_at: hoursAgo(144) }),
+      post("mk-2", "Conheça a Dra. Paula", -3, "published", { kind: "reels", publish_status: "published", published_at: hoursAgo(72) }),
+      post("mk-3", "Clareamento em 6x sem juros", 0, "approved", { publish_status: "scheduled", publish_at: `${isoDay(0)}T21:00:00.000Z`,
+        caption: "Sorriso mais branco já neste fim de ano ✨ Clareamento a laser em até 6x sem juros, com avaliação gratuita. Chame no WhatsApp!" }),
+      post("mk-4", "Dica: fio dental todo dia", 1, "approved", { publish_status: "scheduled", publish_at: `${isoDay(1)}T21:00:00.000Z` }),
+      post("mk-5", "Reels: um dia na clínica", 3, "review", { kind: "reels" }),
+    ],
+  }
+}
+let marketing = freshMarketing()
+
+const PLAN_IDEAS: [string, DeliverableKind, string, string][] = [
+  ["3 sinais de que é hora de ir ao dentista", "post", "Dor ao mastigar, sangramento na gengiva, sensibilidade no gelado… seu sorriso está pedindo atenção? 🦷 Agende sua avaliação pelo WhatsApp.", "Carrossel educativo com 3 sinais e convite para avaliação."],
+  ["Bastidores: a equipe que cuida de você", "reels", "Quem está por trás de cada sorriso que sai daqui 💜 Conheça nossa equipe!", "Reels curto mostrando a recepção, a Dra. Paula e o consultório."],
+  ["Implante: perguntas que todo mundo faz", "post", "Dói? Demora? Quanto custa? Respondemos as dúvidas mais comuns sobre implante. Salve para ver depois!", "Perguntas e respostas sobre implantes."],
+  ["Depoimento: o sorriso da Carla", "post", "“Saí daqui sorrindo de verdade.” Obrigada pela confiança, Carla! 🥰", "Depoimento de paciente (com autorização)."],
+  ["Natal: horários de fim de ano", "stories", "Nossos horários de Natal e Ano-Novo 🎄 Garanta seu horário antes das festas!", "Stories com os horários especiais."],
+  ["Sorriso pronto para as festas", "reels", "Ainda dá tempo! Clareamento e limpeza para chegar em 2027 sorrindo. Agende pelo WhatsApp.", "Reels com antes e depois e chamada para o WhatsApp."],
+  ["Mito ou verdade: escovar forte limpa mais?", "post", "Mito! Escovar com força machuca a gengiva. O segredo é a técnica 😉", "Post de mito ou verdade."],
+  ["Feliz 2027 da família Sorriso Vivo", "post", "Que 2027 venha com muitos motivos para sorrir! Obrigada por estar com a gente. 💜", "Post de Ano-Novo com a equipe."],
+]
+function contentPlan(month: string): ContentPlan {
+  const today = todayIso()
+  const days = [3, 5, 9, 12, 15, 18, 22, 26, 29, 30].map((day) => `${month}-${String(day).padStart(2, "0")}`).filter((day) => day > today)
+  const posts = days.slice(0, PLAN_IDEAS.length).map((due_date, index) => {
+    const [title, kind, caption, idea] = PLAN_IDEAS[index]
+    return { due_date, title, kind, channel: kind === "stories" ? "Instagram Stories" : "Instagram", caption, idea }
+  })
+  const commemorations = month.endsWith("-12") ? [{ date: `${month}-25`, name: "Natal" }, { date: `${month}-31`, name: "Réveillon" }] : []
+  return { month, posts, commemorations }
+}
+
+const insights = {
+  connected: true, followers: 2840, followers_gained_30d: 126, reach_60d: 18350, interactions_60d: 1912, measured_at: hoursAgo(5),
+  lessons: ["Reels com a equipe alcançam 3x mais pessoas.", "Antes e depois gera mais conversas no WhatsApp.", "Posts às 18h têm o melhor alcance."],
+  posts: [
+    { id: "i1", title: "Antes e depois: clareamento", kind: "post", published_at: hoursAgo(144), reach: 6420, views: 0, likes: 512, comments: 48, saves: 93, shares: 31, interactions: 684, engagement: 10.6, ig_media_id: "" },
+    { id: "i2", title: "Conheça a Dra. Paula", kind: "reels", published_at: hoursAgo(72), reach: 8110, views: 0, likes: 430, comments: 22, saves: 18, shares: 40, interactions: 510, engagement: 6.3, ig_media_id: "" },
+    { id: "i3", title: "Dica: escova certa", kind: "post", published_at: hoursAgo(300), reach: 2210, views: 0, likes: 140, comments: 9, saves: 61, shares: 12, interactions: 222, engagement: 10, ig_media_id: "" },
+  ],
+}
+const captionFor = (title: string) => /fio dental/i.test(title)
+  ? "Você usa fio dental todo dia? 🦷 A escova não alcança entre os dentes, e é ali que começam as cáries e a inflamação na gengiva. Dois minutos por dia fazem toda a diferença. Dúvidas? Chame a gente no WhatsApp! 💜"
+  : "Sorriso branquinho para as festas? ✨ Nosso clareamento a laser sai em até 6x sem juros, e a avaliação é por nossa conta. Chame no WhatsApp e garanta seu horário!"
+
+function marketingAnswer(path: string, method: string, body: Record<string, unknown>): Json | null {
+  if (path === "/api/marketing" && method === "GET") {
+    const { brand, posts } = marketing
+    return { clients: [brand], deliverables: posts, feedback: [], summary: {
+      active_clients: 1, monthly_revenue_cents: 0, average_fee_cents: 0, at_risk_clients: 0, renewals_next_30_days: 0, open_deliverables: posts.length,
+      late_deliverables: 0, due_this_week: 3, waiting_approval: 0, late_by_client: {} } }
+  }
+  if (path.endsWith("/insights") || path.endsWith("/insights/sync")) return insights
+  if (path === "/api/marketing/tiktok") return { connected: false, available: false }
+  if (path === "/api/marketing/push") return { enabled: false }
+  if (path === "/api/marketing/caption") return { caption: captionFor(String(body.title ?? "")) }
+  if (path.endsWith("/autopilot") && method === "PUT") {
+    marketing = { ...marketing, brand: { ...marketing.brand, autopilot: { ...marketing.brand.autopilot, ...body } } }
+    return { client: marketing.brand }
+  }
+  if (path.endsWith("/content-plan/accept")) {
+    const chosen = (body.posts as PlanPost[] | undefined) ?? []
+    const added = chosen.map((item, index) => post(`mk-plan-${index}`, item.title, 0, "production", {
+      due_date: item.due_date, kind: item.kind, caption: item.caption, notes: item.idea, publish_status: "scheduled", publish_at: `${item.due_date}T21:00:00.000Z` }))
+    marketing = { ...marketing, posts: [...marketing.posts, ...added] }
+    return { ok: true }
+  }
+  if (path.startsWith("/api/marketing/deliverables/") && method === "PUT") {
+    const id = path.split("/").pop()
+    marketing = { ...marketing, posts: marketing.posts.map((item) => item.id === id ? { ...item, ...(body as Partial<Deliverable>) } : item) }
+    return { ok: true }
+  }
+  return null
+}
+
+/** Tour state that changes while it plays (sent messages, accepted posts): back to the start on every run. */
+export function resetDemo() { inbox = freshInbox(); changed(); marketing = freshMarketing() }
+
 type Json = Record<string, unknown> | unknown[]
 
 /** Gates the tour opens at the right moment (e.g. the search finishes when Kiara says "Encontrei!"). */
@@ -211,6 +309,10 @@ async function answer(path: string, method: string, body: Record<string, unknown
       { type: "send", text: "Como posso ajudar?", menu: { body: "Como posso ajudar?", options: ["Agendar consulta", "Remarcar ou cancelar", "Valores e convênios", "Falar com a recepção"] } },
     ] }]
   }
+  if (path.endsWith("/content-plan") && method === "POST") { await pause(2600); return [200, contentPlan(String(body.month ?? todayIso().slice(0, 7)))] }
+  if (path === "/api/marketing/caption") await pause(1200)
+  const marketingReply = path.startsWith("/api/marketing") ? marketingAnswer(path, method, body) : null
+  if (marketingReply) return [200, marketingReply]
   // Anything else: an empty, successful answer. Writes never reach the server during the tour.
   return [200, method === "GET" ? { items: [] } : { ok: true }]
 }

@@ -129,7 +129,7 @@ function AutopilotBar({ brand, onChanged }: { brand: AgencyClient; onChanged: ()
   const tab = (key: "settings" | "accounts", label: string, Icon: LucideIcon) => <Button type="button" size="sm" variant={open === key ? "secondary" : "ghost"} aria-expanded={open === key} aria-label={label}
     onClick={() => setOpen(open === key ? null : key)}><Icon /><span className="hidden sm:inline">{label}</span></Button>
 
-  return <section className={cn("rounded-2xl border p-3 transition-colors", on ? "border-emerald-400/30" : "bg-card/60")}
+  return <section data-tour="autopilot" className={cn("rounded-2xl border p-3 transition-colors", on ? "border-emerald-400/30" : "bg-card/60")}
     style={on ? { background: "linear-gradient(120deg, color-mix(in oklab, #34d399 12%, transparent), transparent 70%)" } : undefined}>
     <div className="flex flex-wrap items-center gap-3">
       <IconBubble icon={Bot} color={on ? "#34d399" : "#94a3b8"} glow={on} />
@@ -231,7 +231,7 @@ function Posts({ data, brand, onEdit, onNew, onStatus, onChanged }: PostsProps) 
 
   return <div className="space-y-4">
     <AutopilotBar brand={brand} onChanged={onChanged} />
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+    <div data-tour="marketing-numbers" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
       {FOCUS.map((entry, index) => {
         const count = lists[entry.key].length
         const active = focus === entry.key && !day

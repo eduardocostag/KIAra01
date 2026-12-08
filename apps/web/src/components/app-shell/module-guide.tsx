@@ -13,8 +13,9 @@ import { cn } from "@/lib/utils"
 const icons: Record<string, LucideIcon> = { Blocks, Building2, Cable, Clock3, FileBarChart, Headset, Inbox, ListChecks, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow }
 const OPEN_EVENT = "kiara:guide"
 /** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page) and the first-visit invite. */
-const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads", whatsapp: "/tour/whatsapp", automation: "/tour/whatsapp" }
+const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads", whatsapp: "/tour/whatsapp", automation: "/tour/whatsapp", marketing: "/tour/marketing" }
 const INVITES: Record<string, { title: string; text: string }> = {
+  "/tour/marketing": { title: "Quer ver eu cuidando do seu marketing?", text: "Eu mostro, nas telas de verdade, como planejo o mês, escrevo os posts e publico por você." },
   "/tour/whatsapp": { title: "Quer me ver atendendo?", text: "Eu mesma mostro, nas telas de verdade, como atendo seus clientes no WhatsApp e passo para você o que precisa de você." },
 }
 
