@@ -300,8 +300,10 @@ def fit_for_instagram(jpeg: bytes, kind: str) -> bytes:
 class AutopilotService:
     def __init__(self, postgres: PostgresRepository, reports, *, brain: Callable[[str], Ask] | None = None, ask: Ask | None = None,
                  image: Image = default_image, upload: Upload = upload_bytes, ads_results: AdsResults | None = None,
-                 now: Callable[[], datetime] | None = None, enforce_quota: bool = True) -> None:
+                 now: Callable[[], datetime] | None = None, enforce_quota: bool = True,
+                 learned: Callable[[str, str], Awaitable[str]] | None = None, social_results: AdsResults | None = None) -> None:
         self._postgres, self._reports = postgres, reports
+        self._learned, self._social_results = learned, social_results
         self._brain, self._ask, self._image, self._upload = brain, ask, image, upload
         self._ads_results = ads_results
         self._now = now or (lambda: datetime.now(UTC))
@@ -448,7 +450,7 @@ class AutopilotService:
             return False  # the agency already started it: never overwrite its text
         await self._spend(organization_id, "ai_messages", 1)
         await build_report(self._reports, organization_id, client_id, month_key(month), None, self.ask_for(organization_id), today,
-                           self._ads_results)
+                           self._ads_results, self._social_results)
         return True
 
     async def _plan_month(self, organization_id: str, client: dict[str, Any], config: AutopilotInput, month: date, today: date,
@@ -468,8 +470,9 @@ class AutopilotService:
         await self._spend(organization_id, "ai_messages", plan_cost(len(days)))
         guidance = plan_summary(client.get("plan") or {})
         focus = "\n".join(part for part in (config.focus, guidance) if part)
+        lessons = await self._learned(organization_id, client["id"]) if self._learned else ""
         conversation = plan_prompt(client, "", days, config.channels, focus, commemorative_dates(first.year, first.month),
-                                   [f"{row['due_date'].strftime('%d/%m')} {row['title']}" for row in existing])
+                                   [f"{row['due_date'].strftime('%d/%m')} {row['title']}" for row in existing], lessons)
         posts = parse_plan(await self.ask_for(organization_id)(conversation), days, config.channels)
         if not posts:
             raise ApiError(502, "plan_unavailable", "A Kiara não conseguiu montar o calendário. Ela tenta de novo amanhã.")

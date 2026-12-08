@@ -324,6 +324,18 @@ def send_menu(credentials: dict[str, str], phone: str, body: str, options: list[
     return identifier
 
 
+def ad_referral(referral: Any) -> dict[str, str] | None:
+    """The ad a person tapped before writing (Click-to-WhatsApp "referral"): which ad and what it said."""
+    if not isinstance(referral, dict) or str(referral.get("source_type") or "").lower() != "ad":
+        return None
+    source_id = str(referral.get("source_id") or "")
+    if not source_id.isdigit():
+        return None
+    return {"source_id": source_id[:40], "headline": str(referral.get("headline") or "")[:200],
+            "body": str(referral.get("body") or "")[:300], "source_url": str(referral.get("source_url") or "")[:500],
+            "kind": "click_to_whatsapp", "at": datetime.now(UTC).isoformat()}
+
+
 def cloud_messages(payload: dict[str, Any], phone_number_id: str) -> list[dict[str, Any]]:
     """Meta webhook payload -> inbox messages. Rejects events addressed to another number."""
     if payload.get("object") != "whatsapp_business_account" or not isinstance(payload.get("entry"), list):
@@ -352,9 +364,12 @@ def cloud_messages(payload: dict[str, Any], phone_number_id: str) -> list[dict[s
                 else:
                     media = message.get(kind) if isinstance(message.get(kind), dict) else {}
                     text = str(media.get("caption") or "") or _MEDIA_LABELS.get(kind, "[mensagem]")
-                messages.append({"channel": "whatsapp", "identity": sender, "external_id": identifier[:250],
-                                 "text": text[:10000] or "[mensagem]", "direction": "inbound", "name": names.get(sender, ""),
-                                 "occurred_at": datetime.fromtimestamp(int(message.get("timestamp", 0)) or datetime.now(UTC).timestamp(), UTC)})
+                item = {"channel": "whatsapp", "identity": sender, "external_id": identifier[:250],
+                        "text": text[:10000] or "[mensagem]", "direction": "inbound", "name": names.get(sender, ""),
+                        "occurred_at": datetime.fromtimestamp(int(message.get("timestamp", 0)) or datetime.now(UTC).timestamp(), UTC)}
+                if ad := ad_referral(message.get("referral")):
+                    item["metadata"] = {"ad": ad}
+                messages.append(item)
     return messages
 
 

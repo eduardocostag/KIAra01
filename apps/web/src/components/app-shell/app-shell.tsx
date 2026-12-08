@@ -79,6 +79,7 @@ const navConfigs = {
     { href: "/app/marketing", label: "Visão geral", icon: House },
     { href: "/app/marketing/posts", label: "Posts", icon: CalendarCheck },
     { href: "/app/marketing/automacao", label: "Automação", icon: Bot },
+    { href: "/app/marketing/anuncios", label: "Anúncios", icon: Megaphone },
     { href: "/app/marketing/relatorios", label: "Relatórios", icon: FileBarChart },
     { href: "/app/marketing/integracoes", label: "Integrações", icon: Plug },
   ],

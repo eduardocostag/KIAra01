@@ -232,3 +232,43 @@ export type Report = ReportSummary & {
 export function defaultReportMonth(today: string): string {
   return Number(today.slice(8)) >= 25 ? today.slice(0, 7) : shiftMonth(today.slice(0, 7), -1)
 }
+
+/** What Kiara measured on the brand's own posts (kiara_api/marketing_insights.py). */
+export type PostMetrics = {
+  id: string; title: string; kind: DeliverableKind; published_at: string; reach: number; views: number; likes: number; comments: number
+  saves: number; shares: number; interactions: number; engagement: number; ig_media_id: string
+}
+export type Insights = {
+  connected: boolean; followers: number | null; followers_gained_30d: number | null; reach_60d: number; interactions_60d: number
+  lessons: string[]; measured_at: string | null; posts: PostMetrics[]
+}
+
+/** Click-to-WhatsApp ads (kiara_api/marketing_meta_ads.py): Kiara suggests, the owner approves; Kiara only ever pauses. */
+export type MetaAdStatus = "suggested" | "creating" | "review" | "active" | "paused" | "finished" | "failed" | "dismissed"
+export type MetaAd = {
+  id: string; status: MetaAdStatus; title: string; reason: string; preview: string; preview_kind: string
+  daily_budget_cents: number; days: number; radius_km: number; spend_cents: number; impressions: number; reach: number; clicks: number
+  conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number
+  paused_reason: string; error: string; starts_at: string | null; ends_at: string | null; synced_at: string | null
+}
+export type MetaAdsSettings = {
+  radius_km: number | null; daily_budget_cents: number | null; days: number | null; max_cost_per_conversation_cents: number | null
+  address: string | null; latitude: number | null; longitude: number | null
+}
+export type MetaAdsPanel = {
+  meta_connected: boolean; problem: string; missing_permissions: string[]; page_linked: boolean; instagram_linked: boolean
+  ad_account: { id: string; name: string } | null; ad_accounts: { id: string; name: string; currency: string; active: boolean }[]
+  settings: MetaAdsSettings
+  totals: { spend_cents: number; conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number }
+  ads: MetaAd[]
+}
+export const META_AD_STATUS: Record<MetaAdStatus, { label: string; tone: string }> = {
+  suggested: { label: "Sugestão", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
+  creating: { label: "Criando…", tone: "border-violet-400/30 bg-violet-400/10 text-violet-300" },
+  review: { label: "Em análise na Meta", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
+  active: { label: "No ar", tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" },
+  paused: { label: "Pausado", tone: "border-white/15 bg-white/5 text-muted-foreground" },
+  finished: { label: "Encerrado", tone: "border-white/15 bg-white/5 text-muted-foreground" },
+  failed: { label: "Não foi ao ar", tone: "border-red-400/30 bg-red-400/10 text-red-300" },
+  dismissed: { label: "Descartado", tone: "border-white/15 bg-white/5 text-muted-foreground" },
+}

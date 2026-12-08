@@ -95,7 +95,8 @@ def publishing_days(month: str, posts_per_week: int, today: date, taken: set[dat
 
 
 def plan_prompt(client: dict[str, Any], agency: str, days: list[date], channels: list[str], focus: str,
-                commemorations: list[tuple[date, str]], existing: list[str]) -> list[dict[str, str]]:
+                commemorations: list[tuple[date, str]], existing: list[str], learned: str = "") -> list[dict[str, str]]:
+    """`learned`: what worked on the company's own networks (marketing_insights.lessons), real numbers."""
     lines = [f"Empresa: {client['name']}"]
     for label, key in (("Segmento", "segment"), ("Objetivos", "goals"), ("Observações e tom de voz", "notes")):
         if (client.get(key) or "").strip():
@@ -113,6 +114,7 @@ def plan_prompt(client: dict[str, Any], agency: str, days: list[date], channels:
 Canais: {', '.join(channels)}
 Foco do mês pedido pela empresa: {focus.strip() or 'livre: equilibre autoridade, relacionamento e vendas'}
 
+{('O que funcionou nas redes da empresa (dados reais dos últimos 60 dias):' + chr(10) + learned + chr(10)) if learned.strip() else ''}
 Datas comemorativas do mês (use só as que combinam com o negócio, sem forçar):
 {dates}
 {('Já planejado para este mês (não repita): ' + '; '.join(existing[:30])) if existing else ''}
@@ -122,6 +124,7 @@ Escreva exatamente {len(days)} posts, um para cada dia abaixo, na mesma ordem:
 
 Regras:
 - Varie os formatos (post, reels, stories, campaign) e os objetivos (educar, engajar, vender, bastidores, prova social).
+- Quando houver dados do que funcionou, dê mais espaço aos formatos, temas e dias que mais engajaram e menos aos fracos, sem repetir posts.
 - Se uma data comemorativa cair perto de um dia, aproveite nesse dia ou no anterior.
 - Legenda pronta para publicar: gancho na primeira linha, texto curto, chamada para ação, até 3 hashtags. Sem promessas falsas nem preços inventados.
 - "idea": briefing curto para o time (o que mostrar na arte ou no vídeo).

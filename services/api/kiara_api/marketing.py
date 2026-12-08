@@ -591,7 +591,8 @@ def _parse_id(value: str) -> UUID:
 
 
 def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask = default_ask, usage=None,
-                            today: Callable[[], date] | None = None, brain: Callable[[str], Ask] | None = None) -> APIRouter:
+                            today: Callable[[], date] | None = None, brain: Callable[[str], Ask] | None = None,
+                            learned: Callable[[str, str], Awaitable[str]] | None = None) -> APIRouter:
     router = APIRouter(prefix="/v1/marketing", tags=["marketing"])
     now = today or (lambda: datetime.now(BRASILIA).date())
 
@@ -648,7 +649,9 @@ def create_marketing_router(repository: MarketingRepository | None, *, ask: Ask 
         commemorations = commemorative_dates(first.year, first.month)
         if usage:
             await usage.consume(context, "ai_messages", plan_cost(len(days)))
-        conversation = plan_prompt(info["client"], info["agency"], days, body.channels, body.focus, commemorations, info["existing"])
+        lessons = await learned(context.organization_id, client_id) if learned else ""
+        conversation = plan_prompt(info["client"], info["agency"], days, body.channels, body.focus, commemorations, info["existing"],
+                                   lessons)
         posts = parse_plan(await (brain(context.organization_id) if brain else ask)(conversation), days, body.channels)
         if not posts:
             raise ApiError(502, "plan_unavailable", "A Kiara não conseguiu montar o calendário agora. Tente de novo em instantes.")

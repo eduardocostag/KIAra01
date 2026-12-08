@@ -17,6 +17,7 @@ import { PushToggle } from "@/components/marketing/push-toggle"
 import { CaptionButton, PublishingSection, PublishStatusPill, type PublishForm } from "@/components/marketing/publishing-panel"
 import { AutomationPanel } from "@/components/marketing/client-automation"
 import { MonthPackDialog } from "@/components/marketing/month-pack"
+import { InsightsCard } from "@/components/marketing/insights-card"
 import {
   addDays, CHANNELS, DELIVERABLE_KIND, DELIVERABLE_STATUS, formatDate, fromLocalInput, isLate, toLocalInput,
   monthGrid, monthLabel, shiftMonth, todayIso,
@@ -137,6 +138,7 @@ function Overview({ data, brand, onOpen, onPlan }: { data: MarketingData; brand:
       <Metric icon={Send} label="Prontos para postar" value={String(ready.length)} hint="esperando você postar" tone={ready.length ? "warn" : undefined} />
       <Metric icon={AlertTriangle} label="Atrasados" value={String(late.length)} hint={`${week.length} nos próximos 7 dias`} tone={late.length ? "bad" : undefined} />
     </div>
+    <InsightsCard clientId={brand.id} />
     <PushToggle />
     {ready.length ? <section className="rounded-2xl border border-fuchsia-400/30 bg-fuchsia-400/5 p-4">
       <h2 className="text-sm font-semibold">Prontos para postar agora ({ready.length})</h2>

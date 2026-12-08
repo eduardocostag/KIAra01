@@ -507,6 +507,11 @@ class PublishingService:
         meta = self._client(credentials) if credentials else None
         status, result, error = await asyncio.to_thread(advance_post, meta, dict(item), dict(item), tiktok)
         await self._set(organization_id, deliverable_id, status, result, error)
+        if status == "published" and meta is not None:
+            from .marketing_insights import queue_insights  # its first numbers a few hours after it goes out
+
+            async with self._postgres._transaction(organization_id) as connection:
+                await queue_insights(connection, org, item["client_id"], datetime.now(UTC) + timedelta(hours=3))
         if status == "failed":
             await self._warn(organization_id, item, "A publicação falhou",
                              f"{item.get('client_name') or 'Cliente'}: {item['title']}. Dá para postar pelo celular em um toque.")

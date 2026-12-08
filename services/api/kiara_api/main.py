@@ -492,23 +492,43 @@ def create_app(
                            if config.integration_encryption_key else None)
         marketing_brain = MarketingBrain(marketing_vault)  # Muse when the agency connected it, Kiara's chain otherwise
         marketing_repository = MarketingRepository(growth_db)
-        app.include_router(create_marketing_router(marketing_repository, usage=usage_service, brain=marketing_brain.for_org))
+        push_service = PushService(growth_db)
+        app.include_router(create_push_router(push_service))
+        from .marketing_insights import InsightsService, create_insights_router
+        from .marketing_meta_ads import MetaAdsService, create_meta_ads_router
+
+        insights_service = InsightsService(growth_db, marketing_vault)
+        meta_ads_service = MetaAdsService(growth_db, marketing_vault, insights_service, push=push_service)
+
+        async def social_results(organization_id, client_id, first, last):
+            # The month's real numbers from Meta (posts, followers) plus the WhatsApp ads, for the report.
+            found = await insights_service.month_results(organization_id, client_id, first, last) or {}
+            ads = await meta_ads_service.month_results(organization_id, client_id, first, last)
+            if ads:
+                found["meta_ads"] = ads
+            return found or None
+
+        app.include_router(create_insights_router(insights_service))
+        app.include_router(create_meta_ads_router(meta_ads_service))
+        app.include_router(create_marketing_router(marketing_repository, usage=usage_service, brain=marketing_brain.for_org,
+                                                   learned=insights_service.learned))
         report_repository = ReportRepository(marketing_repository)
         ads_service = AdsService(growth_db, marketing_vault)
         app.include_router(create_marketing_reports_router(report_repository, usage=usage_service, brain=marketing_brain.for_org,
-                                                           ads_results=ads_service.month_results))
-        push_service = PushService(growth_db)
-        app.include_router(create_push_router(push_service))
+                                                           ads_results=ads_service.month_results, social_results=social_results))
         publishing_service = PublishingService(growth_db, marketing_vault, push=push_service)
         app.include_router(create_publishing_router(publishing_service))
         app.include_router(create_ads_router(ads_service))
         app.include_router(create_marketing_ai_router(marketing_brain))
         autopilot_service = AutopilotService(growth_db, report_repository, brain=marketing_brain.for_org,
-                                             ads_results=ads_service.month_results)
+                                             ads_results=ads_service.month_results, learned=insights_service.learned,
+                                             social_results=social_results)
         app.include_router(create_autopilot_router(autopilot_service, usage=usage_service))
         minute_ticks["marketing"] = publishing_service.tick
         minute_ticks["marketing_autopilot"] = autopilot_service.tick
         minute_ticks["marketing_ads"] = ads_service.tick
+        minute_ticks["marketing_insights"] = insights_service.tick
+        minute_ticks["marketing_meta_ads"] = meta_ads_service.tick
         marketing_public = create_marketing_public_router(marketing_repository)
         add_public_report_routes(marketing_public, report_repository)
         app.include_router(marketing_public)

@@ -1,0 +1,99 @@
+"""Rules of the learning marketing and the WhatsApp ads (no database, Meta faked)."""
+from datetime import UTC, date, datetime
+
+import pytest
+
+from kiara_api.marketing_calendar import plan_prompt
+from kiara_api.marketing_insights import instagram_numbers, lessons
+from kiara_api.marketing_meta_ads import AdsError, boost, conversations_from, lead_contact, should_pause
+from kiara_api.marketing_publishing import MetaClient
+from kiara_api.marketing_reports import Results, merge_social
+from kiara_api.whatsapp_cloud import GraphError, ad_referral, cloud_messages
+
+
+def test_pause_only_after_enough_spend():
+    assert should_pause(2000, 0, 1500) == ""                    # R$ 20 spent: too early to judge
+    assert "sem nenhuma conversa" in should_pause(3000, 0, 1500)
+    assert "acima do seu limite" in should_pause(4000, 2, 1500)  # R$ 20 per conversation
+    assert should_pause(6000, 10, 1500) == ""                    # R$ 6 per conversation
+
+
+def test_conversations_and_lead_contact():
+    actions = [{"action_type": "link_click", "value": "30"},
+               {"action_type": "onsite_conversion.messaging_conversation_started_7d", "value": "7"}]
+    assert conversations_from(actions) == 7 and conversations_from(None) == 0
+    contact = lead_contact([{"name": "full_name", "values": ["Ana Lima"]}, {"name": "phone_number", "values": ["(41) 99876-5432"]},
+                            {"name": "email", "values": ["Ana@Ex.com"]}, {"name": "qual_servico", "values": ["Corte"]}])
+    assert contact == {"name": "Ana Lima", "phone": "5541998765432", "email": "ana@ex.com", "answers": "qual_servico: Corte"}
+    assert lead_contact([{"name": "telefone_whatsapp", "values": ["+55 11 98888-7777"]}])["phone"] == "5511988887777"
+
+
+def test_whatsapp_message_from_an_ad_carries_the_ad():
+    payload = {"object": "whatsapp_business_account", "entry": [{"changes": [{"field": "messages", "value": {
+        "metadata": {"phone_number_id": "123"}, "contacts": [{"wa_id": "5541900000000", "profile": {"name": "João"}}],
+        "messages": [{"from": "5541900000000", "id": "wamid.1", "type": "text", "timestamp": "1765000000", "text": {"body": "Oi"},
+                      "referral": {"source_type": "ad", "source_id": "120200", "headline": "Bolos", "ctwa_clid": "x"}}]}}]}]}
+    message = cloud_messages(payload, "123")[0]
+    assert message["metadata"]["ad"]["source_id"] == "120200" and message["metadata"]["ad"]["headline"] == "Bolos"
+    assert ad_referral({"source_type": "post", "source_id": "1"}) is None and ad_referral({"source_type": "ad", "source_id": "x"}) is None
+
+
+def test_report_is_filled_with_real_numbers_without_overwriting_typed_ones():
+    social = {"reach": 12400, "interactions": 830, "followers": 1250, "followers_gained": 48,
+              "best": [{"title": "Bolo de pote", "reach": 5000, "interactions": 400}],
+              "meta_ads": {"spend_cents": 15000, "conversations": 23, "sales": 3}}
+    merged = merge_social(Results(engagement="3,2%"), social)
+    assert merged.reach == "12.400 pessoas" and merged.followers == "+48 (total 1.250)" and merged.engagement == "3,2%"
+    assert merged.ad_spend == "R$ 150,00" and merged.leads.startswith("23 conversas") and merged.sales.startswith("3 vendas")
+    assert "Bolo de pote" in merged.other
+    assert merge_social(Results(), None) == Results()
+
+
+def test_lessons_need_data_and_name_what_worked():
+    def post(title, kind, reach, interactions, saves=0, day=1, hour=10):
+        return {"title": title, "kind": kind, "reach": reach, "interactions": interactions, "saves": saves,
+                "published_at": datetime(2026, 12, day, hour + 3, tzinfo=UTC)}
+    assert lessons([post("A", "post", 100, 5)]) == ""
+    text = lessons([post("Bastidores da fornada", "reels", 3000, 400, saves=40, day=1), post("Promoção", "post", 500, 10, day=2, hour=19),
+                    post("Receita", "reels", 2000, 250, day=3), post("Equipe", "post", 400, 8, day=4, hour=15),
+                    post("Cliente feliz", "campaign", 900, 60, day=5)])
+    assert "Formato que mais engajou: Reels" in text and "Bastidores da fornada" in text and "mais salvo" in text
+    prompt = plan_prompt({"name": "Padaria"}, "", [date(2027, 1, 4)], ["instagram"], "", [], [], text)[1]["content"]
+    assert "O que funcionou nas redes da empresa" in prompt and "Bastidores da fornada" in prompt
+    assert "O que funcionou" not in plan_prompt({"name": "Padaria"}, "", [date(2027, 1, 4)], ["instagram"], "", [], [])[1]["content"]
+
+
+def test_instagram_numbers_fall_back_to_basic_metrics_and_counters():
+    asked = []
+
+    def graph(method, path, **kwargs):
+        metric = (kwargs.get("params") or {}).get("metric", "")
+        asked.append(metric or (kwargs.get("params") or {}).get("fields"))
+        if "views" in metric:
+            raise GraphError(400, 100, "metric views is not supported")
+        if metric:
+            raise GraphError(400, 100, "no insights for album")
+        return {"like_count": 12, "comments_count": 3}
+
+    numbers = instagram_numbers(MetaClient("t", graph=graph), "1790")
+    assert numbers["likes"] == 12 and numbers["interactions"] == 15 and len(asked) == 3
+
+
+def test_failed_ad_creation_removes_what_was_created():
+    calls = []
+
+    def graph(method, path, **kwargs):
+        calls.append((method, path, kwargs.get("body")))
+        if path.endswith("/campaigns"):
+            return {"id": "1"}
+        if path.endswith("/adsets"):
+            return {"id": "2"}
+        if path.endswith("/adcreatives"):
+            raise GraphError(400, 100, "Página sem WhatsApp")
+        return {"success": True}
+
+    with pytest.raises(AdsError):
+        boost(MetaClient("t", graph=graph), ad_account="555", page_id="777", ig_user_id="17841", ig_media_id="1790", title="Bolo",
+              daily_budget_cents=2000, days=7, latitude=-25.4, longitude=-49.2, radius_km=5, now=datetime(2026, 12, 7, tzinfo=UTC))
+    assert calls[-1] == ("POST", "1", {"status": "DELETED"})
+    assert calls[0][2]["status"] == "PAUSED" and calls[1][2]["status"] == "PAUSED"  # nothing ever spent while half-built

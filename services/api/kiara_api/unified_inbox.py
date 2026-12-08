@@ -126,6 +126,12 @@ async def ingest_message(connection, organization_id: str, *, channel: str, iden
            VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
         (org, thread["id"], direction, provider_id, text[:10000], occurred_at),
     )).fetchone()
+    ad = (metadata or {}).get("ad")
+    if isinstance(ad, dict) and str(ad.get("source_id") or "").isdigit():
+        # First ad wins: the contact stays credited to the ad that brought it.
+        await connection.execute(
+            """UPDATE consumers SET attributes=jsonb_set(attributes,'{ad}',%s::jsonb),updated_at=now()
+               WHERE organization_id=%s AND id=%s AND NOT (attributes ? 'ad')""", (json.dumps(ad), org, consumer_id))
     if inserted:
         await refresh_qualification(connection, org, thread["id"], consumer_id)
         if direction == "inbound":

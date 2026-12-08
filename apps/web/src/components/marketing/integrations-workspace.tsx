@@ -95,7 +95,7 @@ function MetaCard() {
         <>No <A href="https://business.facebook.com/settings">Gerenciador de Negócios</A> da empresa, em Contas → Páginas e Contas do Instagram, confira se a Página e o Instagram da empresa estão lá. O Instagram precisa ser conta Profissional ligada à Página.</>,
         <>Em <A href="https://developers.facebook.com/apps">Meta for Developers</A>, crie um app do tipo <b>Empresa</b> ligado ao seu negócio (é da sua empresa; a Kiara não tem app próprio).</>,
         <>De volta ao Gerenciador, em Usuários → <b>Usuários do sistema</b>, crie um usuário Administrador e use “Atribuir ativos” para dar controle total das Páginas, dos Instagrams e do app.</>,
-        <>Clique em <b>Gerar novo token</b>, escolha o app, validade <b>Nunca expira</b> e marque: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish e business_management.</>,
+        <>Clique em <b>Gerar novo token</b>, escolha o app, validade <b>Nunca expira</b> e marque: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights e business_management. Para anúncios no WhatsApp, marque também ads_management, ads_read, pages_manage_ads e leads_retrieval.</>,
         <>Cole o token abaixo. A Chave Secreta do app (Configurações → Básico) é opcional e deixa as chamadas mais seguras.</>,
       ]} />
       <form onSubmit={connect} className="grid gap-3 sm:grid-cols-2">

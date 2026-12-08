@@ -318,17 +318,60 @@ def merge_ads(results: Results, ads: dict[str, Any] | None) -> Results:
     return Results.model_validate(data)
 
 
+def _number(value: int) -> str:
+    return f"{value:,}".replace(",", ".")
+
+
+def merge_social(results: Results, social: dict[str, Any] | None) -> Results:
+    """Numbers read from Meta (posts, followers, WhatsApp ads) fill what the owner left blank; what was typed always wins."""
+    if not social:
+        return results
+    data = results.model_dump()
+    if not data["reach"] and social.get("reach"):
+        data["reach"] = f"{_number(social['reach'])} pessoas"[:60]
+    gained = social.get("followers_gained")
+    if not data["followers"] and gained is not None:
+        data["followers"] = (f"+{_number(gained)}" if gained >= 0 else f"-{_number(-gained)}") + (
+            f" (total {_number(social['followers'])})" if social.get("followers") else "")
+    if not data["engagement"] and social.get("interactions"):
+        data["engagement"] = f"{_number(social['interactions'])} interações"[:60]
+    ads = social.get("meta_ads") or {}
+    if ads.get("spend_cents"):
+        spend = "R$ " + f"{ads['spend_cents'] / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        if not data["ad_spend"]:
+            data["ad_spend"] = spend[:60]
+        if not data["leads"] and ads.get("conversations"):
+            data["leads"] = f"{_number(ads['conversations'])} conversas no WhatsApp pelos anúncios"[:60]
+        if not data["sales"] and ads.get("sales"):
+            data["sales"] = f"{_number(ads['sales'])} vendas de quem veio dos anúncios"[:60]
+    best = social.get("best") or []
+    if best and "Posts que mais funcionaram" not in data["other"]:
+        line = "Posts que mais funcionaram: " + "; ".join(
+            f"{item['title']} ({_number(item['reach'])} pessoas, {_number(item['interactions'])} interações)" for item in best[:3]) + "."
+        data["other"] = "\n".join(part for part in (data["other"], line) if part)[:1500]
+    return Results.model_validate(data)
+
+
 async def build_report(repository: "ReportRepository", organization_id: str, client_id: UUID, month: str, typed: Results | None,
-                       ask: Ask, today: date, ads_results: AdsResults | None = None) -> dict[str, Any]:
+                       ask: Ask, today: date, ads_results: AdsResults | None = None,
+                       social_results: AdsResults | None = None) -> dict[str, Any]:
     """Numbers of the month + results (typed now, typed before, Google Ads) + the AI text, saved as the month's draft."""
     first, last = month_bounds(month)
     data = await repository.month_data(organization_id, client_id)
     metrics = compute_metrics(data["deliverables"], data["feedback"], first, last, today)
     results = typed or await repository.stored_results(organization_id, client_id, first)
     ads = await ads_results(organization_id, client_id, first, last) if ads_results else None
-    merged = merge_ads(results, ads)
+    social = None
+    if social_results:
+        try:
+            social = await social_results(organization_id, client_id, first, last)
+        except Exception:  # noqa: BLE001 - the report is written even when Meta is unreachable
+            social = None
+    merged = merge_social(merge_ads(results, ads), social)
     if ads:
         metrics = {**metrics, "ads": ads}
+    if social:
+        metrics = {**metrics, "social": social}
     text = parse_report(await ask(report_prompt(data["client"], data["agency"], month_label(first), metrics, merged)))
     if text is None:
         raise ApiError(502, "report_unavailable", "A Kiara não conseguiu escrever o relatório agora. Tente de novo em instantes.")
@@ -338,7 +381,7 @@ async def build_report(repository: "ReportRepository", organization_id: str, cli
 
 def create_marketing_reports_router(repository: ReportRepository | None, *, ask: Ask = default_ask, usage=None,
                                     today: Callable[[], date] | None = None, brain: Callable[[str], Ask] | None = None,
-                                    ads_results: AdsResults | None = None) -> APIRouter:
+                                    ads_results: AdsResults | None = None, social_results: AdsResults | None = None) -> APIRouter:
     router = APIRouter(prefix="/v1/marketing/reports", tags=["marketing"])
     now = today or (lambda: datetime.now(BRASILIA).date())
 
@@ -366,7 +409,7 @@ def create_marketing_reports_router(repository: ReportRepository | None, *, ask:
         if usage:
             await usage.consume(context, "ai_messages")
         saved = await build_report(repo(), context.organization_id, body.client_id, body.month, body.results,
-                                   brain(context.organization_id) if brain else ask, now(), ads_results)
+                                   brain(context.organization_id) if brain else ask, now(), ads_results, social_results)
         return {"report": await repo().get(context.organization_id, saved["id"])}
 
     @router.get("/{report_id}")
