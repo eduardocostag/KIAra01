@@ -49,13 +49,16 @@ function MediaBubble({ kind, label }: { kind: MediaKind; label: string }) {
   </span>
 }
 
-function WhatsAppFooter({ onConnection, isAdmin = false }: { onConnection: () => void; isAdmin?: boolean }) {
+function WhatsAppFooter({ onConnection, isAdmin = false, connected }: { onConnection: () => void; isAdmin?: boolean; connected?: boolean }) {
   return <>
-    <button type="button" onClick={onConnection} className={footerLink}><Cable className="size-4" aria-hidden="true" />Conexão</button>
-    <Link href="/app/atendimento" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Atendimento automático</Link>
-    <Link href="/app/whatsapp/atendimento" className={footerLink}><SlidersHorizontal className="size-4" aria-hidden="true" />Seu negócio e preços</Link>
+    <button type="button" onClick={onConnection} className={cn("mb-2 flex min-h-10 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm font-medium",
+      connected === false ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25" : "border-sidebar-border text-sidebar-foreground/80 hover:bg-sidebar-foreground/5")}>
+      <span className={cn("size-2 rounded-full", connected ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : connected === false ? "bg-amber-400" : "bg-sidebar-foreground/40")} aria-hidden="true" />
+      {connected ? "WhatsApp conectado" : connected === false ? "Conectar WhatsApp" : "Conexão"}
+    </button>
+    <Link href="/app/atendimento" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Respostas automáticas</Link>
     <Link href="/app/whatsapp/automacao" className={footerLink}><Bot className="size-4" aria-hidden="true" />Follow-ups</Link>
-    <Link href="/app/whatsapp/custos" className={footerLink}><PiggyBank className="size-4" aria-hidden="true" />Custos da Meta</Link>
+    <Link href="/app/whatsapp/atendimento" className={footerLink}><SlidersHorizontal className="size-4" aria-hidden="true" />Seu negócio</Link>
     {isAdmin ? <Link href="/app/whatsapp/simulador" className={footerLink}><FlaskConical className="size-4" aria-hidden="true" />Simulador</Link> : null}
   </>
 }
@@ -78,6 +81,7 @@ function ConnectionDialog({ open, onOpenChange, onConnected, isAdmin = false }: 
           <details className="border-t pt-4"><summary className="cursor-pointer text-sm text-muted-foreground">Extensão do Chrome</summary><div className="mt-3"><WhatsAppWebConnectionPanel /></div></details>
         </TabsContent>
       </Tabs> : <WhatsAppOfficialPanel onConnected={onConnected} /> : null}
+      <Link href="/app/whatsapp/custos" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><PiggyBank className="size-4" aria-hidden="true" />Quanto a Meta cobra e quanto você economiza</Link>
     </DialogContent>
   </Dialog>
 }
@@ -194,7 +198,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
   return <ImmersiveShell
     label="Conversas do WhatsApp"
     sidebar={sidebar}
-    footer={<WhatsAppFooter isAdmin={isAdmin} onConnection={() => setConnectionOpen(true)} />}
+    footer={<WhatsAppFooter isAdmin={isAdmin} connected={official || canSend} onConnection={() => setConnectionOpen(true)} />}
     topBar={active ? <>
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">{initials(active.name)}</span>
       <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{active.name}</p><p className="truncate text-xs text-muted-foreground">{channelLabels[active.channel] ?? active.channel} · {active.handle}</p></div>

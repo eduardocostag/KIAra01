@@ -56,15 +56,15 @@ export const guides: Record<string, ModuleGuide> = {
     steps: [
       {
         icon: "Cable", title: "1. Conectar o WhatsApp oficial", text: "Pela API oficial da Meta, na sua própria conta: sem risco de bloqueio.",
-        points: ["Abra Conexão: cada passo tem um botão que leva direto à página certa da Meta (app, número, pagamento e token).",
+        points: ["Toque em Conectar WhatsApp: cada passo tem um botão que leva direto à página certa da Meta (app, número, pagamento e token).",
           "No fim, cole 4 dados e a Kiara liga o recebimento das mensagens e ativa o número sozinha.",
-          "A Meta cobra direto de você, por mensagem. Em Custos da Meta você vê quanto pagou e quanto a Kiara economizou."],
+          "A Meta cobra direto de você, por mensagem. Na tela de conexão, em Quanto a Meta cobra, você vê quanto pagou e quanto a Kiara economizou."],
       },
       {
-        icon: "SlidersHorizontal", title: "2. Seu negócio e preços", text: "Diga o seu ramo, serviços, preços, horários e quando chamar uma pessoa.",
+        icon: "SlidersHorizontal", title: "2. Seu negócio", text: "Diga o seu ramo, serviços, preços, horários e quando chamar uma pessoa.",
         points: ["Escolha o seu nicho: a Kiara já sabe as perguntas certas e completa o que faltar.",
           "Tudo o que você escrever aqui vale para as respostas da IA."],
-        action: { label: "Seu negócio e preços", href: "/app/whatsapp/atendimento" },
+        action: { label: "Seu negócio", href: "/app/whatsapp/atendimento" },
       },
       {
         icon: "Workflow", title: "3. IA que responde", text: "Em Follow-ups você liga a IA e escolhe como ela trabalha.",
@@ -80,7 +80,7 @@ export const guides: Record<string, ModuleGuide> = {
         action: { label: "Ver conversas", href: "/app/whatsapp" },
       },
     ],
-    start: { label: "Seu negócio e preços", href: "/app/whatsapp/atendimento" },
+    start: { label: "Seu negócio", href: "/app/whatsapp/atendimento" },
   },
   automation: {
     id: "automation", module: "KIARA WhatsApp", title: "Como funciona o atendimento automático",

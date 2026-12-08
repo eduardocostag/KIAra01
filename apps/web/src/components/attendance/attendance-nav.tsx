@@ -22,8 +22,8 @@ export function AttendanceNav({ onNavigate }: { hasWhatsApp?: boolean; onNavigat
     { href: "/app/atendimento#filas", label: "Filas e horários", icon: Clock3, active: home && hash === "#filas" },
   ]
   const link = "flex min-h-11 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-colors"
-  return <nav aria-label="Atendimento automático" className="space-y-1">
-    <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-400/15 bg-emerald-400/5 px-3 py-3 text-sm font-semibold text-emerald-300"><MessageCircle className="size-4" aria-hidden="true" />Atendimento automático</div>
+  return <nav aria-label="Respostas automáticas" className="space-y-1">
+    <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-400/15 bg-emerald-400/5 px-3 py-3 text-sm font-semibold text-emerald-300"><MessageCircle className="size-4" aria-hidden="true" />Respostas automáticas</div>
     {items.map(({ href, label, icon: Icon, active }) => <Link key={href} href={href} onClick={onNavigate} aria-current={active ? "page" : undefined}
       className={cn(link, active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/65 hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground")}>
       <Icon className="size-[18px]" aria-hidden="true" />{label}

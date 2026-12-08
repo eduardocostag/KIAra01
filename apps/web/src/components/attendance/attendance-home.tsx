@@ -24,8 +24,8 @@ function subscribe(listener: () => void) {
 export function AttendanceHome({ hasWhatsApp = true }: { hasWhatsApp?: boolean }) {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "")
   const tab: Tab = hash === "#atendimentos" ? "atendimentos" : hash === "#filas" ? "filas" : "fluxos"
-  const title = { fluxos: "Atendimento automático", atendimentos: "Em andamento", filas: "Filas e horários" }[tab]
-  return <ImmersiveShell label="Atendimento automático" sidebar={(close) => <AttendanceNav onNavigate={close} />}
+  const title = { fluxos: "Respostas automáticas", atendimentos: "Em andamento", filas: "Filas e horários" }[tab]
+  return <ImmersiveShell label="Respostas automáticas" sidebar={(close) => <AttendanceNav onNavigate={close} />}
     topBar={<><Headset className="size-4 shrink-0 text-emerald-300" aria-hidden="true" /><h1 className="truncate text-sm font-semibold">{title}</h1></>}>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">

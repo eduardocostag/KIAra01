@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { AttendanceHome } from "@/components/attendance/attendance-home"
 import { requireWorkspace } from "@/lib/auth"
 
-export const metadata = { title: "Atendimento automático · Kiara" }
+export const metadata = { title: "Respostas automáticas · Kiara" }
 
 export default async function AttendancePage() {
   const { modules } = await requireWorkspace()
