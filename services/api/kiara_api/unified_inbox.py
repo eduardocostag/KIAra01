@@ -7,7 +7,7 @@ import http.client
 import json
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
@@ -152,6 +152,14 @@ class InboxReply(BaseModel):
 class AutomationChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool
+
+
+class TriageChange(BaseModel):
+    """Organize a conversation (kept only in Kiara, nothing reaches WhatsApp): resolved or snoozed until a moment.
+    Both lift as soon as the customer writes again."""
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["resolve", "snooze", "reopen"]
+    until: datetime | None = None
 
 
 class OutboxCompletion(BaseModel):
@@ -341,6 +349,26 @@ class UnifiedInboxRepository:
             await self._automation(connection, org, thread, enabled=enabled)
         return {"automation_enabled": enabled, "handoff": not enabled}
 
+    async def triage(self, organization_id: str, thread_id: str, change: TriageChange):
+        now = datetime.now(UTC)
+        if change.action == "snooze":
+            until = change.until.astimezone(UTC) if change.until and change.until.tzinfo else None
+            if until is None or until <= now or until > now + timedelta(days=90):
+                raise ApiError(422, "snooze_invalid", "Escolha quando a conversa volta (até 90 dias).")
+            triage = {"snoozed_until": until.isoformat(), "snoozed_at": now.isoformat()}
+        elif change.action == "resolve":
+            triage = {"handled_at": now.isoformat()}
+        else:
+            triage = {}
+        async with self.postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                """UPDATE conversation_threads SET metadata=jsonb_set(COALESCE(metadata,'{}'::jsonb),'{triage}',%s::jsonb),updated_at=now()
+                   WHERE organization_id=%s AND id=%s RETURNING id""",
+                (json.dumps(triage), _uuid("organization", organization_id), _uuid("thread", thread_id)))).fetchone()
+        if not row:
+            raise ApiError(404, "thread_not_found", "Conversa não encontrada.")
+        return {"triage": triage}
+
     async def next_outbound(self, organization_id: str):
         org = _uuid("organization", organization_id)
         async with self.postgres._transaction(organization_id) as connection:
@@ -393,6 +421,11 @@ def create_unified_inbox_router(repository: UnifiedInboxRepository):
     async def automation(thread_id: str, payload: AutomationChange, context: Annotated[RequestContext, Depends(authenticated_context)]):
         writable(context, sending=payload.enabled)
         return await repository.automation(context.organization_id, thread_id, payload.enabled)
+
+    @router.patch("/v1/inbox/threads/{thread_id}/triage")
+    async def triage(thread_id: str, payload: TriageChange, context: Annotated[RequestContext, Depends(authenticated_context)]):
+        writable(context)
+        return await repository.triage(context.organization_id, thread_id, payload)
 
     @router.get("/v1/whatsapp-web/outbox/next")
     async def next_outbound(context: Annotated[RequestContext, Depends(authenticated_context)]):

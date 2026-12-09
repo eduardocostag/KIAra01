@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowUp, Bot, Cable, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
+import { AlarmClock, ArrowLeft, ArrowUp, Bot, Cable, CheckCheck, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { ConversationConstellation } from "@/components/app-shell/conversation-constellation"
 import { WhatsAppConnectionPanel, WhatsAppWebConnectionPanel, syncWhatsAppConversations } from "@/components/app-shell/whatsapp-gateway-workspace"
@@ -15,6 +15,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { channelLabels, deliveryLabels, sendOutcome, temperatureLabels, type InboxConversationDTO } from "@/lib/api/inbox-contract"
 import { dayLabel, differentDay, listTime, mediaOf, type MediaKind } from "@/lib/inbox-format"
 import { cn } from "@/lib/utils"
+import { matchesView, snoozeOptions, triageState, type TriageView } from "@/lib/inbox-triage"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 // Soft tint over the conversation that follows the contact's commercial temperature.
 const moodColor: Record<string, string> = { hot: "rgb(244 63 94 / .10)", warm: "rgb(251 191 36 / .08)", cold: "rgb(56 189 248 / .07)" }
@@ -90,6 +92,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
   const router = useRouter()
   const [selected, setSelected] = useState(initialId || [...conversations].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))[0]?.id || "")
   const [query, setQuery] = useState("")
+  const [view, setView] = useState<TriageView>("all")
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -103,7 +106,13 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
   const needle = query.trim().toLowerCase()
   // Newest conversation first, by the time of its last message (not the time it was synced).
   const ordered = [...conversations].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))
-  const visible = ordered.filter((item) => !needle || `${item.name} ${item.handle} ${item.excerpt}`.toLowerCase().includes(needle))
+  const states = new Map(ordered.map((item) => [item.id, triageState(item)]))
+  const counts = { waiting: 0, snoozed: 0, resolved: 0 }
+  for (const state of states.values()) if (state !== "open") counts[state] += 1
+  // The search also looks inside the messages; with a search, every conversation counts (resolved or snoozed too).
+  const visible = ordered.filter((item) => needle
+    ? `${item.name} ${item.handle} ${item.messages.map((message) => message.text).join(" ")}`.toLowerCase().includes(needle)
+    : matchesView(states.get(item.id) ?? "open", view))
   const active = conversations.find((item) => item.id === selected) ?? visible[0]
   const activeId = active?.id
   const activeUnread = active?.unread ?? 0
@@ -147,6 +156,20 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
     return () => controller.abort()
   }, [activeId, activeUnread, router])
 
+  async function triage(action: "resolve" | "snooze" | "reopen", until?: Date) {
+    if (!active || busy) return
+    setBusy(true); setError(""); setNotice("")
+    try {
+      const response = await fetch(`/api/inbox/${encodeURIComponent(active.id)}/triage`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, until: until?.toISOString() }), signal: AbortSignal.timeout(20_000) })
+      const body = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(body?.error?.message || "Não foi possível concluir a ação.")
+      setNotice(action === "resolve" ? "Conversa resolvida. Ela volta se o cliente escrever de novo." : action === "snooze" ? `Conversa adiada até ${until?.toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}. Volta antes se o cliente escrever.` : "Conversa reaberta.")
+      router.refresh()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível concluir a ação.")
+    } finally { setBusy(false) }
+  }
+
   async function action(kind: "messages" | "automation") {
     if (!active || busy || !canSend || (kind === "messages" && uncertain[active.id])) return
     const text = draft.trim()
@@ -180,8 +203,15 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
   const sidebar = (close: () => void): ReactNode => <div className="space-y-3">
     <div className="relative px-1">
       <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-sidebar-foreground/50" aria-hidden="true" />
-      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar conversa" aria-label="Buscar conversas" className="h-9 w-full rounded-lg bg-sidebar-foreground/5 pl-8 pr-2 text-sm outline-none placeholder:text-sidebar-foreground/45 focus-visible:ring-2 focus-visible:ring-sidebar-ring" />
+      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" className="h-9 w-full rounded-lg bg-sidebar-foreground/5 pl-8 pr-2 text-sm outline-none placeholder:text-sidebar-foreground/45 focus-visible:ring-2 focus-visible:ring-sidebar-ring" />
     </div>
+    {needle ? null : <div className="flex flex-wrap gap-1 px-1" role="group" aria-label="Organizar conversas">
+      {([["all", "Todas", 0], ["waiting", "Sem resposta", counts.waiting], ["snoozed", "Adiadas", counts.snoozed], ["resolved", "Resolvidas", counts.resolved]] as const).map(([key, label, count]) =>
+        key !== "all" && key !== "waiting" && !count ? null : <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
+          className={cn("rounded-full px-2.5 py-1 text-xs", view === key ? "bg-sidebar-foreground/15 font-medium" : "text-sidebar-foreground/60 hover:bg-sidebar-foreground/5")}>
+          {label}{count ? <span className={cn("ml-1", key === "waiting" && "text-emerald-400")}>{count}</span> : null}
+        </button>)}
+    </div>}
     {visible.length ? <ul className="space-y-0.5" aria-label="Conversas">{visible.map((item) => <li key={item.id}>
       <button type="button" aria-current={item.id === active?.id ? "true" : undefined} onClick={() => { setSelected(item.id); setError(""); setNotice(""); close() }}
         className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-sidebar-foreground/5", item.id === active?.id && "bg-sidebar-foreground/10")}>
@@ -191,7 +221,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
           <span className="flex items-center gap-2"><Excerpt text={item.excerpt} mine={item.messages.at(-1)?.from === "operator"} />{item.unread > 0 ? <span className="ml-auto grid min-w-5 shrink-0 place-items-center rounded-full bg-emerald-500 px-1.5 text-[10px] font-semibold text-white">{item.unread}</span> : null}</span>
         </span>
       </button>
-    </li>)}</ul> : <p className="px-2 text-xs text-sidebar-foreground/50">{conversations.length ? "Nenhuma conversa com essa busca." : "As conversas do WhatsApp aparecem aqui."}</p>}
+    </li>)}</ul> : <p className="px-2 text-xs text-sidebar-foreground/50">{!conversations.length ? "As conversas do WhatsApp aparecem aqui." : needle ? "Nenhuma conversa com essa busca." : view === "waiting" ? "Nenhum cliente esperando resposta." : "Nenhuma conversa aqui."}</p>}
   </div>
 
   return <ImmersiveShell
@@ -202,6 +232,15 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">{initials(active.name)}</span>
       <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{active.name}</p><p className="truncate text-xs text-muted-foreground">{channelLabels[active.channel] ?? active.channel} · {active.handle}</p></div>
       <Button type="button" size="sm" variant="outline" disabled={busy || !canSend} onClick={() => void action("automation")}>{active.automationEnabled ? <Hand /> : <Bot />}<span className="hidden sm:inline">{active.automationEnabled ? "Assumir conversa" : "Retomar IA"}</span></Button>
+      {states.get(active.id) === "resolved" || states.get(active.id) === "snoozed"
+        ? <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void triage("reopen")}>Reabrir</Button>
+        : <>
+          <Button type="button" size="icon" variant="ghost" disabled={busy} aria-label="Resolver conversa" title="Resolver" onClick={() => void triage("resolve")}><CheckCheck /></Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button type="button" size="icon" variant="ghost" disabled={busy} aria-label="Adiar conversa" title="Adiar"><AlarmClock /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{snoozeOptions().map((option) => <DropdownMenuItem key={option.label} onSelect={() => void triage("snooze", option.until)}>{option.label}</DropdownMenuItem>)}</DropdownMenuContent>
+          </DropdownMenu>
+        </>}
       <Button type="button" variant="ghost" size="icon" aria-label="Constelação de conversas" title="Constelação de conversas" onClick={() => setSkyOpen(true)}><Sparkles /></Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Detalhes do contato" onClick={() => setDetailsOpen(true)}><Info /></Button>
     </> : <><span className="font-medium">WhatsApp</span><Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button></>}

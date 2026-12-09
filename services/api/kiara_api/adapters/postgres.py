@@ -182,7 +182,7 @@ class PostgresRepository:
         async with self._transaction(organization_id) as connection:
             rows = await (await connection.execute(
                 """SELECT t.id, t.channel, t.status, t.updated_at, t.last_message_at, t.automation_enabled,t.handoff,
-                          c.id consumer_id,c.attributes,c.display_name, c.instagram_username,
+                          c.id consumer_id,c.attributes,c.display_name, c.instagram_username, t.metadata->'triage' triage,
                           (SELECT count(*) FROM messages m WHERE m.organization_id=t.organization_id
                            AND m.thread_id=t.id AND m.direction='inbound' AND (t.last_read_at IS NULL OR m.sent_at>t.last_read_at)) unread_count
                    FROM conversation_threads t JOIN consumers c
@@ -197,7 +197,7 @@ class PostgresRepository:
         async with self._transaction(organization_id) as connection:
             row = await (await connection.execute(
                 """SELECT t.id, t.channel, t.status, t.updated_at,t.last_message_at,t.automation_enabled,t.handoff,
-                          c.id consumer_id,c.attributes,c.display_name, c.instagram_username,
+                          c.id consumer_id,c.attributes,c.display_name, c.instagram_username, t.metadata->'triage' triage,
                           (SELECT count(*) FROM messages m WHERE m.organization_id=t.organization_id
                            AND m.thread_id=t.id AND m.direction='inbound' AND (t.last_read_at IS NULL OR m.sent_at>t.last_read_at)) unread_count
                    FROM conversation_threads t JOIN consumers c
@@ -442,7 +442,7 @@ class PostgresRepository:
             # When the conversation really happened (the inbox orders and shows this, not the sync time).
             "last_message_at": _iso(row.get("last_message_at") or row["updated_at"]),
             "automation_enabled": row.get("automation_enabled", False), "handoff": row.get("handoff", False),
-            "qualification": qualification}
+            "qualification": qualification, "triage": row.get("triage") if isinstance(row.get("triage"), dict) else {}}
 
     def _pipeline(self, row: dict[str, Any]) -> dict[str, Any]:
         hunter = (row.get("attributes") or {}).get("hunter") or {}
