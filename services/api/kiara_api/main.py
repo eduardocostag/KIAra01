@@ -497,6 +497,8 @@ def create_app(
         app.include_router(create_service_requests_router(ServiceRequestRepository(growth_db)))  # bookings, orders, tickets
         from .demo_site import DemoSites, create_demo_site_router
         app.include_router(create_demo_site_router(DemoSites(growth_db, usage=usage_service)))  # site demonstração for leads
+        from .agent import create_agent_router
+        app.include_router(create_agent_router(usage=usage_service))  # "Peça para a Kiara": she does it herself
         marketing_vault = (IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
                            if config.integration_encryption_key else None)
         marketing_brain = MarketingBrain(marketing_vault)  # Muse when the agency connected it, Kiara's chain otherwise

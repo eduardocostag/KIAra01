@@ -1,0 +1,66 @@
+"""Peça para a Kiara: she plans, calls the API's own routes as the person, and holds outside-reaching actions."""
+import json
+import re
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from kiara_api import agent
+from kiara_api.agent import compact, filtered, parse_plan
+from kiara_api.http.context import RequestContext
+from kiara_api.http.dependencies import authenticated_context
+
+from test_attendance_db import OWNER_URL, URL, workspace
+
+
+def test_plan_parsing_filtering_and_compacting():
+    assert parse_plan('ok {"calls":[{"tool":"listar_leads"}],"say":"já vejo"} fim') == {"calls": [{"tool": "listar_leads"}], "say": "já vejo"}
+    assert parse_plan("só texto") == {"calls": [], "say": "só texto"}
+    data = {"items": [{"name": "Pizzaria Bella"}, {"name": "Clínica Sorriso"}]}
+    assert filtered(data, ["clinica"]) == {"items": [{"name": "Clínica Sorriso"}]}
+    assert len(compact(list(range(40)))) == 16 and compact({"a": "", "b": None, "c": 1}) == {"c": 1}
+
+
+@pytest.mark.skipif(not URL or "55432" not in URL or "55432" not in OWNER_URL, reason="needs the disposable test database")
+def test_kiara_acts_through_the_api_and_waits_to_confirm_what_reaches_people(monkeypatch):
+    org = workspace()
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        consumer = db.execute("INSERT INTO consumers(organization_id,display_name) VALUES(%s,'Pizzaria Bella') RETURNING id", (org,)).fetchone()[0]
+        entry = str(db.execute("INSERT INTO pipeline_entries(organization_id,consumer_id,stage) VALUES(%s,%s,'new') RETURNING id",
+                               (org, consumer)).fetchone()[0])
+    seen = []
+
+    async def ask(conversation):
+        seen.append(conversation[-1]["content"])
+        if len(seen) == 1:
+            return json.dumps({"calls": [{"tool": "listar_leads", "args": {"filtro": "bella"}}]})
+        if len(seen) == 2:
+            assert entry in conversation[-1]["content"]
+            version = int(re.search(r'"version": (\d+)', conversation[-1]["content"]).group(1))
+            return json.dumps({"calls": [
+                {"tool": "atualizar_lead", "args": {"entry_id": entry, "stage": "contacted", "next_action": "Ligar sexta", "version": version}},
+                {"tool": "responder_conversa", "args": {"thread_id": "abc", "text": "Oi!"}},
+                {"tool": "apagar_tudo", "args": {}}]})
+        return json.dumps({"calls": [], "say": "Movi a Pizzaria Bella para contatado. A mensagem espera sua confirmação."})
+
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setattr(agent, "_default_ask", ask)
+    from kiara_api.main import create_app
+
+    app = create_app()
+    app.dependency_overrides[authenticated_context] = lambda: RequestContext("00000000-0000-4000-8000-000000000001", org, "m", "owner", "c")
+    with TestClient(app) as client:
+        answer = client.post("/v1/agent/ask", json={"message": "passa a pizzaria bella pra contatado e manda um oi"}).json()
+        assert answer["reply"].startswith("Movi a Pizzaria Bella")
+        assert [step["label"] for step in answer["steps"]] == ["Consultei os leads", "Atualizei o lead"]
+        assert all(step["ok"] for step in answer["steps"]), answer["steps"]
+        assert answer["pending"] == [{"tool": "responder_conversa", "args": {"thread_id": "abc", "text": "Oi!"}, "label": "Enviei a mensagem"}]
+        assert "não existe" in seen[2]
+        confirmed = client.post("/v1/agent/confirm", json={"calls": [{"tool": p["tool"], "args": p["args"]} for p in answer["pending"]]}).json()
+        assert confirmed["steps"][0]["ok"] is False  # no such conversation: nothing sent, said plainly
+        assert client.post("/v1/agent/confirm", json={"calls": [{"tool": "apagar_tudo", "args": {}}]}).status_code == 422
+        assert client.post("/v1/agent/ask", json={"message": "oi"}, headers={"x-kiara-agent": "1"}).status_code == 400
+    with psycopg.connect(OWNER_URL) as db:
+        stage, action = db.execute("SELECT stage,next_action FROM pipeline_entries WHERE id=%s", (entry,)).fetchone()
+    assert (stage, action) == ("contacted", "Ligar sexta")

@@ -50,6 +50,7 @@ import { PresencialCapture } from "@/components/app-shell/presencial-capture"
 import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
 import { ServiceRequests, type ServiceRequest } from "@/components/app-shell/service-requests"
 import { DemoSitePage } from "@/components/demo/demo-site-page"
+import { KiaraCommand } from "@/components/app-shell/kiara-command"
 import { EMPTY_SETUP, type Niche } from "@/lib/service-setup"
 
 const previewApprovals: ActionRequest[] = [
@@ -115,6 +116,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
     const setup = view === "empty" ? EMPTY_SETUP : { ...EMPTY_SETUP, niche: "odontologia", services: [{ name: "Avaliação", price: "R$ 100" }, { name: "Clareamento", price: "a partir de R$ 900" }, { name: "Implante", price: "" }], hours: "Seg. a sex., 8h às 18h" }
     return <WhatsAppSectionShell title="Seu negócio e preços" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
   }
+  if (workspace === "kiara-command") return <AppShell><div className="p-8 text-sm text-muted-foreground">Tela de exemplo</div><KiaraCommand /></AppShell>
   if (workspace === "demo-site") return <DemoSitePage site={{ business: "Clínica Sorriso", headline: "Seu sorriso cuidado com atenção e carinho", subheadline: "Odontologia para toda a família no centro de Porto Alegre", about: "A Clínica Sorriso atende Porto Alegre com consultas de rotina, prevenção e tratamentos estéticos. Aqui você é recebido com calma e sai sabendo exatamente o que fazer.", services: [{ name: "Avaliação", description: "Consulta completa para entender o que seu sorriso precisa." }, { name: "Limpeza", description: "Remoção de tártaro e orientação de cuidados em casa." }, { name: "Clareamento", description: "Dentes mais brancos com acompanhamento profissional." }, { name: "Restaurações", description: "Correção de cáries com material da cor do dente." }], highlights: ["Atendimento com hora marcada", "Nota 4,8 no Google", "No centro da cidade"], cta: "Agendar avaliação", whatsapp: "5551988887777", phone: "(51) 98888-7777", address: "Rua dos Andradas, 1200 - Centro, Porto Alegre", city: "Porto Alegre - RS", rating: 4.8, reviews: 230, theme: "saude", seller: "Agência Boa Ideia" }} />
   if (workspace === "registros") {
     const at = new Date().toISOString()
