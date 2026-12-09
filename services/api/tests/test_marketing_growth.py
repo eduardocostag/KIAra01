@@ -157,3 +157,45 @@ def test_site_link_accepts_plain_addresses_only():
     assert site_link("www.bolos.com.br") == "https://www.bolos.com.br"
     assert site_link("http://Bolos.com.br/cardapio") == "https://bolos.com.br/cardapio"
     assert site_link("localhost") == "" and site_link("https://user:pw@x.com") == "" and site_link("") == ""
+
+
+def _ad(title, *, status="active", goal="whatsapp", spend=0, results=0, impressions=0, clicks=0, frequency=0.0, kind="image",
+        leads=0, sales_value=0, daily=2000, ends_at=None, month_spend=0, month_key="2026-12"):
+    return {"title": title, "status": status, "goal": goal, "spend_cents": spend, "results": results, "conversations": results,
+            "impressions": impressions, "clicks": clicks, "frequency": frequency, "preview_kind": kind, "leads": leads,
+            "sales_value_cents": sales_value, "daily_budget_cents": daily, "ends_at": ends_at, "month_spend_cents": month_spend,
+            "month_key": month_key}
+
+
+def test_kiara_reads_the_ads_like_a_traffic_manager():
+    from kiara_api.ads_playbook import learnings
+    ads = [_ad("Promo", spend=8000, results=40, impressions=9000, clicks=200, kind="video", leads=4, sales_value=40000),
+           _ad("Botox", spend=6000, results=10, impressions=8000, clicks=30, frequency=3.4, leads=1)]
+    found = {item["title"] for item in learnings(ads)}
+    assert "“Promo” se pagou 5,0×" in found
+    assert "“Botox” está cansando" in found
+    assert "Pouca gente clica em “Botox”" in found
+    assert "Vídeo curto vence foto" in found
+    assert "Os anúncios trazem conversa, mas poucas viram lead" in found
+    assert learnings([_ad("Novo", spend=300, results=1, impressions=200)])[0]["title"] == "A Meta ainda está aprendendo"
+    assert learnings([]) == []
+
+
+def test_new_ad_must_fit_in_the_month_budget():
+    from kiara_api.marketing_meta_ads import over_budget
+    now = datetime(2026, 12, 20, 12, tzinfo=UTC)
+    running = [_ad("Promo", daily=2000, ends_at="2026-12-25T12:00:00+00:00", month_spend=30000)]
+    assert over_budget(running, 0, 5000, 7, now) == ""  # no budget set: nothing to enforce
+    assert over_budget(running, 60000, 2000, 7, now) == ""  # 300 spent + 100 committed + 140 new <= 600
+    message = over_budget(running, 50000, 2000, 7, now)
+    assert "sobram R$ 100,00" in message and "R$ 500,00" in message
+
+
+def test_month_pacing_and_next_steps():
+    from kiara_api.ads_playbook import pacing, plan
+    month = pacing(60000, 10000, 0, date(2026, 12, 20))
+    assert month["pace"] == "abaixo do ritmo" and month["left_cents"] == 50000 and month["days_left"] == 12
+    assert pacing(60000, 50000, 0, date(2026, 12, 10))["pace"] == "acima do ritmo"
+    steps = [step["title"] for step in plan([], {"radius_km": 30}, pacing(0, 0, 0, date(2026, 12, 1)), has_site=False)]
+    assert steps[:2] == ["Defina a verba do mês", "Comece pelo post que mais engajou"]
+    assert "Reduza o raio" in steps

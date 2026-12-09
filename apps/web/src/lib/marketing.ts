@@ -262,18 +262,26 @@ export type MetaAd = {
   daily_budget_cents: number; days: number; radius_km: number; spend_cents: number; impressions: number; reach: number; clicks: number
   conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number
   goal: MetaAdGoal; results: number; cost_per_result_cents: number | null
+  sales_value_cents?: number; frequency?: number; month_spend_cents?: number
   paused_reason: string; error: string; starts_at: string | null; ends_at: string | null; synced_at: string | null
 }
 export type MetaAdsSettings = {
   radius_km: number | null; daily_budget_cents: number | null; days: number | null; max_cost_per_conversation_cents: number | null
   address: string | null; latitude: number | null; longitude: number | null; goal: MetaAdGoal | null; website: string | null
+  monthly_budget_cents?: number | null
 }
+export type AdsMonth = { budget_cents: number; spent_cents: number; committed_cents: number; left_cents: number | null; days_left: number; pace: string }
+export type AdsEvent = { kind: string; title: string; detail: string; by_kiara: boolean; at: string }
+export type AdsAdvice = { title: string; detail: string; tone?: "good" | "warn" | "info" }
+export type AdLead = { id: string; name: string; phone: string; source: string; ad_title: string; at: string; stage: string; value_cents: number }
 export type MetaAdsPanel = {
   meta_connected: boolean; problem: string; missing_permissions: string[]; page_linked: boolean; instagram_linked: boolean
   ad_account: { id: string; name: string } | null; ad_accounts: { id: string; name: string; currency: string; active: boolean }[]
   settings: MetaAdsSettings
-  totals: { spend_cents: number; conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number; clicks?: number; reach?: number }
+  totals: { spend_cents: number; conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number; clicks?: number; reach?: number
+    sales_value_cents?: number; return_ratio?: number | null }
   ads: MetaAd[]
+  month?: AdsMonth; events?: AdsEvent[]; learnings?: AdsAdvice[]; plan?: AdsAdvice[]
 }
 export const META_AD_STATUS: Record<MetaAdStatus, { label: string; tone: string }> = {
   suggested: { label: "Sugestão", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },

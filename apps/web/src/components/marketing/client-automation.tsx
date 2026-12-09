@@ -231,10 +231,6 @@ function PlanTab({ client, onChanged }: { client: AgencyClient; onChanged: () =>
         <PlanField label="Metas (uma por linha)" value={lines(plan.goals)} onChange={(value) => set("goals", toLines(value).slice(0, 10))} />
         <PlanField label="Indicadores (um por linha)" value={lines(plan.kpis)} onChange={(value) => set("kpis", toLines(value).slice(0, 10))} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <PlanField label="Verba sugerida de anúncios" value={plan.ads_budget} onChange={(value) => set("ads_budget", value)} rows={1} />
-        <PlanField label="Estratégia de anúncios" value={plan.ads_strategy} onChange={(value) => set("ads_strategy", value)} />
-      </div>
       <PlanField label="Próximos 90 dias (um mês por linha)" value={lines(plan.next_90_days)} onChange={(value) => set("next_90_days", toLines(value).slice(0, 6))} />
       <Notice>O piloto automático segue os pilares e o posicionamento deste plano ao montar cada mês.</Notice>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

@@ -41,6 +41,7 @@ import "../(app)/app/(leads-module)/leads/[leadId]/lead-detail.css"
 import "@/components/fx/effects.css"
 import "../(app)/app/reference-surfaces.css"
 import "../(app)/app/orbit-dashboard.css"
+import { AdsPreview } from "./ads-preview"
 import { FxPreview } from "./fx-preview"
 import { LiveTour } from "@/components/tour/live-tour"
 import { AdminConsole } from "@/components/app-shell/admin-console"
@@ -87,6 +88,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
   // KIARA Marketing screens; the browser check intercepts /api/marketing with sample data.
+  if (workspace === "marketing-ads") return <AppShell previewModule="/app/marketing"><AdsPreview /></AppShell>
   if (workspace === "marketing") return <AppShell previewModule="/app/marketing"><MarketingWorkspace view={view === "automation" ? "automation" : "posts"} /></AppShell>
   if (workspace === "marketing-integrations") return <AppShell previewModule="/app/marketing"><IntegrationsWorkspace /></AppShell>
   if (workspace === "marketing-reports") return <AppShell previewModule="/app/marketing">{view ? <ReportEditor reportId={view} /> : <ReportsWorkspace />}</AppShell>

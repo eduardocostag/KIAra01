@@ -10,7 +10,7 @@ const ID = "[0-9a-f-]{36}"
 const ALLOWED: Record<string, RegExp[]> = {
   GET: [/^$/, /^push$/, /^reports$/, new RegExp(`^reports/${ID}$`), /^social$/, /^tiktok$/, /^ai$/, /^ads\/google$/,
     new RegExp(`^clients/${ID}/google-ads/campaigns$`),
-    new RegExp(`^clients/${ID}/(insights|meta-ads)$`)],
+    new RegExp(`^clients/${ID}/(insights|meta-ads|meta-ads/leads)$`)],
   POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`),
     new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/, /^social\/connect$/, /^tiktok\/(authorize|callback)$/, /^media\/upload-url$/,
     new RegExp(`^deliverables/${ID}/publish-now$`), new RegExp(`^deliverables/${ID}/published$`), /^ai\/connect$/, /^ads\/google\/setup$/, /^ads\/google\/callback$/,

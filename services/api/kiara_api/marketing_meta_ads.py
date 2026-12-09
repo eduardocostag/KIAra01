@@ -35,6 +35,7 @@ from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import ads_playbook
 from .adapters.postgres import PostgresRepository, _iso, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
@@ -51,7 +52,8 @@ WHATSAPP_LINK = "https://api.whatsapp.com/send"
 CONVERSATION_ACTIONS = ("onsite_conversion.messaging_conversation_started_7d", "onsite_conversion.total_messaging_connection")
 ADS_PERMISSIONS = ("ads_management", "ads_read", "pages_manage_ads")
 LEADS_PERMISSION = "leads_retrieval"
-DEFAULTS = {"radius_km": 5.0, "daily_budget_cents": 2000, "days": 7, "max_cost_per_conversation_cents": 1500, "goal": "whatsapp"}
+DEFAULTS = {"radius_km": 5.0, "daily_budget_cents": 2000, "days": 7, "max_cost_per_conversation_cents": 1500, "goal": "whatsapp",
+            "monthly_budget_cents": 0}
 # Each goal: campaign objective, ad set optimization and destination, the button, and what counts as a result.
 GOALS: dict[str, dict[str, Any]] = {
     "whatsapp": {"objective": "OUTCOME_ENGAGEMENT", "optimization": "CONVERSATIONS", "destination": "WHATSAPP",
@@ -210,15 +212,25 @@ def ad_numbers(meta: MetaClient, ad_id: str) -> dict[str, Any]:
     try:
         info = meta.call("GET", ad_id, params={"fields": "effective_status,ad_review_feedback"})
         payload = meta.call("GET", f"{ad_id}/insights", params={
-            "fields": "spend,impressions,reach,clicks,inline_link_clicks,actions", "date_preset": "maximum"})
+            "fields": "spend,impressions,reach,frequency,clicks,inline_link_clicks,actions", "date_preset": "maximum"})
+        month = meta.call("GET", f"{ad_id}/insights", params={"fields": "spend", "date_preset": "this_month"})
     except PublishError as error:
         raise _ads_error(error) from None
     row = next(iter(payload.get("data") or []), {}) or {}
+    month_row = next(iter(month.get("data") or []), {}) or {}
     feedback = info.get("ad_review_feedback") if isinstance(info.get("ad_review_feedback"), dict) else {}
     reasons = "; ".join(str(value) for value in (feedback.get("global") or {}).values())[:500] if feedback else ""
     return {"effective_status": str(info.get("effective_status") or ""), "rejection": reasons,
             "spend_cents": _cents(row.get("spend")), "impressions": _int(row.get("impressions")), "reach": _int(row.get("reach")),
-            "clicks": _int(row.get("inline_link_clicks", row.get("clicks"))), "conversations": conversations_from(row.get("actions"))}
+            "clicks": _int(row.get("inline_link_clicks", row.get("clicks"))), "conversations": conversations_from(row.get("actions")),
+            "frequency": _frequency(row.get("frequency")), "month_spend_cents": _cents(month_row.get("spend"))}
+
+
+def _frequency(value: Any) -> float:
+    try:
+        return max(0.0, min(9999.0, round(float(value), 2)))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 STATUS_FROM_META = {"ACTIVE": "active", "PAUSED": "paused", "CAMPAIGN_PAUSED": "paused", "ADSET_PAUSED": "paused",
@@ -236,6 +248,7 @@ class SettingsInput(BaseModel):
     max_cost_per_conversation_cents: int = Field(default=DEFAULTS["max_cost_per_conversation_cents"], ge=100, le=100_000)
     goal: Goal = "whatsapp"
     website: str = Field(default="", max_length=500)
+    monthly_budget_cents: int = Field(default=0, ge=0, le=10_000_000)
 
 
 class ApproveInput(BaseModel):
@@ -338,18 +351,34 @@ class MetaAdsService:
         live = [ad for ad in ads if ad["status"] in ("active", "review", "paused", "finished")]
         spend = sum(ad["spend_cents"] for ad in live)
         conversations = sum(ad["conversations"] for ad in live)
+        month = month_budget(ads, int(settings.get("monthly_budget_cents") or 0), self._now())
+        sales_value = sum(ad["sales_value_cents"] for ad in live)
+        org = _uuid("organization", organization_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            events = await (await connection.execute(
+                """SELECT kind,title,detail,by_kiara,created_at FROM marketing_ads_events WHERE organization_id=%s AND client_id=%s
+                   ORDER BY created_at DESC LIMIT 15""", (org, client_id))).fetchall()
+        limit = int(settings.get("max_cost_per_conversation_cents") or 0)
         return {
             "meta_connected": meta is not None, "problem": problem, "missing_permissions": missing,
             "page_linked": bool(client["fb_page_id"]), "instagram_linked": bool(client["ig_user_id"]),
             "ad_account": {"id": client["meta_ad_account_id"], "name": client["meta_ad_account_name"]} if client["meta_ad_account_id"] else None,
             "ad_accounts": accounts,
             "settings": {key: settings.get(key) for key in ("radius_km", "daily_budget_cents", "days", "max_cost_per_conversation_cents",
-                                                             "address", "latitude", "longitude", "goal", "website")},
+                                                             "address", "latitude", "longitude", "goal", "website",
+                                                             "monthly_budget_cents")},
+            "month": month,
+            "events": [{"kind": row["kind"], "title": row["title"], "detail": row["detail"], "by_kiara": row["by_kiara"],
+                        "at": _iso(row["created_at"])} for row in events],
+            "learnings": ads_playbook.learnings(ads, limit),
+            "plan": ads_playbook.plan(ads, settings, month, has_site=bool(settings.get("website"))),
             "totals": {"spend_cents": spend, "conversations": conversations,
                        "cost_per_conversation_cents": spend // conversations if conversations else None,
                        "clicks": sum(ad["clicks"] for ad in live if ad["goal"] == "website"),
                        "reach": sum(ad["reach"] for ad in live),
-                       "leads": sum(ad["leads"] for ad in live), "sales": sum(ad["sales"] for ad in live)},
+                       "leads": sum(ad["leads"] for ad in live), "sales": sum(ad["sales"] for ad in live),
+                       "sales_value_cents": sales_value,
+                       "return_ratio": round(sales_value / spend, 1) if spend and sales_value else None},
             "ads": ads,
         }
 
@@ -363,12 +392,43 @@ class MetaAdsService:
                      (SELECT count(*) FROM consumers c JOIN pipeline_entries p ON p.organization_id=c.organization_id AND p.consumer_id=c.id
                         WHERE c.organization_id=a.organization_id AND a.ad_id<>'' AND c.attributes->'ad'->>'source_id'=a.ad_id
                         AND p.stage='won') AS sales,
+                     (SELECT coalesce(sum(p.deal_value_cents),0) FROM consumers c
+                        JOIN pipeline_entries p ON p.organization_id=c.organization_id AND p.consumer_id=c.id
+                        WHERE c.organization_id=a.organization_id AND a.ad_id<>'' AND c.attributes->'ad'->>'source_id'=a.ad_id
+                        AND p.stage='won') AS sales_value_cents,
                      d.media AS media
                    FROM marketing_meta_ads a LEFT JOIN marketing_deliverables d ON d.organization_id=a.organization_id AND d.id=a.deliverable_id
                    WHERE a.organization_id=%s AND a.client_id=%s AND a.status<>'dismissed'
                    ORDER BY CASE a.status WHEN 'suggested' THEN 0 WHEN 'review' THEN 1 WHEN 'active' THEN 2 ELSE 3 END, a.created_at DESC
                    LIMIT 60""", (org, client_id))).fetchall()
         return [ad_row(row) for row in rows]
+
+    async def ad_leads(self, organization_id: str, client_id: UUID) -> list[dict[str, Any]]:
+        """People who came from this company's ads (a message from an ad or a lead form), newest first, with their CRM stage."""
+        org = _uuid("organization", organization_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            rows = await (await connection.execute(
+                """SELECT c.id,c.display_name,c.attributes->>'phone' AS phone,c.attributes->'ad'->>'kind' AS kind,
+                          coalesce(c.attributes->'ad'->>'at', c.created_at::text) AS at,c.attributes->'meta_lead'->>'form' AS form,
+                          a.title AS ad_title,p.stage,p.deal_value_cents
+                   FROM consumers c
+                   JOIN marketing_meta_ads a ON a.organization_id=c.organization_id AND a.client_id=%s AND a.ad_id<>''
+                     AND a.ad_id=c.attributes->'ad'->>'source_id'
+                   LEFT JOIN pipeline_entries p ON p.organization_id=c.organization_id AND p.consumer_id=c.id
+                   WHERE c.organization_id=%s
+                   UNION
+                   SELECT c.id,c.display_name,c.attributes->>'phone',coalesce(c.attributes->'ad'->>'kind','lead_form'),
+                          coalesce(c.attributes->'meta_lead'->>'created_time', c.created_at::text),c.attributes->'meta_lead'->>'form',
+                          NULL,p.stage,p.deal_value_cents
+                   FROM consumers c LEFT JOIN pipeline_entries p ON p.organization_id=c.organization_id AND p.consumer_id=c.id
+                   WHERE c.organization_id=%s AND c.attributes ? 'meta_lead' AND NOT (c.attributes->'ad' ? 'source_id'
+                     AND EXISTS (SELECT 1 FROM marketing_meta_ads m WHERE m.organization_id=c.organization_id
+                                 AND m.ad_id=c.attributes->'ad'->>'source_id'))
+                   ORDER BY at DESC LIMIT 100""", (client_id, org, org))).fetchall()
+        return [{"id": str(row["id"]), "name": row["display_name"] or "", "phone": row["phone"] or "",
+                 "source": "Formulário" + (f" “{row['form']}”" if row["form"] else "") if row["kind"] == "lead_form" or row["form"]
+                 else "Mensagem pelo anúncio", "ad_title": row["ad_title"] or "", "at": str(row["at"] or ""),
+                 "stage": row["stage"] or "new", "value_cents": int(row["deal_value_cents"] or 0)} for row in rows]
 
     async def save_settings(self, organization_id: str, client_id: UUID, body: SettingsInput) -> dict[str, Any]:
         client = await self._client(organization_id, client_id)
@@ -392,7 +452,8 @@ class MetaAdsService:
         if body.goal == "website" and not website:
             raise ApiError(422, "website_required", "Para levar pessoas ao site, informe o endereço do site.")
         settings.update(radius_km=body.radius_km, daily_budget_cents=body.daily_budget_cents, days=body.days,
-                        max_cost_per_conversation_cents=body.max_cost_per_conversation_cents, goal=body.goal, website=website)
+                        max_cost_per_conversation_cents=body.max_cost_per_conversation_cents, goal=body.goal, website=website,
+                        monthly_budget_cents=body.monthly_budget_cents)
         address = body.address.strip()
         if address and address != settings.get("address"):
             point = await asyncio.to_thread(self._geocode, address)
@@ -484,6 +545,13 @@ class MetaAdsService:
         organization_id = context.organization_id
         org = _uuid("organization", organization_id)
         async with self._postgres._transaction(organization_id) as connection:
+            pending = await self._ad(connection, org, ad_id)
+        owner = await self._client(organization_id, pending["client_id"])
+        too_much = over_budget(await self.list_ads(organization_id, pending["client_id"]),
+                               int(owner["settings"].get("monthly_budget_cents") or 0), body.daily_budget_cents, body.days, self._now())
+        if too_much:
+            raise ApiError(422, "over_monthly_budget", too_much)
+        async with self._postgres._transaction(organization_id) as connection:
             ad = await self._ad(connection, org, ad_id)
             if ad["status"] not in ("suggested", "failed"):
                 raise ApiError(409, "ad_not_pending", "Esse anúncio já foi aprovado.")
@@ -518,12 +586,15 @@ class MetaAdsService:
                 await connection.execute(
                     "UPDATE marketing_meta_ads SET status='failed',error=%s,updated_at=now() WHERE organization_id=%s AND id=%s",
                     (problem[:1000], org, ad_id))
+                await add_event(connection, org, ad["client_id"], ad_id, "failed", f"Não deu para criar “{ad['title'][:200]}”", problem[:500])
             else:
                 await connection.execute(
                     """UPDATE marketing_meta_ads SET status='review',campaign_id=%s,adset_id=%s,creative_id=%s,ad_id=%s,
                          starts_at=%s,ends_at=%s,updated_at=now() WHERE organization_id=%s AND id=%s""",
                     (ids["campaign_id"], ids["adset_id"], ids["creative_id"], ids["ad_id"], now, now + timedelta(days=body.days),
                      org, ad_id))
+                await add_event(connection, org, ad["client_id"], ad_id, "created", f"Criou “{ad['title'][:200]}”",
+                                f"{GOAL_LABELS.get(goal, goal)} · {money(body.daily_budget_cents)}/dia por {body.days} dia(s). Aprovado por você.")
                 await queue_meta_ads(connection, org, ad["client_id"], self._now() + timedelta(minutes=15))
         if problem:
             raise ApiError(422, "meta_ads_error", problem)
@@ -547,6 +618,8 @@ class MetaAdsService:
             await connection.execute(
                 """UPDATE marketing_meta_ads SET status=%s,paused_reason=%s,updated_at=now() WHERE organization_id=%s AND id=%s""",
                 ("active" if running else "paused", "" if running else "Pausado por você.", org, ad_id))
+            await add_event(connection, org, ad["client_id"], ad_id, "resumed" if running else "paused",
+                            f"{'Retomado' if running else 'Pausado'}: “{ad['title'][:200]}”", "Feito por você.", by_kiara=False)
         return await self.status(organization_id, ad["client_id"])
 
     async def dismiss(self, organization_id: str, ad_id: UUID) -> dict[str, Any]:
@@ -584,9 +657,12 @@ class MetaAdsService:
             if ad["ends_at"] and now >= ad["ends_at"] and status in ("active", "paused"):
                 status = "finished"
             reason, error = ad["paused_reason"], ad["error"]
+            event: tuple[str, str, str] | None = None
             if status == "failed":
                 error = ("A Meta reprovou o anúncio" + (f": {numbers['rejection']}" if numbers["rejection"] else ".")
                          + " Ajuste o post ou escolha outro.")[:1000]
+                if ad["status"] != "failed":
+                    event = ("failed", f"A Meta reprovou “{ad['title'][:200]}”", numbers["rejection"] or "Ajuste o post ou escolha outro.")
             elif status == "active":
                 goal = ad.get("goal") or "whatsapp"
                 why = should_pause(numbers["spend_cents"], results_of(goal, numbers), limit, goal)
@@ -594,19 +670,28 @@ class MetaAdsService:
                     try:
                         await asyncio.to_thread(meta.call, "POST", ad["ad_id"], body={"status": "PAUSED"})
                         status, reason = "paused", f"A Kiara pausou: {why}"
+                        event = ("paused", f"Pausou “{ad['title'][:200]}”", why)
                         outcome["paused"] += 1
                         await self._notify(organization_id, "Anúncio pausado pela Kiara", f"\"{ad['title']}\": {why}", f"ads-{ad['id']}")
                     except PublishError:
                         pass
+            if status == "finished" and ad["status"] != "finished":
+                event = ("finished", f"“{ad['title'][:200]}” terminou",
+                         f"{money(numbers['spend_cents'])} investidos, {results_of(ad.get('goal') or 'whatsapp', numbers)} resultado(s).")
             if status == "active" and ad["status"] == "review":
+                event = ("live", f"“{ad['title'][:200]}” entrou no ar", "A Meta aprovou o anúncio.")
                 await self._notify(organization_id, "Seu anúncio está no ar",
                                    f"\"{ad['title']}\" foi aprovado pela Meta e já aparece para quem está perto.", f"ads-{ad['id']}")
             async with self._postgres._transaction(organization_id) as connection:
                 await connection.execute(
                     """UPDATE marketing_meta_ads SET status=%s,spend_cents=%s,impressions=%s,reach=%s,clicks=%s,conversations=%s,
+                         frequency=%s,month_spend_cents=%s,month_key=%s,
                          paused_reason=%s,error=%s,synced_at=now(),updated_at=now() WHERE organization_id=%s AND id=%s""",
                     (status, numbers["spend_cents"], numbers["impressions"], numbers["reach"], numbers["clicks"],
-                     numbers["conversations"], reason[:500], error[:1000], org, ad["id"]))
+                     numbers["conversations"], numbers.get("frequency", 0), numbers.get("month_spend_cents", 0), now.strftime("%Y-%m"),
+                     reason[:500], error[:1000], org, ad["id"]))
+                if event:
+                    await add_event(connection, org, client_id, ad["id"], *event)
             outcome["synced"] += 1
         try:
             outcome["leads"] = await self.import_leads(organization_id, client, meta)
@@ -658,6 +743,8 @@ class MetaAdsService:
                 await save_lead_contact(connection, org, contact, {
                     "form": lead["form_name"], "lead_id": str(lead["id"]), "created_time": str(lead.get("created_time") or ""),
                     "answers": contact["answers"]}, str(lead.get("ad_id") or ""))
+                await add_event(connection, org, client["id"], None, "leads", f"{contact['name'] or 'Novo contato'} pediu contato",
+                                f"Formulário “{lead['form_name']}”. Entrou no CRM.")
                 created += 1
             await self._notify(organization_id, "Novo lead do formulário",
                                f"{contact['name'] or 'Alguém'} pediu contato pelo formulário \"{lead['form_name']}\". Responda rápido!",
@@ -689,6 +776,56 @@ class MetaAdsService:
         return {"meta_ads": totals}
 
 
+def _month_end(now: datetime) -> datetime:
+    return datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=UTC)
+
+
+def committed_cents(ads: list[dict[str, Any]], now: datetime) -> int:
+    """What the ads still running will spend until their end or the end of the month, at their approved daily budget."""
+    end_of_month = _month_end(now)
+    total = 0
+    for ad in ads:
+        if ad["status"] not in ("creating", "review", "active"):
+            continue
+        ends = datetime.fromisoformat(ad["ends_at"]) if ad.get("ends_at") else end_of_month
+        seconds = (min(ends, end_of_month) - now).total_seconds()
+        if seconds > 0:
+            total += int(ad["daily_budget_cents"]) * -(-int(seconds) // 86_400)
+    return total
+
+
+def month_budget(ads: list[dict[str, Any]], budget_cents: int, now: datetime) -> dict[str, Any]:
+    key = now.strftime("%Y-%m")
+    spent = sum(ad["month_spend_cents"] for ad in ads if ad.get("month_key") == key)
+    return ads_playbook.pacing(budget_cents, spent, committed_cents(ads, now), now.date())
+
+
+def over_budget(ads: list[dict[str, Any]], budget_cents: int, daily_cents: int, days: int, now: datetime) -> str:
+    """Why a new ad does not fit in the month's budget ("" when it fits or there is no budget)."""
+    if budget_cents <= 0:
+        return ""
+    month = month_budget(ads, budget_cents, now)
+    days_this_month = min(days, month["days_left"])
+    new = daily_cents * days_this_month
+    left = max(0, budget_cents - month["spent_cents"] - month["committed_cents"])
+    if new <= left:
+        return ""
+    return (f"Esse anúncio usaria {money(new)} neste mês, mas sobram {money(left)} da verba de {money(budget_cents)}. "
+            "Diminua o valor por dia ou os dias, ou aumente a verba em Estratégia.")
+
+
+GOAL_LABELS = {"whatsapp": "Conversas no WhatsApp", "instagram_direct": "Mensagens no Direct", "website": "Visitas ao site",
+               "reach": "Mais gente vendo"}
+
+
+async def add_event(connection, org: UUID, client_id: UUID, ad_id: UUID | None, kind: str, title: str, detail: str = "",
+                    *, by_kiara: bool = True) -> None:
+    """One line of "O que a Kiara fez" (or what the owner did), newest first on the panel."""
+    await connection.execute(
+        """INSERT INTO marketing_ads_events(organization_id,client_id,ad_id,kind,title,detail,by_kiara) VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+        (org, client_id, ad_id, kind, title[:300], detail[:500], by_kiara))
+
+
 def ad_row(row: dict[str, Any]) -> dict[str, Any]:
     media = [item for item in (row.get("media") or []) if isinstance(item, dict) and item.get("url")]
     conversations = int(row.get("conversations") or 0)
@@ -703,6 +840,8 @@ def ad_row(row: dict[str, Any]) -> dict[str, Any]:
             "clicks": int(row.get("clicks") or 0), "conversations": conversations,
             "cost_per_conversation_cents": spend // conversations if conversations else None,
             "leads": int(row.get("leads") or 0), "sales": int(row.get("sales") or 0),
+            "sales_value_cents": int(row.get("sales_value_cents") or 0), "frequency": float(row.get("frequency") or 0),
+            "month_spend_cents": int(row.get("month_spend_cents") or 0), "month_key": row.get("month_key") or "",
             "paused_reason": row["paused_reason"], "error": row["error"], "starts_at": _iso(row["starts_at"]) if row["starts_at"] else None,
             "ends_at": _iso(row["ends_at"]) if row["ends_at"] else None, "synced_at": _iso(row["synced_at"]) if row["synced_at"] else None}
 
@@ -770,6 +909,10 @@ def create_meta_ads_router(service: MetaAdsService | None) -> APIRouter:
     @router.get("/clients/{client_id}/meta-ads")
     async def status(client_id: UUID, context: Context) -> dict[str, Any]:
         return await svc().status(context.organization_id, client_id)
+
+    @router.get("/clients/{client_id}/meta-ads/leads")
+    async def leads(client_id: UUID, context: Context) -> dict[str, Any]:
+        return {"leads": await svc().ad_leads(context.organization_id, client_id)}
 
     @router.put("/clients/{client_id}/meta-ads/settings")
     async def settings(client_id: UUID, body: SettingsInput, context: Context) -> dict[str, Any]:
