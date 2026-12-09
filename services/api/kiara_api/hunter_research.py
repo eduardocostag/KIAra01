@@ -247,6 +247,43 @@ _AGENCY = re.compile(r"\b(?:desenvolvido|criado|produzido|feito)\s+(?:com\s+\S+\
 _NOT_AGENCY = re.compile(r"^(?:wordpress|wix|elementor|nuvemshop|loja integrada|shopify|google|amor|carinho|voc[eê]|n[oó]s|nossa equipe)\b", re.IGNORECASE)
 
 
+_VIEWPORT = re.compile(r"<meta[^>]+name\s*=\s*[\"']?viewport", re.IGNORECASE)
+_TITLE = re.compile(r"<title[^>]*>\s*([^<]{3,})</title>", re.IGNORECASE)
+_DESCRIPTION = re.compile(r"<meta[^>]+(?:name\s*=\s*[\"']?description[\"']?[^>]+content\s*=\s*[\"']\s*[^\"'\s]|"
+                          r"content\s*=\s*[\"']\s*[^\"'\s][^>]+name\s*=\s*[\"']?description)", re.IGNORECASE)
+_SCRIPT = re.compile(r"<script\b", re.IGNORECASE)
+SLOW_PAGE_SECONDS = 4.0
+
+
+def page_audit_markers(raw_html: str) -> list[str]:
+    """Technical checks anyone can repeat on the page's own code: works on a phone, shows up well on Google, weight."""
+    page = raw_html[:2_000_000]
+    if len(page) < 500 or "<html" not in page[:5000].lower():
+        return []  # not a full page: nothing fair to say
+    found: list[str] = []
+    if not _VIEWPORT.search(page):
+        found.append(SIGNAL_PREFIX + "no_mobile")
+    if not _TITLE.search(page[:200000]):
+        found.append(SIGNAL_PREFIX + "no_title")
+    if not _DESCRIPTION.search(page[:200000]):
+        found.append(SIGNAL_PREFIX + "no_description")
+    if len(page) > 1_500_000 or len(_SCRIPT.findall(page)) > 60:
+        found.append(SIGNAL_PREFIX + "heavy_page")
+    return found
+
+
+_AUDIT_KEYS = ("no_mobile", "no_title", "no_description", "heavy_page", "slow")
+
+
+def is_page_audit_marker(link: object) -> bool:
+    return isinstance(link, str) and link.startswith(SIGNAL_PREFIX) and link[len(SIGNAL_PREFIX):].split(":", 1)[0] in _AUDIT_KEYS
+
+
+def slow_marker(seconds: float) -> list[str]:
+    """How long the page itself took to arrive, kept only when it is clearly slow."""
+    return [f"{SIGNAL_PREFIX}slow:{seconds:.1f}"] if seconds >= SLOW_PAGE_SECONDS else []
+
+
 def site_markers(raw_html: str) -> list[str]:
     """What the page's own code says about the business, as pseudo-links: ads it already pays for (Meta pixel,
     Google Ads tag), an online booking tool, its platform and the agency it credits. Read only from the HTML in hand."""
@@ -266,7 +303,7 @@ def site_markers(raw_html: str) -> list[str]:
         if 2 <= len(name) <= 40 and not _NOT_AGENCY.search(name):
             found.append(SIGNAL_PREFIX + "agency:" + name)
             break
-    return found
+    return found + page_audit_markers(page)
 
 
 def buying_signals(links: list[str] | None) -> dict[str, Any]:
@@ -427,7 +464,33 @@ def website_opportunity(url: str, content: str, links: list[str]) -> tuple[int, 
         score -= 25; signals.append(f"Rodapé com ano {max(years)}: site possivelmente desatualizado")
     if not contacts.get("whatsapp_url"):
         score -= 10; signals.append("Sem botão ou link de WhatsApp no site")
+    audit = audit_findings(links)
+    for points, text in audit:
+        score -= points; signals.append(text)
     return max(0, score), signals
+
+
+def audit_findings(links: list[str] | None) -> list[tuple[int, str]]:
+    """The page checks, from the markers of the first page read (the home page), in plain words."""
+    first: dict[str, str] = {}
+    for link in links or []:
+        if isinstance(link, str) and link.startswith(SIGNAL_PREFIX):
+            key, _, value = link[len(SIGNAL_PREFIX):].partition(":")
+            first.setdefault(key, value)
+    found: list[tuple[int, str]] = []
+    if "no_mobile" in first:
+        found.append((30, "Site não se adapta ao celular"))
+    if "slow" in first:
+        found.append((15, f"Site lento: levou {first['slow'].replace('.', ',')} s para abrir"))
+    elif "heavy_page" in first:
+        found.append((10, "Página pesada, tende a abrir devagar no celular"))
+    if "no_title" in first and "no_description" in first:
+        found.append((15, "Sem título e descrição para aparecer no Google"))
+    elif "no_description" in first:
+        found.append((8, "Sem descrição para o resultado do Google"))
+    elif "no_title" in first:
+        found.append((10, "Sem título para o resultado do Google"))
+    return found
 
 
 # Free site builders: a business site on their subdomain is a verifiable digital gap.

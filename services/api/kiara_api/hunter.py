@@ -55,6 +55,8 @@ from .hunter_research import (
     research_options,
     safe_public_url,
     site_markers,
+    slow_marker,
+    is_page_audit_marker,
     split_locations,
     website_opportunity,
     whatsapp_link,
@@ -1355,6 +1357,12 @@ class _SafeRedirectHandler(HTTPRedirectHandler):
 
 
 def _fetch_public_page(url: str) -> tuple[str, list[str], str]:
+    started = time.monotonic()
+    text, links, provider = _fetch_public_page_once(url)
+    return text, links + slow_marker(time.monotonic() - started), provider
+
+
+def _fetch_public_page_once(url: str) -> tuple[str, list[str], str]:
     _assert_public_destination(url)
     try:
         text, links, final_url = fetch_public_with_scrapling(url)
@@ -1444,7 +1452,7 @@ async def native_enrich_results(results: list[dict[str, Any]]) -> None:
                     page_count += 1
                     address = address or extract_public_address(child_content[:30000], page_url)
                     combined_content = (combined_content + "\n" + child_content[:30000])[:100000]
-                    combined_links.extend(child_links[:300])
+                    combined_links.extend(link for link in child_links[:300] if not is_page_audit_marker(link))  # audit = home page
                 contacts = extract_contacts(combined_content, combined_links)
                 merge_public_contacts(item["public_data"], contacts)
                 _remember_people(item["public_data"], combined_content)
