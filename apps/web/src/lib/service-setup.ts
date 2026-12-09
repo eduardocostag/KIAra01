@@ -4,7 +4,15 @@ export type ServiceSetup = {
   niche: string; niche_other: string; services: { name: string; price: string }[]; hide_prices: boolean
   hours: string; address: string; payment: string; goal: Goal; goal_detail: string; discover: string[]
   handoff: string; tone: "" | "formal" | "friendly"; emojis: boolean; never_say: string; extra: string
+  /** What Kiara may register in the conversation; null = not chosen yet (the niche decides). */
+  actions: ActionKind[] | null
 }
-export type Niche = { id: string; label: string; goal: Exclude<Goal, "">; discover: string[]; handoff: string; care: string; examples: [string, string][]; payment_label: string }
+export type ActionKind = "schedule" | "order" | "ticket"
+export const ACTIONS: { id: ActionKind; label: string; hint: string }[] = [
+  { id: "schedule", label: "Agendar horário", hint: "Anota o serviço, o dia e o horário que o cliente quer. Você confirma." },
+  { id: "order", label: "Anotar pedido", hint: "Anota produtos, quantidades e se é entrega ou retirada. Você confirma." },
+  { id: "ticket", label: "Abrir chamado", hint: "Registra o problema do cliente com protocolo para sua equipe resolver." },
+]
+export type Niche = { id: string; label: string; goal: Exclude<Goal, "">; discover: string[]; handoff: string; care: string; examples: [string, string][]; payment_label: string; actions?: ActionKind[] }
 
-export const EMPTY_SETUP: ServiceSetup = { niche: "", niche_other: "", services: [], hide_prices: false, hours: "", address: "", payment: "", goal: "", goal_detail: "", discover: [], handoff: "", tone: "", emojis: true, never_say: "", extra: "" }
+export const EMPTY_SETUP: ServiceSetup = { niche: "", niche_other: "", services: [], hide_prices: false, hours: "", address: "", payment: "", goal: "", goal_detail: "", discover: [], handoff: "", tone: "", emojis: true, never_say: "", extra: "", actions: null }

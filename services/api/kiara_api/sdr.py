@@ -283,6 +283,16 @@ def reply_prompt(company: str, name: str, conversation: str, followup: int = 0,
     return [{"role": "system", "content": system}, {"role": "user", "content": f"Contato: {name or 'Cliente'}\nConversa:\n{conversation}"}]
 
 
+async def _client_actions(connection, org) -> list[str]:
+    """What the client lets Kiara register in conversations (Configurações, or the niche default)."""
+    try:
+        from .service_actions import enabled_actions
+        from .service_setup import read_setup
+        return enabled_actions(await read_setup(connection, org))
+    except Exception:  # noqa: BLE001 - without the setup, Kiara only answers
+        return []
+
+
 def style_lessons(rows: list[dict[str, Any]]) -> str:
     """The owner's recent corrections to Kiara's replies (this workspace only), as examples for the next ones.
     Edited: what Kiara wrote and what the owner sent instead. Rejected: what not to write again."""
@@ -516,6 +526,11 @@ class SdrService:
                 """SELECT status,payload,note FROM action_requests WHERE organization_id=%s AND kind='whatsapp.reply'
                    AND left(node_id,4)='sdr:' AND (status='rejected' OR payload ? 'original_text')
                    AND decided_at > now() - interval '90 days' ORDER BY decided_at DESC LIMIT 6""", (org,))).fetchall())
+            actions = await _client_actions(connection, org)
+        acts = ""
+        if actions:
+            from .service_actions import actions_prompt
+            acts = "\n" + actions_prompt(actions) + ' Com registro, inclua "request": {...} no mesmo JSON.'
         for thread in threads:
             if time.monotonic() - started > TICK_DEADLINE_SECONDS * 0.6:
                 break
@@ -578,7 +593,7 @@ class SdrService:
                                                                    transcript(messages, thread["display_name"]), followup,
                                                                    ((thread["attributes"] or {}).get("sdr") or {}).get("memory"),
                                                                    contact_profile(thread["attributes"]),
-                                                                   contact_origin(thread["attributes"], messages), lessons)))
+                                                                   contact_origin(thread["attributes"], messages), lessons + acts)))
                 except (ValueError, json.JSONDecodeError):
                     continue
                 pending = str(draft.get("pending") or "").strip()[:300]
@@ -594,6 +609,12 @@ class SdrService:
                     text = without_links(text)
                 if not text:
                     continue
+                if actions and kind == "reply":  # a booking, order or ticket the customer confirmed: saved with a protocol
+                    from .service_actions import normalize_request, record_request, with_protocol
+                    if request := normalize_request(draft.get("request"), actions):
+                        text = with_protocol(text, await record_request(
+                            connection, org, thread_id=thread["id"], consumer_id=thread["consumer_id"],
+                            customer=thread["display_name"] or "", request=request))
                 name = thread["display_name"] or "Cliente"
                 held = hold_reason(text, str(config.get("ai_context") or "")) if auto else ""
                 if held:

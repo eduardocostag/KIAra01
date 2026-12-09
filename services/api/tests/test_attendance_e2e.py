@@ -184,6 +184,39 @@ def test_voice_note_on_the_official_number_is_read_as_what_was_said(cloud, monke
     assert sent[-1]["text"]["body"] == "Temos horário amanhã às 10h." and "queria agendar uma limpeza" in asked[0]
 
 
+def test_booking_is_registered_with_protocol_only_when_the_client_allows_it(cloud):
+    from kiara_api.service_setup import ServiceSetup, ServiceSetupRepository
+    client, service, org, sent, postgres = cloud
+    seen = []
+
+    async def ask(messages):
+        seen.append(messages[0]["content"])
+        return ('{"reply": "Pronto, registrei! A equipe confirma o horário com você.", "status": "continue", '
+                '"request": {"kind": "schedule", "service": "Limpeza", "when": "quinta 15h", "name": "Joana Prado"}}')
+
+    service.ask = ask
+    enable(service, org, ai_flow())
+    setups = ServiceSetupRepository(postgres)
+    run(setups.save(org, ServiceSetup(niche="odontologia")))  # not chosen yet: the niche turns scheduling on
+    deliver(client, org, [text("wamid.r1", "quero marcar uma limpeza quinta 15h, pode registrar")])
+    reply = sent[-1]["text"]["body"]
+    assert reply.startswith("Pronto, registrei!") and "\nProtocolo: A-" in reply
+    protocol = reply.split("Protocolo: ")[1]
+    saved = rows(postgres, org, "SELECT protocol,kind,status,customer_name,data FROM service_requests")
+    assert saved == [{"protocol": protocol, "kind": "schedule", "status": "open", "customer_name": "Joana Prado",
+                      "data": {"service": "Limpeza", "when": "quinta 15h", "name": "Joana Prado"}}]
+    notice = rows(postgres, org, "SELECT title,payload FROM action_requests WHERE node_id=%s", f"req:{protocol}")
+    assert notice[0]["title"] == f"Novo pedido de agendamento de Joana Prado ({protocol})" and notice[0]["payload"]["text"] == "Limpeza · quinta 15h"
+    assert "schedule (pedido de agendamento)" in seen[0] and "order (pedido)" not in seen[0]
+
+    deliver(client, org, [text("wamid.r2", "confirmo de novo")])  # the AI asks twice: registered once
+    assert len(rows(postgres, org, "SELECT 1 FROM service_requests")) == 1 and "Protocolo" not in sent[-1]["text"]["body"]
+
+    run(setups.save(org, ServiceSetup(niche="odontologia", actions=[])))  # the client turned it off
+    deliver(client, org, [text("wamid.r3", "e outra para sexta")])
+    assert len(rows(postgres, org, "SELECT 1 FROM service_requests")) == 1 and "schedule" not in seen[-1]
+
+
 # ---------------------------------------------------------------- WhatsApp by QR Code (OpenWA sync in the SDR tick)
 
 class FakeOpenWA:

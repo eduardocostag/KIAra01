@@ -493,6 +493,8 @@ def create_app(
         app.include_router(create_outreach_router(OutreachAI(growth_db, usage=usage_service)))
         app.include_router(create_presencial_router(PresencialService(growth_db, usage=usage_service)))
         app.include_router(create_service_setup_router(ServiceSetupRepository(growth_db)))
+        from .service_actions import ServiceRequestRepository, create_service_requests_router
+        app.include_router(create_service_requests_router(ServiceRequestRepository(growth_db)))  # bookings, orders, tickets
         marketing_vault = (IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
                            if config.integration_encryption_key else None)
         marketing_brain = MarketingBrain(marketing_vault)  # Muse when the agency connected it, Kiara's chain otherwise

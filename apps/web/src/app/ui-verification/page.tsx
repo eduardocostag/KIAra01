@@ -48,6 +48,7 @@ import { AdminConsole } from "@/components/app-shell/admin-console"
 import { SdrSimulator } from "@/components/app-shell/sdr-simulator"
 import { PresencialCapture } from "@/components/app-shell/presencial-capture"
 import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
+import { ServiceRequests, type ServiceRequest } from "@/components/app-shell/service-requests"
 import { EMPTY_SETUP, type Niche } from "@/lib/service-setup"
 
 const previewApprovals: ActionRequest[] = [
@@ -106,12 +107,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "soon-whatsapp" || workspace === "soon-chat") return <ComingSoon module={workspace.slice(5) as "whatsapp" | "chat"} />
   if (workspace === "atendimento") {
     const niches: Niche[] = [
-      { id: "odontologia", label: "Odontologia", goal: "schedule", payment_label: "Convênios e formas de pagamento", discover: ["Qual tratamento procura ou o que está incomodando", "Se tem dor ou é urgente", "Convênio ou particular", "Melhor dia e horário"], handoff: "Dor forte ou urgência, pedido de orçamento de tratamento completo, reclamação ou dúvida clínica.", care: "Siga o código de ética odontológico: não anuncie promoções nem descontos e não dê diagnóstico ou indique tratamento pelo WhatsApp; o caminho é a avaliação com o dentista.", examples: [["Avaliação", "R$ 100"], ["Limpeza", "R$ 180"], ["Clareamento", "a partir de R$ 900"]] },
+      { id: "odontologia", label: "Odontologia", goal: "schedule", payment_label: "Convênios e formas de pagamento", discover: ["Qual tratamento procura ou o que está incomodando", "Se tem dor ou é urgente", "Convênio ou particular", "Melhor dia e horário"], handoff: "Dor forte ou urgência, pedido de orçamento de tratamento completo, reclamação ou dúvida clínica.", care: "Siga o código de ética odontológico: não anuncie promoções nem descontos e não dê diagnóstico ou indique tratamento pelo WhatsApp; o caminho é a avaliação com o dentista.", examples: [["Avaliação", "R$ 100"], ["Limpeza", "R$ 180"], ["Clareamento", "a partir de R$ 900"]], actions: ["schedule"] },
       { id: "imobiliaria", label: "Imobiliária e corretores", goal: "visit", payment_label: "Financiamento, permuta e condições", discover: ["Comprar ou alugar", "Bairro ou região", "Faixa de preço"], handoff: "Pedido de proposta ou negociação.", care: "Valores são referência.", examples: [["Apartamento 2 quartos", "R$ 420 mil"]] },
       ...["Estética e beleza", "Clínica e saúde", "Advocacia", "Contabilidade", "Academia e estúdio", "Oficina e autopeças", "Cursos e escolas", "Serviços para empresas", "Loja e varejo"].map((label, index) => ({ id: `n${index}`, label, goal: "quote" as const, payment_label: "Formas de pagamento", discover: [], handoff: "", care: "", examples: [] as [string, string][] })),
     ]
     const setup = view === "empty" ? EMPTY_SETUP : { ...EMPTY_SETUP, niche: "odontologia", services: [{ name: "Avaliação", price: "R$ 100" }, { name: "Clareamento", price: "a partir de R$ 900" }, { name: "Implante", price: "" }], hours: "Seg. a sex., 8h às 18h" }
     return <WhatsAppSectionShell title="Seu negócio e preços" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
+  }
+  if (workspace === "registros") {
+    const at = new Date().toISOString()
+    const items: ServiceRequest[] = view === "empty" ? [] : [
+      { id: "r1", protocol: "A-48213", kind: "schedule", label: "Agendar horário", status: "open", thread_id: "c1", customer: "Joana Prado", summary: "", data: { service: "Limpeza", when: "quinta, 15h", name: "Joana Prado" }, created_at: at },
+      { id: "r2", protocol: "P-20931", kind: "order", label: "Anotar pedido", status: "open", thread_id: "c2", customer: "Rui Campos", summary: "", data: { items: "2 pizzas grandes (calabresa e marguerita)", delivery: "entrega", address: "Rua das Flores, 120", name: "Rui Campos" }, created_at: at },
+      { id: "r3", protocol: "C-77310", kind: "ticket", label: "Abrir chamado", status: "open", thread_id: "", customer: "Marta Silva", summary: "", data: { problem: "O aparelho parou de ligar dois dias depois do conserto", name: "Marta Silva" }, created_at: at },
+    ]
+    return <WhatsAppSectionShell title="Agendamentos e pedidos" isAdmin><ServiceRequests preview={items} /></WhatsAppSectionShell>
   }
   if (workspace === "rotinas") {
     const now = new Date().toISOString()

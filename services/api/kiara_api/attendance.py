@@ -267,12 +267,15 @@ class AttendanceService:
             async with self.postgres._transaction(context.organization_id) as connection:
                 settings = await self._settings(connection, org)
                 knowledge = await self._knowledge(connection, org)
+                actions = await self._actions(connection, org)
+        else:
+            actions = []
         flow = {"id": "simulacao", "name": "Simulação", "definition": body.definition.as_dict()}
         found = engine.problems(flow["definition"])
         if found:
             raise ApiError(422, "flow_incomplete", " ".join(found[:3]))
         history = [line.model_dump() for line in body.history][-30:]
-        env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact={"name": body.name, "phone": "+55 11 99999-0000"},
+        env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact={"name": body.name, "phone": "+55 11 99999-0000"}, actions=actions,
                          history=history + ([{"direction": "inbound", "body": body.text}] if body.text else []))
         state = {**(body.state or {}), "flow_id": "simulacao"} if body.state else None
         if body.timeout:
@@ -281,9 +284,19 @@ class AttendanceService:
             if not body.text.strip():
                 raise ApiError(422, "empty_message", "Escreva uma mensagem como cliente.")
             state, effects = await engine.on_message([flow], state, body.text, env)
-        return {"state": state, "effects": effects}
+        return {"state": state, "effects": simulated(effects)}
 
     # -- running on real conversations
+    @staticmethod
+    async def _actions(connection, org) -> list[str]:
+        """What the client lets Kiara register (Configurações), or the niche default."""
+        try:
+            from .service_actions import enabled_actions
+            from .service_setup import read_setup
+            return enabled_actions(await read_setup(connection, org))
+        except Exception:  # noqa: BLE001 - without the setup, Kiara only answers
+            return []
+
     @staticmethod
     async def _knowledge(connection, org) -> str:
         try:
@@ -511,6 +524,7 @@ class AttendanceService:
                 (org, thread_uuid))).fetchall()))
             settings = await self._settings(connection, org)
             knowledge = await self._knowledge(connection, org) if flows else ""
+            actions = await self._actions(connection, org) if flows else []
         state = dict(session["state"] or {})
         human = bool(thread["handoff"])  # a person is attending (transfer, or an operator replied from the inbox)
         if not human and session["status"] == "handoff":
@@ -521,7 +535,7 @@ class AttendanceService:
         effects: list[dict[str, Any]] = []
         handled_at = session["handled_at"]
         contact = {"name": thread["display_name"] or "", "phone": "+" + str(thread["provider_thread_id"] or "")}
-        env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact=contact,
+        env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact=contact, actions=actions,
                          history=[{"direction": row["direction"], "body": row["body"]} for row in history])
         opted_out = False
         try:
@@ -551,6 +565,28 @@ class AttendanceService:
                      datetime.fromisoformat(timeout_at) if timeout_at and status == "waiting" else None, handled_at, org, thread_uuid))
         return bool(effects) or opted_out
 
+    async def _register(self, organization_id: str, thread: dict[str, Any], effects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Bookings, orders and tickets the customer confirmed: saved with a protocol, which goes in the reply after it."""
+        if not any(effect["type"] == "request" for effect in effects):
+            return effects
+        from .service_actions import record_request, with_protocol
+        result, protocol = [], None
+        for effect in effects:
+            if effect["type"] == "request":
+                try:
+                    async with self._db()._transaction(organization_id) as connection:
+                        protocol = await record_request(connection, _uuid("organization", organization_id), thread_id=thread["id"],
+                                                        consumer_id=thread["consumer_id"], customer=thread["display_name"] or "",
+                                                        request=effect)
+                except Exception:  # noqa: BLE001 - the reply still goes; the team sees the conversation
+                    logger.warning("attendance.request_failed", exc_info=True)
+                continue
+            if protocol and effect["type"] == "send" and not effect.get("menu"):
+                effect = {**effect, "text": with_protocol(effect["text"], protocol)}
+                protocol = None
+            result.append(effect)
+        return result
+
     async def _apply(self, organization_id: str, thread: dict[str, Any], effects: list[dict[str, Any]], opted_out: bool) -> None:
         org = _uuid("organization", organization_id)
         name = thread["display_name"] or "Cliente"
@@ -561,6 +597,7 @@ class AttendanceService:
                 await _notice(connection, org, f"att:optout:{thread['id']}", f"{name} pediu para não receber mais mensagens",
                               f"{name} pediu para parar. O atendimento automático não escreve mais para esse contato.")
             return
+        effects = await self._register(organization_id, thread, effects)
         await self._send(organization_id, thread, [effect for effect in effects if effect["type"] == "send"])
         others = [effect for effect in effects if effect["type"] in {"transfer", "crm", "notify"}]
         if not others:
@@ -611,6 +648,19 @@ class AttendanceService:
             from .whatsapp_costs import record
             async with self.postgres._transaction(organization_id) as connection:  # each bubble saved is a message Meta does not bill
                 await record(connection, _uuid("organization", organization_id), "merged", amount=merged)
+
+
+def simulated(effects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """In the simulator nothing is saved: a registration shows as what the team would receive."""
+    from .service_actions import ACTIONS, summary
+    shown = []
+    for effect in effects:
+        if effect["type"] == "request":
+            shown.append({"type": "notify", "text": f"{ACTIONS[effect['kind']]['notice']}: {summary(effect['kind'], effect['data'])} "
+                                                    "(na conversa real, o cliente recebe o número de protocolo)"})
+        else:
+            shown.append(effect)
+    return shown
 
 
 def _flow_uuid(value: Any):

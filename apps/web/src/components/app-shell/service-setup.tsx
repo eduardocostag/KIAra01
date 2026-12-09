@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { EMPTY_SETUP, type Goal, type Niche, type ServiceSetup } from "@/lib/service-setup"
+import { ACTIONS, EMPTY_SETUP, type ActionKind, type Goal, type Niche, type ServiceSetup } from "@/lib/service-setup"
 
 const GOAL_LABELS: Record<Exclude<Goal, "">, { title: string; hint: string }> = {
   schedule: { title: "Agendar", hint: "Avaliação, consulta ou horário" },
@@ -45,6 +45,9 @@ export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?
   const update = (changes: Partial<ServiceSetup>) => { setSetup((current) => ({ ...current, ...changes })); setDirty(true); setMessage(null) }
   const discover = setup.discover.length ? setup.discover : niche?.discover ?? []
   const goal = setup.goal || niche?.goal || ""
+  // The client's choice, or what the niche usually needs until the client chooses.
+  const actions: ActionKind[] = setup.actions ?? niche?.actions ?? []
+  const toggleAction = (kind: ActionKind, on: boolean) => update({ actions: ACTIONS.map((item) => item.id).filter((id) => id === kind ? on : actions.includes(id)) })
 
   const priced = setup.services.filter((item) => item.name.trim())
   const checklist = (() => {
@@ -115,6 +118,10 @@ export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?
         </div>
         <Toggle checked={setup.hide_prices} onChange={(hide_prices) => update({ hide_prices })} label="Não informar preços pelo WhatsApp" hint="Ela convida para o próximo passo em vez de dar o valor." />
       </div>
+    </Section>
+
+    <Section title="O que a Kiara pode fazer" description={setup.actions === null && niche?.actions?.length ? "Marcamos o que costuma servir para o seu nicho. Ligue ou desligue como preferir." : "Além de responder, a Kiara registra para você com número de protocolo e te avisa."}>
+      {ACTIONS.map((item) => <Toggle key={item.id} checked={actions.includes(item.id)} onChange={(on) => toggleAction(item.id, on)} label={item.label} hint={item.hint} />)}
     </Section>
 
     <Section title="Funcionamento">

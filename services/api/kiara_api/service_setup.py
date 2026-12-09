@@ -131,6 +131,8 @@ class ServiceSetup(BaseModel):
     emojis: bool = True
     never_say: str = Field(default="", max_length=600)
     extra: str = Field(default="", max_length=4000)
+    # What Kiara may register in the conversation (service_actions). None: not chosen yet, the niche decides.
+    actions: list[Literal["schedule", "order", "ticket"]] | None = Field(default=None, max_length=3)
 
 
 def stored_setup(raw: Any) -> ServiceSetup:
@@ -219,6 +221,8 @@ class ServiceSetupRepository:
         data = setup.model_dump()
         data["services"] = [{"name": item["name"].strip(), "price": item["price"].strip()} for item in data["services"] if item["name"].strip()]
         data["discover"] = [item.strip() for item in data["discover"] if item.strip()]
+        if data["actions"] is not None:
+            data["actions"] = list(dict.fromkeys(data["actions"]))
         async with self._postgres._transaction(organization_id) as connection:
             await connection.execute(
                 """INSERT INTO sales_profiles(organization_id,service) VALUES(%s,%s)
@@ -228,8 +232,17 @@ class ServiceSetupRepository:
 
 
 def niche_catalog() -> list[dict[str, Any]]:
+    from .service_actions import NICHE_ACTIONS
+
     return [{"id": key, "label": value["label"], "goal": value["goal"], "discover": value["discover"], "handoff": value["handoff"],
-             "care": value["care"], "examples": value["examples"], "payment_label": value["payment_label"]} for key, value in NICHES.items()]
+             "care": value["care"], "examples": value["examples"], "payment_label": value["payment_label"],
+             "actions": NICHE_ACTIONS.get(key, [])} for key, value in NICHES.items()]
+
+
+def catalogs() -> dict[str, Any]:
+    from .service_actions import action_catalog
+
+    return {"niches": niche_catalog(), "goals": GOALS, "actions": action_catalog()}
 
 
 def create_service_setup_router(repository: ServiceSetupRepository) -> APIRouter:
@@ -237,7 +250,7 @@ def create_service_setup_router(repository: ServiceSetupRepository) -> APIRouter
 
     @router.get("/service")
     async def get_setup(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
-        return {**await repository.get(context.organization_id), "niches": niche_catalog(), "goals": GOALS}
+        return {**await repository.get(context.organization_id), **catalogs()}
 
     @router.put("/service")
     async def save_setup(setup: ServiceSetup, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
@@ -245,6 +258,6 @@ def create_service_setup_router(repository: ServiceSetupRepository) -> APIRouter
             raise ApiError(403, "insufficient_role", "Acesso restrito a quem administra o atendimento.")
         if setup.niche and setup.niche != "outro" and setup.niche not in NICHES:
             raise ApiError(422, "unknown_niche", "Escolha um nicho da lista ou use Outro.")
-        return {**await repository.save(context.organization_id, setup), "niches": niche_catalog(), "goals": GOALS}
+        return {**await repository.save(context.organization_id, setup), **catalogs()}
 
     return router
