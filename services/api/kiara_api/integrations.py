@@ -48,7 +48,7 @@ ALLOWED_FIELDS = {
     # token (Facebook Pages + Instagram) and its own Google Cloud OAuth client with the refresh token Google gave it.
     "meta_publishing": {"access_token", "app_secret", "connected_at", "name", "user_id"},
     "google_ads": {"client_id", "client_secret", "refresh_token", "login_customer_id", "developer_token", "connected_at",
-                   "oauth_state", "email", "redirect_uri"},
+                   "oauth_state", "email", "redirect_uri", "platform"},
     # KIARA Marketing, written only by marketing_ai.py: the agency's own Meta Model API key (Muse) for the marketing texts.
     "meta_ai": {"api_key", "model", "connected_at"},
     # KIARA Marketing, written only by marketing_tiktok.py: the company's own TikTok login (Kiara's TikTok app), with the
@@ -174,7 +174,7 @@ def _validate_credentials(provider: Provider, credentials: dict[str, str]) -> No
                     {"endpoint_url", "api_access_token", "account_id"} if provider == "chatwoot" else
                     {"access_token", "waba_id", "phone_number_id", "verify_token"} if provider == "whatsapp_cloud" else
                     {"access_token"} if provider == "meta_publishing" else
-                    {"client_id", "client_secret"} if provider == "google_ads" else
+                    (set() if credentials.get("platform") else {"client_id", "client_secret"}) if provider == "google_ads" else
                     {"api_key"} if provider == "meta_ai" else
                     set() if provider == "tiktok" else
                     {"endpoint_url", "api_key"})

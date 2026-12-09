@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { formatDateTime, type AdsStatus, type MarketingData, type MetaCapability, type SocialStatus, type TikTokPrivacy, type TikTokStatus } from "@/lib/marketing"
 import { marketingCall } from "@/components/marketing/reports-workspace"
+import { metaLoginCode } from "@/lib/facebook-sdk"
 
 const errorText = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback
 
@@ -20,7 +21,7 @@ export function IntegrationsWorkspace({ notice, admin = false }: { notice?: stri
     {notice ? <p className="rounded-xl bg-emerald-400/10 p-3 text-sm text-emerald-100">{notice}</p> : null}
     <MetaCard />
     <TikTokCard />
-    {admin ? <GoogleAdsCard /> : null}
+    <GoogleAdsCard admin={admin} />
   </div>
 }
 
@@ -105,6 +106,17 @@ function MetaCard() {
       await linkSingle(result).catch(() => undefined)
     } catch (problem) { setError(errorText(problem, "Não foi possível conectar.")) } finally { setBusy(false) }
   }
+  /** One click: Meta's window, then Kiara links the company's Page and Instagram by herself. */
+  async function oneClick() {
+    if (!status?.oauth) return
+    setBusy(true); setError("")
+    try {
+      const code = await metaLoginCode(status.oauth.app_id, status.oauth.config_id, status.oauth.graph_version)
+      const result = await marketingCall<SocialStatus>("/social/connect-oauth", { method: "POST", body: JSON.stringify({ code }) })
+      setStatus(result); setStep(null)
+      await linkSingle(result).catch(() => undefined)
+    } catch (problem) { setError(errorText(problem, "Não foi possível conectar.")) } finally { setBusy(false) }
+  }
   async function disconnect() {
     setBusy(true); setError("")
     try { setStatus(await marketingCall<SocialStatus>("/social/connect", { method: "DELETE" })); setLinked("") } catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
@@ -154,6 +166,14 @@ function MetaCard() {
         {!linked ? <Button variant="outline" asChild><Link href="/app/marketing">Escolher as contas da empresa</Link></Button> : null}
         <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button>
       </div> : null}
+    </div> : status.oauth ? <div className="space-y-3">
+      {wizard ?? <>
+        <Button size="lg" className="bg-[#1877F2] text-white hover:bg-[#1877F2]/90" onClick={() => void oneClick()} disabled={busy}>
+          {busy ? <LoaderCircle className="animate-spin" /> : <Plug />}{busy ? "Conectando com a Meta…" : "Conectar com a Meta"}</Button>
+        <p className="text-xs text-muted-foreground">Na janela da Meta, entre e escolha a Página e o Instagram da empresa. Se a janela não aparecer, permita pop-ups para este site.</p>
+        <Problem text={error} />
+        <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setStep(0)}>Prefere usar um app seu na Meta?</button>
+      </>}
     </div> : wizard ?? <Button onClick={() => setStep(0)}><Plug />Conectar passo a passo</Button>}
     {status?.connected && step === null ? <Problem text={error} /> : null}
   </Card>
@@ -217,7 +237,7 @@ function TikTokCard() {
 
 // ------------------------------------------------------------------ Google Ads
 
-function GoogleAdsCard() {
+function GoogleAdsCard({ admin }: { admin: boolean }) {
   const [status, setStatus] = useState<AdsStatus | null>(null)
   const [form, setForm] = useState({ client_id: "", client_secret: "", login_customer_id: "", developer_token: "" })
   const [busy, setBusy] = useState(false)
@@ -247,6 +267,15 @@ function GoogleAdsCard() {
     try { await marketingCall("/ads/google", { method: "DELETE" }); setStatus(await marketingCall<AdsStatus>("/ads/google")) } catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
   }
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }))
+  /** Kiara's own Google app: straight to Google's consent page, nothing to paste. */
+  async function oneClick() {
+    setBusy(true); setError("")
+    try {
+      const body = await marketingCall<{ auth_url: string }>("/ads/google/setup", { method: "POST", body: JSON.stringify({ redirect_uri: redirect }) })
+      window.location.assign(body.auth_url)
+    } catch (problem) { setError(errorText(problem, "Não foi possível conectar.")); setBusy(false) }
+  }
+  if (status && !status.connected && !status.one_click && !admin) return null  // the paste-your-keys setup is for admins only
 
   return <Card icon={Megaphone} title="Google Ads" subtitle="Campanhas e resultados no relatório." connected={status?.connected}>
     {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : <>
@@ -259,6 +288,11 @@ function GoogleAdsCard() {
         <div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link href="/app/marketing">Ligar a conta da empresa</Link></Button>
           <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Desconectar</Button></div>
         <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Trocar as credenciais ou reconectar</summary><div className="pt-3">{googleForm()}</div></details>
+      </div> : status.one_click ? <div className="space-y-3">
+        <Button size="lg" onClick={() => void oneClick()} disabled={busy || !origin}>{busy ? <LoaderCircle className="animate-spin" /> : <Plug />}Conectar Google Ads</Button>
+        <p className="text-xs text-muted-foreground">Entre com o Google que tem acesso à conta de anúncios da empresa. Os anúncios são pagos direto ao Google.</p>
+        <Problem text={error} />
+        {admin ? <details className="text-sm"><summary className="cursor-pointer text-xs text-muted-foreground">Usar credenciais próprias</summary><div className="pt-3">{googleForm()}</div></details> : null}
       </div> : <Setup>{googleForm()}</Setup>}
     </>}
   </Card>

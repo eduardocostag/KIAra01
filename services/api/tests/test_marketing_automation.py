@@ -201,3 +201,22 @@ def test_autopilot_settings_validate():
     with pytest.raises(ValueError):
         ap.AutopilotInput(publish_time="25:00")
     assert ap.next_month(date(2026, 12, 31)) == date(2027, 1, 1) and ap.previous_month(date(2027, 1, 5)) == date(2026, 12, 1)
+
+
+def test_google_one_click_uses_kiara_app_without_copying_its_keys(monkeypatch):
+    monkeypatch.setenv("GOOGLE_ADS_CLIENT_ID", "kiara.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_ADS_CLIENT_SECRET", "kiara-secret")
+    monkeypatch.setenv("GOOGLE_ADS_DEVELOPER_TOKEN", "devtoken")
+    vault, fake = FakeVault(), FakeGoogle()
+    service = ads.AdsService(None, vault, http=fake)
+    assert asyncio.run(service.status("org"))["one_click"] is True
+    url = asyncio.run(service.setup("org", ads.SetupInput(redirect_uri="https://k.com.br/app/marketing/integracoes/google")))["auth_url"]
+    query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+    assert query["client_id"] == "kiara.apps.googleusercontent.com"
+    stored = vault.data[("org", "google_ads")]
+    assert stored["platform"] == "1" and "client_secret" not in stored and "developer_token" not in stored
+    asyncio.run(service.callback("org", ads.CallbackInput(code="abcde", state=query["state"])))
+    saved = vault.data[("org", "google_ads")]
+    assert saved["refresh_token"] == "rt" and "client_secret" not in saved
+    token_call = [call for call in fake.calls if call[1] == ads.TOKEN_URL][0]
+    assert "client_secret=kiara-secret" in token_call[3]

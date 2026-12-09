@@ -12,7 +12,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^clients/${ID}/google-ads/campaigns$`),
     new RegExp(`^clients/${ID}/(insights|meta-ads|meta-ads/leads)$`), new RegExp(`^clients/${ID}/campaigns$`), new RegExp(`^campaigns/${ID}$`)],
   POST: [/^clients$/, /^deliverables$/, new RegExp(`^clients/${ID}/approval-link$`), new RegExp(`^clients/${ID}/content-plan$`),
-    new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/, /^social\/connect$/, /^tiktok\/(authorize|callback)$/, /^media\/upload-url$/,
+    new RegExp(`^clients/${ID}/content-plan/accept$`), /^reports$/, /^social\/connect$/, /^social\/connect-oauth$/, /^tiktok\/(authorize|callback)$/, /^media\/upload-url$/,
     new RegExp(`^deliverables/${ID}/publish-now$`), new RegExp(`^deliverables/${ID}/published$`), /^ai\/connect$/, /^ads\/google\/setup$/, /^ads\/google\/callback$/,
     new RegExp(`^clients/${ID}/google-ads/sync$`), new RegExp(`^clients/${ID}/google-ads/campaigns/[0-9]{1,20}/(status|budget)$`),
     new RegExp(`^clients/${ID}/autopilot/run$`), new RegExp(`^clients/${ID}/marketing-plan$`), /^caption$/, /^push\/(subscribe|unsubscribe)$/,

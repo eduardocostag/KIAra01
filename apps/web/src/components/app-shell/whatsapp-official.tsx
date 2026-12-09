@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
+import { loadFacebookSdk } from "@/lib/facebook-sdk"
 
 type OfficialStatus = {
   connected: boolean; platform_ready: boolean; app_id: string; config_id: string; graph_version: string
@@ -15,11 +16,6 @@ type OfficialStatus = {
 type ManualForm = { access_token: string; waba_id: string; phone_number_id: string; app_secret: string }
 const EMPTY_FORM: ManualForm = { access_token: "", waba_id: "", phone_number_id: "", app_secret: "" }
 type SessionInfo = { waba_id: string; phone_number_id: string }
-type FacebookSdk = {
-  init(options: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }): void
-  login(callback: (response: { authResponse?: { code?: string } | null }) => void, options: Record<string, unknown>): void
-}
-declare global { interface Window { FB?: FacebookSdk; fbAsyncInit?: () => void } }
 
 async function officialRequest<T>(action: "status" | "connect" | "connect-manual" | "disconnect", body?: unknown): Promise<T> {
   const response = await fetch(`/api/whatsapp-official/${action}`, {
@@ -29,23 +25,6 @@ async function officialRequest<T>(action: "status" | "connect" | "connect-manual
   const payload = await response.json().catch(() => null)
   if (!response.ok) throw new Error(typeof payload?.error?.message === "string" ? payload.error.message : "Não foi possível falar com a Kiara.")
   return payload as T
-}
-
-/** Loads Meta's JavaScript SDK once, only when the client decides to connect. */
-function loadFacebookSdk(appId: string, version: string): Promise<FacebookSdk> {
-  if (window.FB) return Promise.resolve(window.FB)
-  return new Promise((resolve, reject) => {
-    window.fbAsyncInit = () => {
-      window.FB!.init({ appId, autoLogAppEvents: true, xfbml: false, version })
-      resolve(window.FB!)
-    }
-    const script = document.createElement("script")
-    script.src = "https://connect.facebook.net/en_US/sdk.js"
-    script.async = true
-    script.crossOrigin = "anonymous"
-    script.onerror = () => reject(new Error("Não foi possível abrir a Meta. Desative bloqueadores de anúncio para este site e tente de novo."))
-    document.body.appendChild(script)
-  })
 }
 
 const qualityLabels: Record<string, { label: string; tone: string }> = {
@@ -284,14 +263,14 @@ export function WhatsAppOfficialPanel({ onConnected }: { onConnected?: () => voi
         <li className="flex gap-2"><CreditCard className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />A Meta cobra direto de você, por mensagem. A Kiara trabalha para gastar o mínimo: responde dentro da janela grátis, junta mensagens e evita modelos pagos.</li>
         <li className="flex gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />O número usado na API oficial sai do aplicativo do WhatsApp no celular. Use um número dedicado ao atendimento.</li>
       </ul>
-      {status ? <ManualConnect onConnected={async () => { await refresh(); onConnected?.() }} disabled={Boolean(busy)} /> : null}
-      {status?.platform_ready ? <details className="rounded-xl border p-4 text-sm">
-        <summary className="cursor-pointer font-medium">Ou conecte pela janela da Meta</summary>
-        <div className="mt-3 space-y-2"><Button type="button" size="lg" className="w-full bg-[#1877F2] text-white hover:bg-[#1877F2]/90" onClick={() => void connect()} disabled={Boolean(busy) || !status}>
+      {status?.platform_ready ? <div className="space-y-2"><Button type="button" size="lg" className="w-full bg-[#1877F2] text-white hover:bg-[#1877F2]/90" onClick={() => void connect()} disabled={Boolean(busy) || !status}>
           {busy === "connecting" ? <LoaderCircle className="animate-spin" /> : <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07" /></svg>}
           {busy === "connecting" ? "Conectando com a Meta…" : "Conectar com a Meta"}</Button>
-          <p className="text-xs text-muted-foreground">A janela da Meta abre por cima desta página. Se ela não aparecer, permita pop-ups para este site.</p></div>
-      </details> : null}
+          <p className="text-xs text-muted-foreground">Na janela da Meta, entre, escolha a empresa e o número. A Kiara faz o resto. Se a janela não aparecer, permita pop-ups para este site.</p></div> : null}
+      {status ? status.platform_ready ? <details className="rounded-xl border p-4 text-sm">
+        <summary className="cursor-pointer text-muted-foreground">Prefere usar um app seu na Meta?</summary>
+        <div className="mt-3"><ManualConnect onConnected={async () => { await refresh(); onConnected?.() }} disabled={Boolean(busy)} /></div>
+      </details> : <ManualConnect onConnected={async () => { await refresh(); onConnected?.() }} disabled={Boolean(busy)} /> : null}
     </div>}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {busy === "checking" && !status ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Verificando…</p> : null}

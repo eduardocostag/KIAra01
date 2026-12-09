@@ -60,11 +60,13 @@ export type MetaCapability = "publish" | "insights" | "ads" | "leads"
 export type SocialStatus = {
   connected: boolean; vault: boolean; name?: string; connected_at?: string; accounts: SocialAccount[]; problem?: string
   capabilities?: Record<MetaCapability, { ok: boolean; missing: string[] }> | null
+  /** Kiara's own Meta app: connect in one click through Meta's window. */
+  oauth?: { app_id: string; config_id: string; graph_version: string } | null
 }
 export type AdsAccount = { customer_id: string; name: string; currency: string }
 export type AdsStatus = {
   vault: boolean; configured: boolean; connected: boolean; client_id: string; login_customer_id: string; has_developer_token: boolean
-  connected_at: string; accounts: AdsAccount[]; problem: string; api_version: string
+  connected_at: string; accounts: AdsAccount[]; problem: string; api_version: string; one_click?: boolean
 }
 export type AdsCampaign = {
   campaign_id: string; name: string; status: string; channel: string; budget_id: string; daily_budget_cents: number

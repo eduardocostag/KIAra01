@@ -361,6 +361,27 @@ class MetaConnectInput(BaseModel):
     app_secret: str = Field(default="", max_length=64, pattern=r"^[a-f0-9]{0,64}$")
 
 
+class MetaOAuthInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=10, max_length=2000, pattern=r"^[A-Za-z0-9_\-.#|]+$")
+
+
+def oauth_settings() -> dict[str, str] | None:
+    """Kiara's own Meta app with a Facebook Login for Business configuration for Pages, Instagram and ads."""
+    from .whatsapp_cloud import platform_settings
+
+    settings = platform_settings()
+    config_id = os.getenv("META_SOCIAL_CONFIG_ID", "").strip()
+    if not (settings["app_id"].isdigit() and config_id.isdigit() and re.fullmatch(r"[a-fA-F0-9]{32}", settings["app_secret"])):
+        return None
+    return {**settings, "config_id": config_id}
+
+
+def oauth_public() -> dict[str, str] | None:
+    settings = oauth_settings()
+    return {"app_id": settings["app_id"], "config_id": settings["config_id"], "graph_version": settings["graph_version"]} if settings else None
+
+
 class ClientChannelsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fb_page_id: str = Field(default="", pattern=r"^[0-9]{0,30}$")
@@ -394,7 +415,7 @@ class PublishingService:
     async def status(self, organization_id: str) -> dict[str, Any]:
         credentials = await self._credentials(organization_id)
         if not credentials:
-            return {"connected": False, "accounts": [], "vault": self._integrations is not None}
+            return {"connected": False, "accounts": [], "vault": self._integrations is not None, "oauth": oauth_public()}
         meta = self._client(credentials)
         try:
             accounts = await asyncio.to_thread(meta.accounts)
@@ -403,7 +424,23 @@ class PublishingService:
             accounts, problem = [], str(error)
         _expires, scopes = await asyncio.to_thread(token_scopes, meta, credentials["access_token"]) if not problem else (0, set())
         return {"connected": True, "name": credentials.get("name", ""), "connected_at": credentials.get("connected_at", ""),
-                "accounts": accounts, "problem": problem, "vault": True, "capabilities": capabilities(scopes)}
+                "accounts": accounts, "problem": problem, "vault": True, "capabilities": capabilities(scopes), "oauth": oauth_public()}
+
+    async def connect_oauth(self, organization_id: str, body: MetaOAuthInput) -> dict[str, Any]:
+        """One click: Meta's window hands back a code; Kiara's own app turns it into the company's permanent token."""
+        settings = oauth_settings()
+        if not settings:
+            raise ApiError(503, "meta_oauth_unavailable", "A conexão em um clique com a Meta ainda não está disponível. Use o passo a passo.")
+        try:
+            exchanged = await asyncio.to_thread(self._graph, "GET", "oauth/access_token", version=settings["graph_version"],
+                                                params={"client_id": settings["app_id"], "client_secret": settings["app_secret"],
+                                                        "code": body.code})
+        except GraphError:
+            raise ApiError(422, "meta_code_invalid", "A Meta não confirmou a conexão. Clique em Conectar de novo.") from None
+        token = exchanged.get("access_token") if isinstance(exchanged, dict) else None
+        if not isinstance(token, str) or len(token) < 20:
+            raise ApiError(422, "meta_code_invalid", "A Meta não confirmou a conexão. Clique em Conectar de novo.")
+        return await self.connect(organization_id, MetaConnectInput(access_token=token, app_secret=settings["app_secret"].lower()))
 
     async def connect(self, organization_id: str, body: MetaConnectInput) -> dict[str, Any]:
         if self._integrations is None:
@@ -601,6 +638,11 @@ def create_publishing_router(service: PublishingService | None) -> APIRouter:
     async def connect(body: MetaConnectInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
         can_write(context)
         return await svc().connect(context.organization_id, body)
+
+    @router.post("/social/connect-oauth")
+    async def connect_oauth(body: MetaOAuthInput, context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:
+        can_write(context)
+        return await svc().connect_oauth(context.organization_id, body)
 
     @router.delete("/social/connect")
     async def disconnect(context: Annotated[RequestContext, Depends(authenticated_context)]) -> dict[str, Any]:

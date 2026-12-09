@@ -183,3 +183,42 @@ def test_post_without_meta_api_becomes_ready_to_post(credentials, ig_user_id):
     service._set, service._drop_job = record, record
     result = asyncio.run(service.run_one(str(uuid4()), uuid4()))
     assert result == {"status": "ready"} and calls[0][2] == "ready"
+
+
+def test_one_click_meta_turns_the_code_into_the_company_token(monkeypatch):
+    import asyncio
+
+    from kiara_api.http.errors import ApiError
+
+    class Vault:
+        def __init__(self): self.saved = {}
+        async def credentials_for(self, *_args): return None
+        async def save(self, org, provider, credentials): self.saved[(org, provider)] = credentials
+
+    class Graph(FakeGraph):
+        def __call__(self, method, path, *, version, token=None, params=None, body=None, timeout=20):
+            if path == "oauth/access_token":
+                self.calls.append((method, path, token, dict(params or {}), {}))
+                return {"access_token": "EAAbusiness-token-0123456789"}
+            if path == "me":
+                return {"id": "77", "name": "Padaria Sol"}
+            return super().__call__(method, path, version=version, token=token, params=params, body=body, timeout=timeout)
+
+    vault, graph = Vault(), Graph()
+    service = mp.PublishingService(None, vault, graph=graph)
+    for name in ("META_APP_ID", "META_APP_SECRET", "META_SOCIAL_CONFIG_ID"):
+        monkeypatch.delenv(name, raising=False)
+    assert mp.oauth_public() is None
+    with pytest.raises(ApiError):  # without Kiara's app the one click is not offered
+        asyncio.run(service.connect_oauth("org", mp.MetaOAuthInput(code="code-from-meta")))
+
+    monkeypatch.setenv("META_APP_ID", "123456")
+    monkeypatch.setenv("META_APP_SECRET", "A" * 32)
+    monkeypatch.setenv("META_SOCIAL_CONFIG_ID", "987654")
+    assert mp.oauth_public() == {"app_id": "123456", "config_id": "987654", "graph_version": "v23.0"}
+    result = asyncio.run(service.connect_oauth("org", mp.MetaOAuthInput(code="code-from-meta")))
+    exchange = [call for call in graph.calls if call[1] == "oauth/access_token"][0]
+    assert exchange[3] == {"client_id": "123456", "client_secret": "A" * 32, "code": "code-from-meta"}
+    saved = vault.saved[("org", "meta_publishing")]
+    assert saved["access_token"] == "EAAbusiness-token-0123456789" and saved["app_secret"] == "a" * 32
+    assert result["connected"] and result["accounts"][0]["ig_username"] == "padariasol"

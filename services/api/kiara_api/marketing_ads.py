@@ -300,6 +300,16 @@ def _campaign_row(row: dict[str, Any]) -> dict[str, Any]:
             "synced_at": _iso(row["synced_at"])}
 
 
+def platform_google() -> dict[str, str] | None:
+    """Kiara's own Google OAuth client and developer token: with them the company connects in one click."""
+    client_id = os.getenv("GOOGLE_ADS_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GOOGLE_ADS_CLIENT_SECRET", "").strip()
+    token = os.getenv("GOOGLE_ADS_DEVELOPER_TOKEN", "").strip()
+    if not (client_id.endswith(".apps.googleusercontent.com") and client_secret and token):
+        return None
+    return {"client_id": client_id, "client_secret": client_secret, "developer_token": token}
+
+
 class AdsService:
     def __init__(self, postgres: PostgresRepository, integrations, *, http: Http = default_http,
                  now: Callable[[], datetime] | None = None) -> None:
@@ -309,7 +319,13 @@ class AdsService:
     async def _credentials(self, organization_id: str) -> dict[str, str] | None:
         if self._integrations is None:
             return None
-        return await self._integrations.credentials_for(organization_id, PROVIDER)
+        credentials = await self._integrations.credentials_for(organization_id, PROVIDER)
+        if credentials and credentials.get("platform"):
+            # Connected through Kiara's own Google app: its keys are read live, never copied per company.
+            platform = platform_google()
+            if platform:
+                credentials = {**credentials, **platform}
+        return credentials
 
     async def _client(self, organization_id: str) -> GoogleAdsClient:
         credentials = await self._credentials(organization_id)
@@ -324,7 +340,8 @@ class AdsService:
         info = {"vault": self._integrations is not None, "configured": bool(credentials.get("client_id")),
                 "connected": bool(credentials.get("refresh_token")), "client_id": credentials.get("client_id", ""),
                 "login_customer_id": credentials.get("login_customer_id", ""), "has_developer_token": bool(credentials.get("developer_token")),
-                "connected_at": credentials.get("connected_at", ""), "accounts": [], "problem": "", "api_version": api_version()}
+                "connected_at": credentials.get("connected_at", ""), "accounts": [], "problem": "", "api_version": api_version(),
+                "one_click": platform_google() is not None}
         if info["connected"]:
             try:
                 info["accounts"] = await asyncio.to_thread(GoogleAdsClient(credentials, http=self._http).accounts)
@@ -337,8 +354,9 @@ class AdsService:
         if self._integrations is None:
             raise ApiError(503, "integrations_not_configured", "O cofre de credenciais não está configurado no servidor.")
         current = await self._credentials(organization_id) or {}
-        client_id = body.client_id or current.get("client_id", "")
-        client_secret = body.client_secret or current.get("client_secret", "")
+        platform = platform_google() if not body.client_id and (current.get("platform") or not current.get("client_id")) else None
+        client_id = (platform or {}).get("client_id") or body.client_id or current.get("client_id", "")
+        client_secret = (platform or {}).get("client_secret") or body.client_secret or current.get("client_secret", "")
         if not client_id.endswith(".apps.googleusercontent.com"):
             raise ApiError(422, "google_client_id_invalid", "O Client ID termina com .apps.googleusercontent.com. Copie do Google Cloud.")
         if not client_secret:
@@ -347,6 +365,8 @@ class AdsService:
         credentials = {"client_id": client_id, "client_secret": client_secret, "oauth_state": state, "redirect_uri": body.redirect_uri,
                        "login_customer_id": body.login_customer_id,
                        "developer_token": body.developer_token or current.get("developer_token", "")}
+        if platform:  # Kiara's app: keep only a marker, the keys stay in the server settings
+            credentials.update({"platform": "1", "client_id": "", "client_secret": "", "developer_token": ""})
         if current.get("refresh_token") and current.get("client_id") == client_id:
             credentials["refresh_token"] = current["refresh_token"]
             credentials["connected_at"] = current.get("connected_at", "")
@@ -371,7 +391,8 @@ class AdsService:
                 raise ApiError(422, "google_no_refresh_token", "O Google não liberou o acesso permanente. Remova o acesso da Kiara em "
                                                                "myaccount.google.com/permissions e conecte de novo.")
             raise ApiError(422, "google_oauth_failed", friendly_ads_error(status, payload))
-        saved = {key: value for key, value in credentials.items() if key != "oauth_state"}
+        kiara_keys = {"client_id", "client_secret", "developer_token"} if credentials.get("platform") else set()
+        saved = {key: value for key, value in credentials.items() if key != "oauth_state" and key not in kiara_keys}
         saved.update({"refresh_token": str(refresh), "connected_at": self._now().isoformat()})
         await self._integrations.save(organization_id, PROVIDER, saved)
         return await self.status(organization_id)
