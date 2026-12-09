@@ -199,3 +199,32 @@ def test_month_pacing_and_next_steps():
     steps = [step["title"] for step in plan([], {"radius_km": 30}, pacing(0, 0, 0, date(2026, 12, 1)), has_site=False)]
     assert steps[:2] == ["Defina a verba do mês", "Comece pelo post que mais engajou"]
     assert "Reduza o raio" in steps
+
+
+def test_pilot_moves_money_only_inside_the_approved_budget():
+    from kiara_api.ads_playbook import pilot_moves
+    now = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    old = "2026-12-01T12:00:00+00:00"
+
+    def live(id_, spend, results, daily=2000, **extra):
+        return {**_ad(id_, spend=spend, results=results, daily=daily, impressions=5000, clicks=150), "id": id_, "starts_at": old,
+                "pilot_changed_at": None, **extra}
+
+    month = {"budget_cents": 60000, "left_cents": 20000}
+    cheap, pricey = live("cheap", 6000, 30), live("pricey", 6000, 6)
+    moves = pilot_moves([cheap, pricey], 1500, month, now)
+    assert moves == [{"kind": "shift", "from": "pricey", "to": "cheap", "cents": 600, "reason": moves[0]["reason"]}]
+    assert "passei R$ 6,00/dia para o mais barato" in moves[0]["reason"]
+    # no monthly budget: the pilot does nothing
+    assert pilot_moves([cheap, pricey], 1500, {"budget_cents": 0}, now) == []
+    # touched in the last 2 days: left alone (only the cheap one can still grow)
+    assert [move["kind"] for move in pilot_moves([cheap, {**pricey, "pilot_changed_at": "2026-12-09T12:00:00+00:00"}], 1500, month, now)] == ["raise"]
+    # alone and cheap: raise 20%, but only if the month still has room for it
+    assert pilot_moves([cheap], 1500, month, now)[0]["kind"] == "raise"
+    assert pilot_moves([cheap], 1500, {"budget_cents": 60000, "left_cents": 1000}, now) == []
+    # tired creative is swapped, keeping its budget
+    tired = live("tired", 6000, 30, frequency=3.5)
+    assert pilot_moves([tired], 1500, month, now)[0] == {"kind": "replace", "ad": "tired", "daily_cents": 2000,
+                                                          "reason": "As mesmas pessoas já viram 3,5 vezes: troquei por um post novo com a mesma verba."}
+    # too new to judge
+    assert pilot_moves([{**cheap, "starts_at": "2026-12-09T12:00:00+00:00"}], 1500, month, now) == []

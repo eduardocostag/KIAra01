@@ -16,7 +16,7 @@ Rules of thumb used here (Meta's own guidance and common practice for small loca
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 JUDGE_DAYS = 3
@@ -139,3 +139,79 @@ def plan(ads: list[dict[str, Any]], settings: dict[str, Any], month: dict[str, A
     steps.append({"title": "Responda rápido quem chamar",
                   "detail": "Conversa de anúncio esfria em minutos. A KIARA WhatsApp responde na hora e leva o contato para o CRM."})
     return steps[:5]
+
+
+# ------------------------------------------------------------------ traffic pilot
+# With the pilot on, the owner approved a monthly budget once; inside it Kiara moves money on her own. Small steps only
+# (Meta restarts its learning when an ad set's budget jumps): at most 30% of an ad's daily budget per move, one move per ad
+# every 2 days, never below R$ 6/day, never past the month's budget.
+PILOT_STEP = 0.3
+PILOT_RAISE = 0.2
+PILOT_COOLDOWN_HOURS = 48
+PILOT_MIN_DAYS = 3
+MIN_DAILY_CENTS = 600
+MAX_DAILY_CENTS = 50_000
+
+
+def _round(cents: float) -> int:
+    return int(cents // 100 * 100)
+
+
+def _hours_since(iso: str | None, now: datetime) -> float:
+    if not iso:
+        return 1e9
+    then = datetime.fromisoformat(iso)
+    return (now - then).total_seconds() / 3600
+
+
+def pilot_moves(ads: list[dict[str, Any]], limit_cents: int, month: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """What the pilot does now, as a list of moves the service carries out:
+    - shift: money from the most expensive ad to the cheapest (same total per day);
+    - raise: more per day for an ad that is clearly cheap, only if the month's budget still has room for it;
+    - replace: a tired ad (people saw it too often, or almost nobody clicks) gives its budget to a fresh post.
+    Each move has a plain reason for the owner."""
+    if not month.get("budget_cents"):
+        return []
+    moves: list[dict[str, Any]] = []
+    live = [ad for ad in ads if ad["status"] == "active" and ad["goal"] != "reach"]
+    ripe = [ad for ad in live if _hours_since(ad.get("starts_at"), now) >= PILOT_MIN_DAYS * 24
+            and _hours_since(ad.get("pilot_changed_at"), now) >= PILOT_COOLDOWN_HOURS]
+    judged = [ad for ad in ripe if _judged(ad, limit_cents) and ad["results"] > 0]
+    touched: set[str] = set()
+    for ad in ripe:
+        tired = float(ad.get("frequency") or 0) >= TIRED_FREQUENCY
+        ignored = ad["impressions"] >= 2 * MIN_IMPRESSIONS and ad["clicks"] / ad["impressions"] < WEAK_CTR
+        if tired or ignored:
+            moves.append({"kind": "replace", "ad": ad["id"], "daily_cents": int(ad["daily_budget_cents"]),
+                          "reason": (f"As mesmas pessoas já viram {float(ad['frequency']):.1f} vezes".replace(".", ",") if tired
+                                     else "Quase ninguém clica") + ": troquei por um post novo com a mesma verba."})
+            touched.add(ad["id"])
+    cost = {ad["id"]: ad["spend_cents"] / ad["results"] for ad in judged if ad["id"] not in touched}
+    ranked = sorted((ad for ad in judged if ad["id"] in cost), key=lambda ad: cost[ad["id"]])
+    if len(ranked) >= 2:
+        best, worst = ranked[0], ranked[-1]
+        if cost[worst["id"]] >= cost[best["id"]] * 1.4:
+            amount = _round(min(PILOT_STEP * worst["daily_budget_cents"], PILOT_STEP * best["daily_budget_cents"],
+                                worst["daily_budget_cents"] - MIN_DAILY_CENTS, MAX_DAILY_CENTS - best["daily_budget_cents"]))
+            if amount >= 300:
+                moves.append({"kind": "shift", "from": worst["id"], "to": best["id"], "cents": amount,
+                              "reason": f"“{best['title'][:60]}” traz resultado por {money(int(cost[best['id']]))} e "
+                                        f"“{worst['title'][:60]}” por {money(int(cost[worst['id']]))}: passei {money(amount)}/dia para o mais barato."})
+                return moves
+    if ranked and limit_cents:
+        best = ranked[0]
+        if cost[best["id"]] <= 0.6 * limit_cents:
+            raise_by = _round(min(PILOT_RAISE * best["daily_budget_cents"], MAX_DAILY_CENTS - best["daily_budget_cents"]))
+            days = _days_left(best, now)
+            if raise_by >= 100 and month.get("left_cents") is not None and raise_by * days <= int(month["left_cents"]):
+                moves.append({"kind": "raise", "ad": best["id"], "cents": raise_by,
+                              "reason": f"Cada resultado sai por {money(int(cost[best['id']]))}, bem abaixo do seu limite de "
+                                        f"{money(limit_cents)}: aumentei {money(raise_by)}/dia, dentro da verba do mês."})
+    return moves
+
+
+def _days_left(ad: dict[str, Any], now: datetime) -> int:
+    end_of_month = datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=now.tzinfo)
+    ends = datetime.fromisoformat(ad["ends_at"]) if ad.get("ends_at") else end_of_month
+    seconds = (min(ends, end_of_month) - now).total_seconds()
+    return max(0, -(-int(seconds) // 86_400))

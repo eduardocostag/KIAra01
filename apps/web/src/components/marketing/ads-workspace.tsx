@@ -34,6 +34,12 @@ const when = (iso: string) => {
   return days <= 0 ? `hoje ${time}` : days === 1 ? `ontem ${time}` : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })
 }
 type Tab = "overview" | "campaigns" | "approve" | "leads" | "strategy"
+const settingsBody = (panel: MetaAdsPanel, change: Record<string, unknown> = {}) => ({
+  ad_account_id: panel.ad_account?.id ?? "", address: panel.settings.address ?? "", radius_km: panel.settings.radius_km ?? 5,
+  daily_budget_cents: panel.settings.daily_budget_cents ?? 2000, days: panel.settings.days ?? 7,
+  max_cost_per_conversation_cents: panel.settings.max_cost_per_conversation_cents ?? 1500, goal: panel.settings.goal ?? "whatsapp",
+  website: panel.settings.website ?? "", monthly_budget_cents: panel.settings.monthly_budget_cents ?? 0, pilot: Boolean(panel.settings.pilot), ...change,
+})
 
 /** Anúncios: everything about paid traffic in one place. Kiara suggests, follows the numbers, pauses what got expensive and
  * explains what she learned; the owner approves anything that spends money and sets the month's budget. */
@@ -95,7 +101,11 @@ export function AdsWorkspace() {
       </Notice> : null}
       {panel.meta_connected && !ready ? <Settings panel={panel} clientId={clientId} onSaved={setPanel} title="Configurar anúncios" /> : null}
       {ready ? <>
-        <Pilot panel={panel} onBudget={() => setTab("strategy")} />
+        <Pilot panel={panel} busy={busy === "pilot"} onBudget={() => setTab("strategy")} onToggle={async () => {
+          setBusy("pilot"); setError("")
+          try { setPanel(await call<MetaAdsPanel>(`/clients/${clientId}/meta-ads/settings`, { method: "PUT", body: JSON.stringify(settingsBody(panel, { pilot: !panel.settings.pilot })) })) }
+          catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível concluir.") } finally { setBusy("") }
+        }} />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
           <Metric icon={Wallet} label="Investido" value={formatMoney(panel.totals.spend_cents)} />
           <Metric icon={MessageCircle} label="Conversas" value={String(panel.totals.conversations)}
@@ -182,7 +192,8 @@ function Metric({ icon: Icon, label, value, hint }: { icon: LucideIcon; label: s
 }
 
 /** The month's budget and what Kiara does on her own vs. what waits for the owner. */
-function Pilot({ panel, onBudget }: { panel: MetaAdsPanel; onBudget: () => void }) {
+function Pilot({ panel, busy, onBudget, onToggle }: { panel: MetaAdsPanel; busy: boolean; onBudget: () => void; onToggle: () => void }) {
+  const on = Boolean(panel.settings.pilot)
   const month = panel.month
   const budget = month?.budget_cents ?? 0
   const used = month ? month.spent_cents : 0
@@ -190,24 +201,28 @@ function Pilot({ panel, onBudget }: { panel: MetaAdsPanel; onBudget: () => void 
   return <section className="flex flex-col gap-4 rounded-2xl border bg-gradient-to-r from-primary/10 to-transparent p-4 sm:flex-row sm:items-center">
     <KiaraOrb size="sm" mood="acting" className="shrink-0" />
     <div className="min-w-0 flex-1">
-      <h2 className="text-sm font-semibold">A Kiara está cuidando dos seus anúncios</h2>
+      <h2 className="text-sm font-semibold">{on ? "Piloto de tráfego ligado" : "A Kiara está cuidando dos seus anúncios"}</h2>
       {budget ? <>
         <p className="text-xs text-muted-foreground">Verba do mês: <b className="text-foreground">{formatMoney(used)} de {formatMoney(budget)}</b>
           {` · faltam ${month?.days_left} dias`}{month?.pace ? ` · ${month.pace}` : ""}</p>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} /></div>
       </> : <p className="text-xs text-muted-foreground">Sem verba do mês definida. <button type="button" onClick={onBudget} className="underline">Definir verba</button> e a Kiara nunca passa dela.</p>}
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {["Pausa o que ficar caro", "Sugere os posts que foram bem", "Leads do formulário viram contato"].map((item) =>
+        {(on ? ["Pausa o que ficar caro", "Move verba para o que funciona", "Troca anúncio cansado", "Aumenta o que está barato, dentro da verba"]
+          : ["Pausa o que ficar caro", "Sugere os posts que foram bem", "Leads do formulário viram contato"]).map((item) =>
           <span key={item} className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">{item}</span>)}
-        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-200">Gastar dinheiro: pede para você</span>
+        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-200">{on ? "Nunca passa da verba do mês" : "Gastar dinheiro: pede para você"}</span>
       </div>
+      {!on && budget ? <p className="mt-2 text-xs text-muted-foreground">Ligue o piloto e a Kiara ajusta a verba entre os anúncios sozinha, sem passar do valor do mês.</p> : null}
     </div>
+    {budget ? <Button size="sm" variant={on ? "outline" : "default"} onClick={onToggle} disabled={busy} className="shrink-0">
+      {busy ? <LoaderCircle className="animate-spin" /> : on ? <Pause /> : <Play />}{on ? "Desligar piloto" : "Ligar piloto"}</Button> : null}
   </section>
 }
 
 function Events({ events }: { events: AdsEvent[] }) {
   if (!events.length) return <p className="text-sm text-muted-foreground">Cada ação da Kiara aparece aqui, com o motivo.</p>
-  const tone: Record<string, string> = { paused: "bg-amber-500", failed: "bg-red-500", leads: "bg-emerald-500", live: "bg-emerald-500", created: "bg-primary" }
+  const tone: Record<string, string> = { paused: "bg-amber-500", failed: "bg-red-500", leads: "bg-emerald-500", live: "bg-emerald-500", created: "bg-primary", budget: "bg-primary", replaced: "bg-sky-500" }
   return <ul className="divide-y">{events.slice(0, 6).map((event, index) => <li key={index} className="flex gap-2.5 py-2.5 first:pt-0 last:pb-0">
     <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", tone[event.kind] ?? "bg-muted-foreground")} />
     <div className="min-w-0 text-sm"><p className="font-medium">{event.title}</p>
@@ -284,7 +299,7 @@ function Settings({ panel, clientId, onSaved, title }: { panel: MetaAdsPanel; cl
       onSaved(await call<MetaAdsPanel>(`/clients/${clientId}/meta-ads/settings`, { method: "PUT", body: JSON.stringify({
         ad_account_id: form.ad_account_id, address: form.address.trim(), radius_km: Number(form.radius_km) || 5,
         daily_budget_cents: budget, days: Number(form.days) || 7, max_cost_per_conversation_cents: limit,
-        goal: form.goal, website: form.website.trim(), monthly_budget_cents: monthly,
+        goal: form.goal, website: form.website.trim(), monthly_budget_cents: monthly, pilot: Boolean(panel.settings.pilot) && monthly > 0,
       }) }))
       setSaved(true)
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível salvar.") } finally { setBusy(false) }

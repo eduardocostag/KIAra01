@@ -12,7 +12,9 @@ WHATSAPP_MESSAGE call to action) and the ad.
 
 Every hour (job kind meta_ads, per company) the worker reads each ad's numbers (spend, reach, clicks, conversations
 started) and its review status. An ad whose cost per conversation passed the owner's limit, after spending enough to
-judge, is paused and the owner is told. Kiara never raises a budget or restarts an ad on its own.
+judge, is paused and the owner is told. Without the pilot, Kiara never raises a budget or restarts an ad on its own. With the
+pilot on (the owner set a monthly budget and switched it on), run_pilot moves money from expensive ads to cheap ones, raises a
+clearly cheap ad while the month's budget has room, and swaps tired creatives for fresh posts (ads_playbook.pilot_moves).
 
 People who write from an ad arrive in KIARA WhatsApp tagged with the ad (WhatsApp webhook "referral", see
 whatsapp_cloud.py), so the panel shows conversations, CRM leads and sales per ad. Answers to the company's Meta lead
@@ -53,7 +55,7 @@ CONVERSATION_ACTIONS = ("onsite_conversion.messaging_conversation_started_7d", "
 ADS_PERMISSIONS = ("ads_management", "ads_read", "pages_manage_ads")
 LEADS_PERMISSION = "leads_retrieval"
 DEFAULTS = {"radius_km": 5.0, "daily_budget_cents": 2000, "days": 7, "max_cost_per_conversation_cents": 1500, "goal": "whatsapp",
-            "monthly_budget_cents": 0}
+            "monthly_budget_cents": 0, "pilot": False}
 # Each goal: campaign objective, ad set optimization and destination, the button, and what counts as a result.
 GOALS: dict[str, dict[str, Any]] = {
     "whatsapp": {"objective": "OUTCOME_ENGAGEMENT", "optimization": "CONVERSATIONS", "destination": "WHATSAPP",
@@ -249,6 +251,7 @@ class SettingsInput(BaseModel):
     goal: Goal = "whatsapp"
     website: str = Field(default="", max_length=500)
     monthly_budget_cents: int = Field(default=0, ge=0, le=10_000_000)
+    pilot: bool = False
 
 
 class ApproveInput(BaseModel):
@@ -366,7 +369,7 @@ class MetaAdsService:
             "ad_accounts": accounts,
             "settings": {key: settings.get(key) for key in ("radius_km", "daily_budget_cents", "days", "max_cost_per_conversation_cents",
                                                              "address", "latitude", "longitude", "goal", "website",
-                                                             "monthly_budget_cents")},
+                                                             "monthly_budget_cents", "pilot")},
             "month": month,
             "events": [{"kind": row["kind"], "title": row["title"], "detail": row["detail"], "by_kiara": row["by_kiara"],
                         "at": _iso(row["created_at"])} for row in events],
@@ -453,7 +456,7 @@ class MetaAdsService:
             raise ApiError(422, "website_required", "Para levar pessoas ao site, informe o endereço do site.")
         settings.update(radius_km=body.radius_km, daily_budget_cents=body.daily_budget_cents, days=body.days,
                         max_cost_per_conversation_cents=body.max_cost_per_conversation_cents, goal=body.goal, website=website,
-                        monthly_budget_cents=body.monthly_budget_cents)
+                        monthly_budget_cents=body.monthly_budget_cents, pilot=body.pilot and body.monthly_budget_cents > 0)
         address = body.address.strip()
         if address and address != settings.get("address"):
             point = await asyncio.to_thread(self._geocode, address)
@@ -542,7 +545,12 @@ class MetaAdsService:
         return dict(row)
 
     async def approve(self, context: RequestContext, ad_id: UUID, body: ApproveInput) -> dict[str, Any]:
-        organization_id = context.organization_id
+        client_id = await self.launch(context.organization_id, ad_id, body, user_id=context.user_id)
+        return await self.status(context.organization_id, client_id)
+
+    async def launch(self, organization_id: str, ad_id: UUID, body: ApproveInput, *, user_id: str | None = None,
+                     note: str = "Aprovado por você.") -> UUID:
+        """Create the approved ad in the owner's account (or by the pilot, inside the approved monthly budget). Returns the client."""
         org = _uuid("organization", organization_id)
         async with self._postgres._transaction(organization_id) as connection:
             pending = await self._ad(connection, org, ad_id)
@@ -559,7 +567,7 @@ class MetaAdsService:
                 """UPDATE marketing_meta_ads SET status='creating',daily_budget_cents=%s,days=%s,radius_km=%s,goal=%s,error='',
                      approved_by=%s,approved_at=now(),updated_at=now() WHERE organization_id=%s AND id=%s""",
                 (body.daily_budget_cents, body.days, body.radius_km, body.goal or ad.get("goal") or "whatsapp",
-                 _uuid("user", context.user_id) if context.user_id else None, org, ad_id))
+                 _uuid("user", user_id) if user_id else None, org, ad_id))
         goal = body.goal or ad.get("goal") or "whatsapp"
         client = await self._client(organization_id, ad["client_id"])
         settings = client["settings"]
@@ -594,11 +602,11 @@ class MetaAdsService:
                     (ids["campaign_id"], ids["adset_id"], ids["creative_id"], ids["ad_id"], now, now + timedelta(days=body.days),
                      org, ad_id))
                 await add_event(connection, org, ad["client_id"], ad_id, "created", f"Criou “{ad['title'][:200]}”",
-                                f"{GOAL_LABELS.get(goal, goal)} · {money(body.daily_budget_cents)}/dia por {body.days} dia(s). Aprovado por você.")
+                                f"{GOAL_LABELS.get(goal, goal)} · {money(body.daily_budget_cents)}/dia por {body.days} dia(s). {note}", by_kiara=user_id is None)
                 await queue_meta_ads(connection, org, ad["client_id"], self._now() + timedelta(minutes=15))
         if problem:
             raise ApiError(422, "meta_ads_error", problem)
-        return await self.status(organization_id, ad["client_id"])
+        return ad["client_id"]
 
     async def set_running(self, organization_id: str, ad_id: UUID, running: bool) -> dict[str, Any]:
         """Pause or resume, by the owner. Resuming keeps the approved budget (Kiara never changes it)."""
@@ -639,7 +647,7 @@ class MetaAdsService:
         client = await self._client(organization_id, client_id)
         meta = await self._meta(organization_id)
         org = _uuid("organization", organization_id)
-        outcome = {"synced": 0, "paused": 0, "leads": 0, "suggested": 0}
+        outcome = {"synced": 0, "paused": 0, "leads": 0, "suggested": 0, "pilot": 0}
         if meta is None:
             return outcome
         async with self._postgres._transaction(organization_id) as connection:
@@ -694,6 +702,10 @@ class MetaAdsService:
                     await add_event(connection, org, client_id, ad["id"], *event)
             outcome["synced"] += 1
         try:
+            outcome["pilot"] = await self.run_pilot(organization_id, client, meta)
+        except Exception:  # the pilot must never break the hourly numbers
+            logger.exception("marketing.meta_ads.pilot_failed")
+        try:
             outcome["leads"] = await self.import_leads(organization_id, client, meta)
         except Exception:  # noqa: BLE001 - lead forms are optional (permission not granted, no forms)
             logger.info("marketing.meta_ads.leads_unavailable")
@@ -704,6 +716,101 @@ class MetaAdsService:
         async with self._postgres._transaction(organization_id) as connection:
             await queue_meta_ads(connection, org, client_id, self._now() + SYNC_EVERY, after_sync=True)
         return outcome
+
+    async def run_pilot(self, organization_id: str, client: dict[str, Any], meta: MetaClient) -> int:
+        """The traffic pilot (owner switched it on and set a monthly budget): carry out ads_playbook.pilot_moves. Returns moves done."""
+        settings = client["settings"]
+        budget = int(settings.get("monthly_budget_cents") or 0)
+        if not settings.get("pilot") or not budget:
+            return 0
+        now = self._now()
+        ads = await self.list_ads(organization_id, client["id"])
+        moves = ads_playbook.pilot_moves(ads, int(settings.get("max_cost_per_conversation_cents") or 0),
+                                         month_budget(ads, budget, now), now)
+        if not moves:
+            return 0
+        org = _uuid("organization", organization_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            rows = {str(row["id"]): dict(row) for row in await (await connection.execute(
+                "SELECT id,adset_id,ad_id,title,daily_budget_cents,radius_km,goal,ends_at FROM marketing_meta_ads WHERE organization_id=%s AND client_id=%s",
+                (org, client["id"]))).fetchall()}
+        done: list[str] = []
+
+        async def set_daily(ad: dict[str, Any], cents: int) -> bool:
+            try:
+                await asyncio.to_thread(meta.call, "POST", ad["adset_id"], body={"daily_budget": int(cents)})
+            except PublishError:
+                return False
+            async with self._postgres._transaction(organization_id) as connection:
+                await connection.execute(
+                    """UPDATE marketing_meta_ads SET daily_budget_cents=%s,pilot_changed_at=now(),updated_at=now()
+                       WHERE organization_id=%s AND id=%s""", (cents, org, ad["id"]))
+            return True
+
+        for move in moves:
+            if move["kind"] == "shift":
+                worst, best = rows.get(move["from"]), rows.get(move["to"])
+                if not worst or not best or not worst["adset_id"] or not best["adset_id"]:
+                    continue
+                if await set_daily(worst, worst["daily_budget_cents"] - move["cents"]):
+                    if not await set_daily(best, best["daily_budget_cents"] + move["cents"]):
+                        await set_daily(worst, worst["daily_budget_cents"])  # put it back: never leave money half-moved
+                        continue
+                    await self._pilot_event(organization_id, client["id"], best["id"], "budget", "Moveu verba para o anúncio mais barato", move["reason"])
+                    done.append(move["reason"])
+            elif move["kind"] == "raise":
+                ad = rows.get(move["ad"])
+                if ad and ad["adset_id"] and await set_daily(ad, ad["daily_budget_cents"] + move["cents"]):
+                    await self._pilot_event(organization_id, client["id"], ad["id"], "budget", f"Aumentou “{ad['title'][:150]}”", move["reason"])
+                    done.append(move["reason"])
+            elif move["kind"] == "replace":
+                ad = rows.get(move["ad"])
+                if ad and await self._replace(organization_id, client, meta, ad, move):
+                    done.append(move["reason"])
+        if done:
+            await self._notify(organization_id, "O piloto da Kiara ajustou seus anúncios", done[0][:180], "ads-pilot")
+        return len(done)
+
+    async def _pilot_event(self, organization_id: str, client_id: UUID, ad_id: UUID | None, kind: str, title: str, detail: str) -> None:
+        async with self._postgres._transaction(organization_id) as connection:
+            await add_event(connection, _uuid("organization", organization_id), client_id, ad_id, kind, title, detail)
+
+    async def _replace(self, organization_id: str, client: dict[str, Any], meta: MetaClient, tired: dict[str, Any],
+                       move: dict[str, Any]) -> bool:
+        """Pause a tired ad and put its daily budget on the best post not advertised yet, for the days it had left (3 at least)."""
+        org = _uuid("organization", organization_id)
+
+        async def candidate() -> dict[str, Any] | None:
+            async with self._postgres._transaction(organization_id) as connection:
+                return await (await connection.execute(
+                    """SELECT id FROM marketing_meta_ads WHERE organization_id=%s AND client_id=%s AND status='suggested'
+                       ORDER BY created_at LIMIT 1""", (org, client["id"]))).fetchone()
+
+        fresh = await candidate()
+        if not fresh:
+            await self.suggest(organization_id, client["id"])
+            fresh = await candidate()
+        if not fresh or not tired["ad_id"]:
+            return False
+        try:
+            await asyncio.to_thread(meta.call, "POST", tired["ad_id"], body={"status": "PAUSED"})
+        except PublishError:
+            return False
+        async with self._postgres._transaction(organization_id) as connection:
+            await connection.execute(
+                """UPDATE marketing_meta_ads SET status='paused',paused_reason=%s,pilot_changed_at=now(),updated_at=now()
+                   WHERE organization_id=%s AND id=%s""", ("A Kiara trocou por um post novo (o anúncio estava cansando).", org, tired["id"]))
+        now = self._now()
+        days = 7 if not tired["ends_at"] else max(3, min(30, -(-int((tired["ends_at"] - now).total_seconds()) // 86_400)))
+        try:
+            await self.launch(organization_id, fresh["id"], ApproveInput(
+                daily_budget_cents=int(tired["daily_budget_cents"]), days=days, radius_km=float(tired["radius_km"]),
+                goal=tired["goal"] or "whatsapp"), note="Troca automática do piloto, com a verba do anúncio cansado.")
+        except ApiError:
+            return False
+        await self._pilot_event(organization_id, client["id"], fresh["id"], "replaced", f"Trocou “{tired['title'][:150]}” por um post novo",
+                                move["reason"])
+        return True
 
     async def import_leads(self, organization_id: str, client: dict[str, Any], meta: MetaClient) -> int:
         """New answers of the Page's lead forms (last 3 days) become CRM contacts, once each."""
@@ -761,7 +868,7 @@ class MetaAdsService:
                    UPDATE marketing_jobs j SET lease_owner=%s,lease_expires_at=now()+interval '5 minutes',attempts=j.attempts+1
                    FROM due WHERE j.organization_id=due.organization_id AND j.kind=due.kind AND j.ref_id=due.ref_id
                    RETURNING j.organization_id,j.ref_id""", (worker[:200],))).fetchall()
-        totals = {"synced": 0, "paused": 0, "leads": 0, "suggested": 0}
+        totals = {"synced": 0, "paused": 0, "leads": 0, "suggested": 0, "pilot": 0}
         for job in jobs:
             if asyncio.get_running_loop().time() > deadline:
                 break
@@ -842,6 +949,7 @@ def ad_row(row: dict[str, Any]) -> dict[str, Any]:
             "leads": int(row.get("leads") or 0), "sales": int(row.get("sales") or 0),
             "sales_value_cents": int(row.get("sales_value_cents") or 0), "frequency": float(row.get("frequency") or 0),
             "month_spend_cents": int(row.get("month_spend_cents") or 0), "month_key": row.get("month_key") or "",
+            "pilot_changed_at": _iso(row["pilot_changed_at"]) if row.get("pilot_changed_at") else None,
             "paused_reason": row["paused_reason"], "error": row["error"], "starts_at": _iso(row["starts_at"]) if row["starts_at"] else None,
             "ends_at": _iso(row["ends_at"]) if row["ends_at"] else None, "synced_at": _iso(row["synced_at"]) if row["synced_at"] else None}
 

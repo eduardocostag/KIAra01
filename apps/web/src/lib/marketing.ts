@@ -268,7 +268,7 @@ export type MetaAd = {
 export type MetaAdsSettings = {
   radius_km: number | null; daily_budget_cents: number | null; days: number | null; max_cost_per_conversation_cents: number | null
   address: string | null; latitude: number | null; longitude: number | null; goal: MetaAdGoal | null; website: string | null
-  monthly_budget_cents?: number | null
+  monthly_budget_cents?: number | null; pilot?: boolean
 }
 export type AdsMonth = { budget_cents: number; spent_cents: number; committed_cents: number; left_cents: number | null; days_left: number; pace: string }
 export type AdsEvent = { kind: string; title: string; detail: string; by_kiara: boolean; at: string }

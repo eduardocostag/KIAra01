@@ -17,7 +17,7 @@ const panel: MetaAdsPanel = {
   meta_connected: true, problem: "", missing_permissions: [], page_linked: true, instagram_linked: true,
   ad_account: { id: "123", name: "Clínica Bella" }, ad_accounts: [{ id: "123", name: "Clínica Bella", currency: "BRL", active: true }],
   settings: { radius_km: 5, daily_budget_cents: 1500, days: 7, max_cost_per_conversation_cents: 1200, address: "Rua das Flores, 120, Porto Alegre",
-    latitude: -30.03, longitude: -51.2, goal: "whatsapp", website: "www.clinicabella.com.br", monthly_budget_cents: 60000 },
+    latitude: -30.03, longitude: -51.2, goal: "whatsapp", website: "www.clinicabella.com.br", monthly_budget_cents: 60000, pilot: true },
   totals: { spend_cents: 21200, conversations: 48, cost_per_conversation_cents: 441, leads: 19, sales: 3, clicks: 41, reach: 18400,
     sales_value_cents: 294000, return_ratio: 13.9 },
   month: { budget_cents: 60000, spent_cents: 21200, committed_cents: 14000, left_cents: 24800, days_left: 23, pace: "no ritmo" },
@@ -30,6 +30,7 @@ const panel: MetaAdsPanel = {
     ad("a4", "Story botox", { status: "paused", spend_cents: 3800, paused_reason: "A Kiara pausou: Gastou R$ 38,00 sem nenhuma conversa no WhatsApp." }),
   ],
   events: [
+    { kind: "budget", title: "Moveu verba para o anúncio mais barato", detail: "“Promo de março” traz resultado por R$ 2,90 e “Antes e depois” por R$ 5,08: passei R$ 4,00/dia para o mais barato.", by_kiara: true, at: hoursAgo(1) },
     { kind: "paused", title: "Pausou “Story botox”", detail: "Gastou R$ 38,00 sem nenhuma conversa no WhatsApp.", by_kiara: true, at: hoursAgo(3) },
     { kind: "leads", title: "Marina Costa pediu contato", detail: "Formulário “Avaliação grátis”. Entrou no CRM.", by_kiara: true, at: hoursAgo(20) },
     { kind: "live", title: "“Agenda online” entrou no ar", detail: "A Meta aprovou o anúncio.", by_kiara: true, at: hoursAgo(50) },
