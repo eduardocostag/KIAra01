@@ -38,6 +38,7 @@ const TEAM = [
 ]
 const KIND: Record<string, string> = { post: "Post", stories: "Stories", reels: "Reels" }
 const EXAMPLES = ["Campanha de Natal com 20% de desconto", "Lançamento do nosso novo serviço", "Volta às aulas para trazer clientes novos"]
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const day = (iso: string | null) => iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" }) : ""
 
 /** Campanha completa: one sentence, and Kiara's team delivers strategy, captions, arts, ad and review for one approval. */
@@ -62,10 +63,19 @@ export function CampaignWorkspace() {
     if (running.current) return
     running.current = true; setActive(true); setError("")
     let current = start
+    let failures = 0
     try {
       while (current.status === "working") {
-        current = await call<Campaign>(`/campaigns/${current.id}/advance`, { method: "POST" })
-        setCampaign(current)
+        try {
+          const next = await call<Campaign & { busy?: boolean }>(`/campaigns/${current.id}/advance`, { method: "POST" })
+          current = next; setCampaign(next); failures = 0
+          if (next.busy) await wait(5000)  // the step is still running on the server: check again shortly
+        } catch (problem) {
+          // A slow step can outlive the request; it goes on by itself, so look again before giving up.
+          if (++failures > 3) throw problem
+          await wait(5000)
+          current = await call<Campaign>(`/campaigns/${current.id}`); setCampaign(current)
+        }
       }
     } catch (problem) { setError(problem instanceof Error ? problem.message : "A equipe parou no meio.") }
     finally { running.current = false; setActive(false); setBusy("") }

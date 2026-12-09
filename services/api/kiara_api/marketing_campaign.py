@@ -229,6 +229,29 @@ class CampaignService:
 
     async def advance(self, organization_id: str, campaign_id: UUID) -> dict[str, Any]:
         """Runs the next step of the team and returns the campaign as it stands."""
+        if not await self._claim(organization_id, campaign_id):
+            # Another call is already doing this step (a retry, a second tab): report progress, don't do it twice.
+            return {**await self.view(organization_id, campaign_id), "busy": True}
+        try:
+            return await self._advance(organization_id, campaign_id)
+        finally:
+            await self._release(organization_id, campaign_id)
+
+    async def _claim(self, organization_id: str, campaign_id: UUID) -> bool:
+        async with self._postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                """UPDATE marketing_campaigns SET working_until = now() + interval '5 minutes'
+                   WHERE organization_id=%s AND id=%s AND status='working'
+                     AND (working_until IS NULL OR working_until < now()) RETURNING id""",
+                (_uuid("organization", organization_id), campaign_id))).fetchone()
+        return bool(row)
+
+    async def _release(self, organization_id: str, campaign_id: UUID) -> None:
+        async with self._postgres._transaction(organization_id) as connection:
+            await connection.execute("UPDATE marketing_campaigns SET working_until=NULL WHERE organization_id=%s AND id=%s",
+                                     (_uuid("organization", organization_id), campaign_id))
+
+    async def _advance(self, organization_id: str, campaign_id: UUID) -> dict[str, Any]:
         row = await self._row(organization_id, campaign_id)
         if row["status"] != "working":
             return await self.view(organization_id, campaign_id)

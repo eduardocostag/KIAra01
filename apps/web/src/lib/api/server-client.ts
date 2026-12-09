@@ -75,7 +75,7 @@ export async function kiaraApi(path: string, init: RequestInit = {}, options: { 
   }
 
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim()
-  const timeoutMs = path === "/v1/chat/messages" || path === "/v1/chat/stream" || path === "/v1/agent/ask" ? 285_000 : path === "/v1/chat/image" ? 150_000 : path === "/v1/chat/video" ? 100_000 : path === "/v1/chat/speech" ? 40_000 : path === "/v1/sdr/simulate" || path === "/v1/attendance/simulate" ? 90_000 : path === "/v1/whatsapp-server/sync" ? 55_000 : path === "/v1/whatsapp-official/connect" ? 55_000 : path.startsWith("/v1/inbox/threads/") && path.endsWith("/messages") ? 45_000 : path.startsWith("/v1/leads/") && path.endsWith("/company") ? 60_000
+  const timeoutMs = path === "/v1/chat/messages" || path === "/v1/chat/stream" || path === "/v1/agent/ask" || /^\/v1\/marketing\/campaigns\/[0-9a-f-]{36}\/advance$/.test(path) ? 285_000 : path === "/v1/chat/image" ? 150_000 : path === "/v1/chat/video" ? 100_000 : path === "/v1/chat/speech" ? 40_000 : path === "/v1/sdr/simulate" || path === "/v1/attendance/simulate" ? 90_000 : path === "/v1/whatsapp-server/sync" ? 55_000 : path === "/v1/whatsapp-official/connect" ? 55_000 : path.startsWith("/v1/inbox/threads/") && path.endsWith("/messages") ? 45_000 : path.startsWith("/v1/leads/") && path.endsWith("/company") ? 60_000
     // Presencial reads a photo with vision and, for a storefront, also asks the map and Google Maps (up to ~70 s).
     : path === "/v1/presencial/read" ? 110_000 : path.startsWith("/v1/marketing/") && path.endsWith("/content-plan") ? 180_000 : path === "/v1/marketing/reports" && init.method === "POST" ? 120_000 : path === "/v1/sales/draft" ? 60_000 : path.endsWith("/confirm") || path.endsWith("/process")
     ? 290_000
@@ -136,7 +136,7 @@ export async function kiaraApi(path: string, init: RequestInit = {}, options: { 
     const cause = error instanceof Error ? error.message : String(error)
     log("error", timedOut ? "kiara_api.timeout" : "kiara_api.connection_failed", { error_class: error instanceof Error ? error.name : "UnknownError" })
     return timedOut
-      ? errorResponse(504, "api_timeout", "A API ultrapassou " + Math.round(timeoutMs / 1000) + " segundos. A pesquisa pode continuar no backend; use Atualizar resultados antes de repeti-la.", requestId)
+      ? errorResponse(504, "api_timeout", "A Kiara está demorando mais que o normal (" + Math.round(timeoutMs / 1000) + " s). O trabalho pode continuar sozinho: atualize antes de repetir.", requestId)
       : errorResponse(502, "api_connection_failed", "O site não conseguiu se conectar ao backend. Verifique KIARA_API_URL, o domínio e o estado do serviço.", requestId, { reason: cause.slice(0, 160) })
   }
 }

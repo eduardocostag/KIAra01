@@ -96,6 +96,12 @@ def test_one_sentence_becomes_a_reviewed_campaign_approved_once():
     with pytest.raises(ApiError):
         run(service.approve(str(org), created["id"]))  # nothing to approve while the team works
 
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:  # a step already running elsewhere is not done twice
+        db.execute("UPDATE marketing_campaigns SET working_until=now()+interval '1 minute' WHERE id=%s", (created["id"],))
+    assert run(service.advance(str(org), created["id"]))["busy"] is True and prompts == []
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        db.execute("UPDATE marketing_campaigns SET working_until=NULL WHERE id=%s", (created["id"],))
+
     state = created
     for _ in range(10):
         state = run(service.advance(str(org), state["id"]))
