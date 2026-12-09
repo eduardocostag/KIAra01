@@ -1,0 +1,219 @@
+"use client"
+
+import Link from "next/link"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Check, ChevronDown, LoaderCircle, Megaphone, RotateCcw, Sparkles } from "lucide-react"
+import { KiaraOrb } from "@/components/brand/kiara-orb"
+import { PageHeader } from "@/components/app-shell/page-header"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
+import type { MarketingData } from "@/lib/marketing"
+
+type Piece = { id: string; title: string; kind: string; due_date: string | null; status: string; caption: string; idea: string; media: { url: string }[] }
+type Campaign = {
+  id: string; brief: string; status: "working" | "ready" | "approved" | "failed"; error: string; next: string; progress: [number, number]
+  log: { role: string; text: string }[]; strategy: { name: string; angle: string; audience: string; message: string; offer: string } | null
+  ads: { variants: { headline: string; text: string }[]; audience: string } | null; review: string[]; pieces: Piece[]; scheduled?: number
+}
+type Summary = { id: string; brief: string; status: string; name: string; created_at: string }
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/marketing${path}`, {
+    ...init, headers: init?.body ? { "Content-Type": "application/json" } : undefined, cache: "no-store",
+  })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(body?.error?.message || "Não foi possível concluir agora. Tente de novo em instantes.")
+  return body as T
+}
+
+const TEAM = [
+  { step: "strategy", role: "Estrategista", doing: "pensando no ângulo e nas peças" },
+  { step: "copy", role: "Redatora", doing: "escrevendo as legendas" },
+  { step: "art", role: "Designer", doing: "criando as artes" },
+  { step: "ads", role: "Gestor de tráfego", doing: "escrevendo o anúncio" },
+  { step: "review", role: "Revisora", doing: "conferindo tudo" },
+]
+const KIND: Record<string, string> = { post: "Post", stories: "Stories", reels: "Reels" }
+const EXAMPLES = ["Campanha de Natal com 20% de desconto", "Lançamento do nosso novo serviço", "Volta às aulas para trazer clientes novos"]
+const day = (iso: string | null) => iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" }) : ""
+
+/** Campanha completa: one sentence, and Kiara's team delivers strategy, captions, arts, ad and review for one approval. */
+export function CampaignWorkspace() {
+  const [clientId, setClientId] = useState("")
+  const [brief, setBrief] = useState("")
+  const [days, setDays] = useState("14")
+  const [pieces, setPieces] = useState("6")
+  const [campaign, setCampaign] = useState<Campaign | null>(null)
+  const [history, setHistory] = useState<Summary[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState("")
+  const [error, setError] = useState("")
+  const running = useRef(false)
+  const [active, setActive] = useState(false)
+
+  const loadHistory = useCallback(async (id: string) => {
+    setHistory((await call<{ campaigns: Summary[] }>(`/clients/${id}/campaigns`)).campaigns)
+  }, [])
+
+  const work = useCallback(async (start: Campaign) => {
+    if (running.current) return
+    running.current = true; setActive(true); setError("")
+    let current = start
+    try {
+      while (current.status === "working") {
+        current = await call<Campaign>(`/campaigns/${current.id}/advance`, { method: "POST" })
+        setCampaign(current)
+      }
+    } catch (problem) { setError(problem instanceof Error ? problem.message : "A equipe parou no meio.") }
+    finally { running.current = false; setActive(false); setBusy("") }
+  }, [])
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await call<MarketingData>("")
+        const brand = data.clients[0]
+        if (!brand) return
+        setClientId(brand.id)
+        await loadHistory(brand.id)
+      } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível carregar.") }
+      finally { setLoading(false) }
+    })()
+  }, [loadHistory])
+
+  async function create() {
+    if (!clientId || brief.trim().length < 3) return
+    setBusy("create"); setError("")
+    try {
+      const made = await call<Campaign>(`/clients/${clientId}/campaigns`, { method: "POST", body: JSON.stringify({ brief, days: Number(days), pieces: Number(pieces) }) })
+      setCampaign(made)
+      void work(made).then(() => loadHistory(clientId))
+    } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível começar."); setBusy("") }
+  }
+
+  async function open(id: string) {
+    setBusy(`open-${id}`); setError("")
+    try {
+      const found = await call<Campaign>(`/campaigns/${id}`)
+      setCampaign(found)
+      if (found.status === "working") void work(found)
+    } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível abrir.") }
+    finally { setBusy("") }
+  }
+
+  async function approve() {
+    if (!campaign) return
+    setBusy("approve"); setError("")
+    try { setCampaign(await call<Campaign>(`/campaigns/${campaign.id}/approve`, { method: "POST" })); await loadHistory(clientId) }
+    catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível aprovar.") }
+    finally { setBusy("") }
+  }
+
+  const working = campaign?.status === "working"
+  return <div className="mx-auto w-full max-w-5xl space-y-5">
+    <PageHeader eyebrow="KIARA Marketing" title="Campanha completa"
+      description="Escreva o que você quer. A equipe da Kiara entrega estratégia, legendas, artes, anúncio e revisão para você aprovar uma vez só." />
+    {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
+    {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-muted/20" /> : !clientId ? <p className="rounded-2xl border p-4 text-sm text-muted-foreground">
+      Primeiro configure sua marca em <Link className="underline" href="/app/marketing">Posts</Link>.</p> : !campaign ? <>
+      <section className="space-y-3 rounded-2xl border bg-card/60 p-4">
+        <Label htmlFor="brief">O que você quer divulgar?</Label>
+        <Textarea id="brief" value={brief} onChange={(event) => setBrief(event.target.value)} maxLength={1500} rows={3}
+          placeholder="Ex.: campanha de Natal com 20% de desconto na limpeza, de 10 a 24 de dezembro" />
+        <div className="flex flex-wrap gap-2">
+          {EXAMPLES.map((text) => <button key={text} type="button" onClick={() => setBrief(text)}
+            className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted">{text}</button>)}
+        </div>
+        <details className="group text-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-1 text-muted-foreground"><ChevronDown className="size-4 transition group-open:rotate-180" />Opções</summary>
+          <div className="mt-3 grid max-w-sm grid-cols-2 gap-3">
+            <div className="space-y-1"><Label htmlFor="days">Duração (dias)</Label><Input id="days" type="number" min={3} max={45} value={days} onChange={(event) => setDays(event.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="pieces">Peças</Label><Input id="pieces" type="number" min={3} max={12} value={pieces} onChange={(event) => setPieces(event.target.value)} /></div>
+          </div>
+        </details>
+        <Button onClick={() => void create()} disabled={brief.trim().length < 3 || !!busy}>
+          {busy === "create" ? <LoaderCircle className="animate-spin" /> : <Sparkles />}Criar campanha</Button>
+      </section>
+      {history.length ? <section className="rounded-2xl border bg-card/60 p-4">
+        <h2 className="mb-3 text-sm font-semibold">Campanhas anteriores</h2>
+        <ul className="divide-y">{history.map((item) => <li key={item.id}>
+          <button type="button" onClick={() => void open(item.id)} className="flex w-full items-center justify-between gap-3 py-2 text-left text-sm hover:text-primary">
+            <span className="truncate">{item.name || item.brief}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{busy === `open-${item.id}` ? <LoaderCircle className="size-3.5 animate-spin" /> :
+              { working: "montando", ready: "pronta para aprovar", approved: "aprovada", failed: "parou" }[item.status] ?? item.status}</span>
+          </button></li>)}</ul>
+      </section> : null}
+    </> : <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">Pedido: <span className="text-foreground">{campaign.brief}</span></p>
+        {!working ? <Button variant="ghost" size="sm" onClick={() => { setCampaign(null); setBrief("") }}><RotateCcw />Nova campanha</Button> : null}
+      </div>
+      <Team campaign={campaign} stalled={!!error && !active} onRetry={() => void work(campaign)} />
+      {campaign.strategy ? <section className="rounded-2xl border bg-card/60 p-4 text-sm">
+        <h2 className="text-base font-semibold">{campaign.strategy.name}</h2>
+        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Item label="Ângulo" value={campaign.strategy.angle} /><Item label="Público" value={campaign.strategy.audience} />
+          <Item label="Mensagem" value={campaign.strategy.message} />{campaign.strategy.offer ? <Item label="Oferta" value={campaign.strategy.offer} /> : null}
+        </dl>
+      </section> : null}
+      {campaign.pieces.length ? <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {campaign.pieces.map((piece) => <article key={piece.id} className="overflow-hidden rounded-2xl border bg-card/60">
+          {piece.media[0] ? (
+            // eslint-disable-next-line @next/next/no-img-element -- arts live on the storage CDN
+            <img src={piece.media[0].url} alt={piece.title} className="aspect-square w-full object-cover" />)
+            : <div className="flex aspect-square items-center justify-center bg-muted/30 text-xs text-muted-foreground">{working ? "arte a caminho" : "sem arte"}</div>}
+          <div className="space-y-1.5 p-3 text-sm">
+            <p className="text-xs text-muted-foreground">{KIND[piece.kind] ?? piece.kind} · {day(piece.due_date)}</p>
+            <p className="font-medium">{piece.title}</p>
+            <p className="line-clamp-5 whitespace-pre-line text-muted-foreground">{piece.caption}</p>
+            {piece.kind === "reels" && piece.idea ? <details className="text-xs"><summary className="cursor-pointer text-primary">Roteiro do vídeo</summary>
+              <p className="mt-1 whitespace-pre-line text-muted-foreground">{piece.idea}</p></details> : null}
+          </div>
+        </article>)}
+      </section> : null}
+      {campaign.ads?.variants.length ? <section className="rounded-2xl border bg-card/60 p-4 text-sm">
+        <h2 className="mb-2 flex items-center gap-2 font-semibold"><Megaphone className="size-4" />Anúncio</h2>
+        <div className="grid gap-3 sm:grid-cols-2">{campaign.ads.variants.map((variant, index) => <div key={index} className="rounded-xl border p-3">
+          <p className="text-xs text-muted-foreground">Versão {index + 1}</p><p className="font-medium">{variant.headline}</p><p className="text-muted-foreground">{variant.text}</p>
+        </div>)}</div>
+        {campaign.ads.audience ? <p className="mt-2 text-muted-foreground">Público: {campaign.ads.audience}</p> : null}
+        <p className="mt-2 text-xs text-muted-foreground">Para subir, use estes textos em <Link className="underline" href="/app/marketing/anuncios">Anúncios</Link>.</p>
+      </section> : null}
+      {campaign.status === "ready" ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+        <p className="text-sm">Tudo pronto. Ao aprovar, as peças entram no calendário nos dias marcados.</p>
+        <Button onClick={() => void approve()} disabled={!!busy}>{busy === "approve" ? <LoaderCircle className="animate-spin" /> : <Check />}Aprovar e agendar tudo</Button>
+      </section> : null}
+      {campaign.status === "approved" ? <p className="rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-4 text-sm">
+        Campanha aprovada.{campaign.scheduled ? ` ${campaign.scheduled} ${campaign.scheduled === 1 ? "peça agendada" : "peças agendadas"} para publicar.` : " As peças estão em Posts, aprovadas."}{" "}
+        <Link className="underline" href="/app/marketing">Ver em Posts</Link></p> : null}
+    </>}
+  </div>
+}
+
+function Team({ campaign, stalled, onRetry }: { campaign: Campaign; stalled: boolean; onRetry: () => void }) {
+  const done = campaign.status !== "working"
+  const at = TEAM.findIndex((member) => member.step === campaign.next)
+  return <section className="rounded-2xl border bg-card/60 p-4">
+    <ol className="space-y-2.5">{TEAM.map((member, index) => {
+      const entry = campaign.log.find((item) => item.role === member.role)
+      const current = !done && index === at
+      const skipped = !entry && (done || index < at)
+      return <li key={member.step} className={cn("flex items-center gap-3 text-sm", !entry && !current && "text-muted-foreground/60")}>
+        {current ? <KiaraOrb size="sm" active mood={stalled ? "error" : "acting"} />
+          : <span className={cn("flex size-6 items-center justify-center rounded-full border", entry && "border-emerald-400/50 bg-emerald-400/10 text-emerald-500")}>
+            {entry ? <Check className="size-3.5" /> : null}</span>}
+        <span className="font-medium">{member.role}</span>
+        <span className="truncate text-muted-foreground">{entry ? entry.text : current ? (member.step === "art" && campaign.progress[1]
+          ? `criando a arte ${Math.min(campaign.progress[0] + 1, campaign.progress[1])} de ${campaign.progress[1]}` : member.doing) : skipped ? "não precisou" : ""}</span>
+      </li>
+    })}</ol>
+    {stalled && !done ? <Button className="mt-3" size="sm" variant="outline" onClick={onRetry}><RotateCcw />Continuar de onde parou</Button> : null}
+  </section>
+}
+
+function Item({ label, value }: { label: string; value: string }) {
+  return value ? <div><dt className="text-xs text-muted-foreground">{label}</dt><dd>{value}</dd></div> : null
+}

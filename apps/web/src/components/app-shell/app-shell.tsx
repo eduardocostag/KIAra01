@@ -82,6 +82,7 @@ const navConfigs = {
   ],
   "/app/marketing": [
     { href: "/app/marketing", label: "Posts", icon: CalendarCheck },
+    { href: "/app/marketing/campanha", label: "Campanha completa", icon: Sparkles },
     { href: "/app/marketing/anuncios", label: "Anúncios", icon: Megaphone },
     { href: "/app/marketing/integracoes", label: "Integrações", icon: Plug },
   ],
