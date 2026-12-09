@@ -70,6 +70,10 @@ class WhatsAppConfig(BaseModel):
     sdr_since: str = Field(default="", max_length=40)  # set by the server when the SDR is turned on
     # Official WhatsApp costs (whatsapp_costs.py): follow up while Meta's 24 h window is still free, and the approved
     # template (if any) used once to re-engage someone after the window closed.
+    # Kiara Closer (closer.py): when a lead is ready to buy, Kiara negotiates to the decision instead of only calling
+    # a person; closer_notes = what helps close (guarantee, cases, answers to objections, allowed conditions).
+    closer_enabled: bool = False
+    closer_notes: str = Field(default="", max_length=3000)
     window_followups: bool = True
     reengage_template: ReengageTemplate | None = None
 

@@ -10,6 +10,8 @@ export type WhatsAppConfig = {
   sdr_mode?: "off" | "approval" | "auto"; sdr_since?: string
   /** Official WhatsApp costs: follow up while Meta's 24 h window is free; the approved template used to re-engage after it. */
   window_followups?: boolean; reengage_template?: MetaTemplate | null
+  /** Kiara Closer: negotiates with leads ready to buy (proposal link, objections, follow-up) instead of only calling a person. */
+  closer_enabled?: boolean; closer_notes?: string
 }
 export type MetaTemplate = { name: string; language: string; category: string; body: string; params: number }
 export type WhatsAppActivity = { id: string; phone: string; kind: string; text: string; occurred_at: string; status: string }

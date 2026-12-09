@@ -42,6 +42,7 @@ import "@/components/fx/effects.css"
 import "../(app)/app/reference-surfaces.css"
 import "../(app)/app/orbit-dashboard.css"
 import { AdsPreview } from "./ads-preview"
+import { ProposalPage } from "@/components/closer/proposal-page"
 import { FxPreview } from "./fx-preview"
 import { LiveTour } from "@/components/tour/live-tour"
 import { AdminConsole } from "@/components/app-shell/admin-console"
@@ -91,6 +92,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "skeleton") return <AppShell previewModule="/app/leads"><PageSkeleton variant={(view as "list" | "board" | "detail" | "inbox" | "cards") ?? "list"} /></AppShell>
   if (workspace === "automation-flow") return <AutomationWorkspace />
   // KIARA Marketing screens; the browser check intercepts /api/marketing with sample data.
+  if (workspace === "proposal") return <ProposalPage token={"x".repeat(32)} proposal={{ title: "Clareamento dental completo", lead: "Ana Paula", company: "Clínica Sorriso", sender: "Dra. Marina", intro: "Ana, como conversamos, montei a proposta para o clareamento antes do casamento em março. Inclui a avaliação e o acompanhamento até o resultado final.", items: [{ name: "Avaliação e limpeza", description: "Consulta inicial com profilaxia", price: "R$ 150,00" }, { name: "Clareamento a laser", description: "3 sessões de 1 hora", price: "R$ 900,00" }], conditions: "Em até 3x sem juros no cartão. Garantia de 30 dias.", closing: "Posso reservar sua primeira sessão para esta semana?" }} />
   if (workspace === "marketing-ads") return <AppShell previewModule="/app/marketing"><AdsPreview /></AppShell>
   if (workspace === "marketing") return <AppShell previewModule="/app/marketing"><MarketingWorkspace view={view === "automation" ? "automation" : "posts"} /></AppShell>
   if (workspace === "marketing-integrations") return <AppShell previewModule="/app/marketing"><IntegrationsWorkspace /></AppShell>

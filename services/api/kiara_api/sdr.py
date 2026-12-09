@@ -28,6 +28,14 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from .adapters.postgres import PostgresRepository, _uuid
+from .closer import (
+    CloserService,
+    closer_prompt,
+    followup_for_view,
+    proposal_state,
+    proposal_url,
+    sheet_lines,
+)
 from .http.context import RequestContext
 from .http.dependencies import system_administrator_context
 from .http.errors import ApiError
@@ -240,7 +248,8 @@ def analysis_prompt(company: str, name: str, conversation: str, memory: list[str
         '"score" (0-100), "intent" (curto), "facts" (lista de sinais observados), "gaps" (o que falta saber: necessidade, '
         'orçamento, prazo, decisor; não liste o que já está no cadastro), "next_action" (próximo passo concreto), '
         '"handoff" (true se o lead está pronto para um humano fechar, pediu uma pessoa, reclamou ou caiu numa situação em '
-        'que a empresa pediu para chamar uma pessoa), "handoff_reason", '
+        'que a empresa pediu para chamar uma pessoa), "handoff_reason", "handoff_kind" (close se o motivo é estar '
+        'pronto para comprar ou negociar valores; person, complaint ou rule nos outros casos), '
         '"optout" (true só se pediu claramente para não receber mais mensagens), "confidence" (0-1), "remember" (lista de '
         "até 5 fatos NOVOS e duradouros sobre a pessoa ou a empresa dela, que valem para conversas futuras: quem é, o que "
         "faz, o que procura, preferências (horário, forma de contato, plano de interesse), objeções, combinados. Não repita "
@@ -329,6 +338,7 @@ def followup_due(config: dict[str, Any], done: int, last_at: datetime, now: date
 class SdrService:
     def __init__(self, postgres: PostgresRepository | None, inbox=None, whatsapp=None, ask: Ask = default_ask, attendance=None):
         self.postgres, self.inbox, self.whatsapp, self.ask = postgres, inbox, whatsapp, ask
+        self.closer = CloserService(postgres)  # Kiara Closer: negotiates with leads ready to buy
         self.attendance = attendance  # Kiara Atendimento: while a flow is active it answers, the SDR only syncs and sends
 
     # ---- data
@@ -450,6 +460,56 @@ class SdrService:
                                              "WhatsApp e, se for algo que se repete, acrescente a resposta em Configurar atendimento para ela "
                                              "já saber da próxima vez."[:2000]})
 
+    async def _closer_followup_since(self, connection, org, thread_id, since) -> bool:
+        row = await (await connection.execute(
+            """SELECT 1 FROM action_requests WHERE organization_id=%s AND source='kiara' AND kind='whatsapp.reply'
+               AND node_id=%s AND created_at > %s LIMIT 1""", (org, f"sdr:closer:{thread_id}", since))).fetchone()
+        return bool(row)
+
+    async def _close_turn(self, connection, org, thread, config, draft, entry, auto: bool, kind: str, followup: int,
+                          economy: str, summary: dict[str, Any]) -> bool:
+        """One Closer message: the reply, the proposal link when the lead is ready for values, and the owner called
+        as soon as the customer decides. Returns True when handled."""
+        name = thread["display_name"] or "Cliente"
+        pending = str(draft.get("pending") or "").strip()[:300]
+        if pending:
+            await self._pending_question(connection, org, thread, pending)
+        text = re.sub(r"[*_#`]", "", str(draft.get("reply") or "")).strip()[:1500]
+        if not text:
+            return True
+        held = hold_reason(text, str(config.get("ai_context") or "")) if auto else ""
+        if draft.get("proposal") is True:
+            try:
+                proposal = await self.closer.ensure_proposal(connection, org, entry["id"], self.ask)
+            except ApiError:
+                proposal = None
+            if proposal:  # Kiara's own link: added after the safety check, which only looks at what the AI wrote
+                text = f"{text}\n\nSua proposta: {proposal_url(proposal['token'])}"
+                await connection.execute(
+                    "UPDATE proposals SET sent_at=coalesce(sent_at,now()) WHERE organization_id=%s AND id=%s", (org, proposal["id"]))
+                summary["proposals"] = summary.get("proposals", 0) + 1
+        node = f"sdr:{'closer' if kind == 'closer' else kind}:{thread['id']}"
+        title = (f"Retomar proposta com {name}" if kind == "closer" else
+                 f"Follow-up {followup} de {FOLLOWUP_MAX} para {name}" if followup else f"Negociação com {name}")
+        await self._request(connection, org, kind="whatsapp.reply", node=node, approved=auto and not held, title=title[:200],
+                            payload={"to": name, "text": text, **({"economy": "window"} if followup and economy == "window" else {}),
+                                     **({"retida": f"A Kiara segurou esta mensagem para você conferir: {held}."} if held else {}),
+                                     "motivo": "Kiara Closer: " + ("o cliente abriu a proposta e não respondeu" if kind == "closer"
+                                                                    else "negociação em andamento"),
+                                     "resumo": sheet_lines(await CloserService.sheet_of(connection, org, entry["id"]))[:600]})
+        summary["followups" if followup or kind == "closer" else "drafted"] += 1
+        if draft.get("decided") is True:
+            await connection.execute(
+                "UPDATE conversation_threads SET handoff=true,automation_enabled=false,updated_at=now() WHERE organization_id=%s AND id=%s",
+                (org, thread["id"]))
+            sheet = await CloserService.sheet_of(connection, org, entry["id"])
+            await self._request(connection, org, kind="notice", node=f"sdr:decided:{thread['id']}", approved=False,
+                                title=f"{name} decidiu fechar: confirme a venda"[:200],
+                                payload={"text": (f"{name} quer comprar. A Kiara avisou que a equipe vai confirmar. "
+                                                  f"{sheet_lines(sheet)}").strip()[:2000]})
+            summary["decided"] = summary.get("decided", 0) + 1
+        return True
+
     async def _handoff(self, connection, org, thread, config, reason: str, approved: bool) -> None:
         name = thread["display_name"] or "Cliente"
         await connection.execute("UPDATE conversation_threads SET handoff=true,automation_enabled=false,updated_at=now() WHERE organization_id=%s AND id=%s", (org, thread["id"]))
@@ -520,6 +580,7 @@ class SdrService:
         since = datetime.fromisoformat(config["sdr_since"]) if config.get("sdr_since") else datetime.now(UTC)
         auto = mode == "auto"
         now = datetime.now(UTC)
+        closer_on = bool(config.get("closer_enabled"))
         async with self.postgres._transaction(organization_id) as connection:
             threads = await self._threads(connection, org)
             lessons = style_lessons(await (await connection.execute(
@@ -550,6 +611,20 @@ class SdrService:
                 if analysis and (analysis.get("optout") is True):
                     continue
                 current = bool(thread["last_inbound"] and thread["last_inbound"] > since)  # activity after the SDR was on
+                entry = await CloserService.entry_for(connection, org, thread["consumer_id"]) if closer_on else None
+                closing = bool(entry and entry["stage"] == "opportunity")
+                if (analysis and analysis.get("handoff") is True and current and closer_on and entry
+                        and analysis.get("handoff_kind") == "close" and entry["stage"] not in {"won", "lost"}):
+                    # Ready to buy: the Closer takes the negotiation instead of only calling a person.
+                    await connection.execute(
+                        """UPDATE pipeline_entries SET stage='opportunity',version=version+1,updated_at=now()
+                           WHERE organization_id=%s AND id=%s AND stage IN ('new','contacted','qualified')""", (org, entry["id"]))
+                    closing, analysis["handoff"] = True, False
+                    summary["closing"] = summary.get("closing", 0) + 1
+                if closing and analysis:
+                    await self.closer.refresh_sheet(connection, org, entry["id"], self.ask, config.get("ai_context", ""),
+                                                    thread["display_name"], transcript(await self._messages(connection, org, thread["id"]),
+                                                                                       thread["display_name"]))
                 if analysis and analysis.get("handoff") is True and current:
                     await self._handoff(connection, org, thread, config, str(analysis.get("handoff_reason") or ""), auto)
                     summary["handoffs"] += 1
@@ -561,6 +636,11 @@ class SdrService:
                 economy = ""
                 if thread["last_direction"] == "inbound" and last_inbound and last_inbound > since and now - last_inbound < timedelta(hours=REPLY_WINDOW_HOURS):
                     kind = "reply"
+                elif (closing and thread["last_direction"] == "outbound" and last_inbound and window(last_inbound, now)["open"]
+                      and followup_for_view(proposal := await CloserService.proposal_of(connection, org, entry["id"]),
+                                            last_inbound, last_at, now)
+                      and not await self._closer_followup_since(connection, org, thread["id"], proposal["last_viewed_at"])):
+                    kind = "closer"  # opened the proposal and went quiet: Kiara comes back while it is fresh
                 elif (config.get("followup_enabled") and thread["last_direction"] == "outbound" and last_inbound
                       and last_at and last_at > since):
                     done = await self._followups_since(connection, org, thread["id"], last_inbound)
@@ -587,6 +667,26 @@ class SdrService:
                                         payload={"to": name, "text": render(template, name) or template["name"], "economy": "template",
                                                  "motivo": "A janela grátis de 24 h fechou: a Meta só aceita um modelo aprovado (cobrado)."})
                     summary["followups"] += 1
+                    continue
+                if closing:
+                    sheet = await CloserService.sheet_of(connection, org, entry["id"])
+                    proposal = await CloserService.proposal_of(connection, org, entry["id"])
+                    goal = ("O cliente abriu a proposta e não respondeu. Retome com uma mensagem curta e útil: pergunte o que "
+                            "achou ou se ficou alguma dúvida, sem pressão." if kind == "closer" else
+                            f"O cliente parou de responder durante a negociação. Follow-up {followup}: curto, retome o último "
+                            "assunto e o próximo passo." if followup else "")
+                    try:
+                        draft = parse_json(await self.ask(closer_prompt(
+                            config.get("ai_context", ""), thread["display_name"], transcript(messages, thread["display_name"]),
+                            notes=str(config.get("closer_notes") or ""), sheet=sheet, proposal=proposal_state(proposal),
+                            followup=goal, extra=lessons + acts)))
+                    except (ValueError, json.JSONDecodeError):
+                        continue
+                    if draft.get("handoff") is True:
+                        await self._handoff(connection, org, thread, config, str(draft.get("reason") or ""), auto)
+                        summary["handoffs"] += 1
+                    else:
+                        await self._close_turn(connection, org, thread, config, draft, entry, auto, kind, followup, economy, summary)
                     continue
                 try:
                     draft = parse_json(await self.ask(reply_prompt(config.get("ai_context", ""), thread["display_name"],

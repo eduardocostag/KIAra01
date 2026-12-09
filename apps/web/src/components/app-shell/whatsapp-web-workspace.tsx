@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useState, type ReactNode } from "react"
-import { Bot, Loader2, Sparkles, Trash2, UserPlus, Users } from "lucide-react"
+import { Bot, Loader2, Sparkles, Trash2, UserPlus, Users, Handshake } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -168,6 +168,13 @@ export function WhatsAppWebWorkspace({ entries }: { entries: PipelineEntry[] }) 
             <Field id="wa-followup" label="Depois de (horas)"><Input id="wa-followup" type="number" min={1} max={720} value={config.followup_hours} onChange={(event) => update({ followup_hours: Number(event.target.value) })} /></Field>
             <Field id="wa-followup-text" label="Mensagem"><Textarea id="wa-followup-text" maxLength={4000} value={config.followup_template} onChange={(event) => update({ followup_template: event.target.value })} className="min-h-20" /></Field>
           </div>
+        </Section>
+
+        <Section icon={Handshake} title="Kiara Closer" description="Quando o lead está pronto para comprar, ela negocia até a decisão e chama você para confirmar.">
+          <Toggle checked={config.closer_enabled ?? false} onChange={(value) => update({ closer_enabled: value })} label="Negociar e enviar a proposta" />
+          {config.closer_enabled ? <Field id="wa-closer-notes" label="O que ajuda a fechar" hint="Garantia, casos de clientes, respostas para objeções e condições que ela pode oferecer. Ela nunca vai além disso.">
+            <Textarea id="wa-closer-notes" maxLength={3000} value={config.closer_notes ?? ""} onChange={(event) => update({ closer_notes: event.target.value })} className="min-h-24" placeholder="Ex.: garantia de 30 dias; parcelamos em até 3x no cartão; se acharem caro, mostrar o resultado da clínica X." />
+          </Field> : null}
         </Section>
 
         <Section icon={Users} title="Contatos" description={`${enabledCount} habilitado(s). A Kiara só fala com eles.`}>

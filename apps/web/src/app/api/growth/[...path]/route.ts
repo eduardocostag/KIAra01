@@ -1,7 +1,7 @@
 import { kiaraApi } from "@/lib/api/server-client"
 
 // One bridge for the growth features; only these API areas are reachable through it.
-const ALLOWED = [/^knowledge(\/[\w-]{1,80})?$/, /^memory(\/[\w-]{1,80})?$/, /^team(\/(invites|members)\/[\w@.-]{1,200}|\/invites|\/accept)?$/, /^billing\/plan$/, /^sales\/(draft|proposal|demo-site|presets(\/[a-z]{1,30})?)$/, /^presencial\/(read|contacts)$/]
+const ALLOWED = [/^knowledge(\/[\w-]{1,80})?$/, /^memory(\/[\w-]{1,80})?$/, /^team(\/(invites|members)\/[\w@.-]{1,200}|\/invites|\/accept)?$/, /^billing\/plan$/, /^sales\/(draft|proposal|proposal\/link|demo-site|presets(\/[a-z]{1,30})?)$/, /^deals\/[0-9a-f-]{36}$/, /^presencial\/(read|contacts)$/]
 
 async function forward(request: Request, params: Promise<{ path: string[] }>) {
   const path = (await params).path.join("/")

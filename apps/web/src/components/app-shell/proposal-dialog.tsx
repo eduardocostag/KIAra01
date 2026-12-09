@@ -79,6 +79,24 @@ export function ProposalDialog({ entry, onClose, onSent }: { entry: PipelineEntr
   const setItem = (index: number, patch: Partial<Item>) => setProposal((current) => current && { ...current, items: current.items.map((item, at) => at === index ? { ...item, ...patch } : item) })
   const whatsapp = proposal ? whatsappComposerUrl(entry.consumer.phone, entry.consumer.whatsapp_url, whatsappText(proposal)) : null
 
+  /** Sends the proposal as Kiara's page (/proposta/...): the seller is told when the lead opens it. */
+  async function sendLink() {
+    if (!proposal || !whatsapp) return
+    const tab = window.open("", "_blank")  // opened now: browsers block windows opened after a wait
+    setBusy(true); setError("")
+    try {
+      const link = await growth<{ url: string }>("sales/proposal/link", { method: "POST", body: JSON.stringify({ pipeline_entry_id: entry.id, proposal }) })
+      const text = [`Olá! Segue a proposta: *${proposal.title}*`, "", link.url, ...(proposal.closing ? ["", proposal.closing] : [])].join("\n")
+      const target = whatsappComposerUrl(entry.consumer.phone, entry.consumer.whatsapp_url, text)
+      if (tab && target) tab.location.href = target.url
+      else tab?.close()
+      onSent()
+    } catch (cause) {
+      tab?.close()
+      setError(cause instanceof Error ? cause.message : "Não foi possível criar o link da proposta.")
+    } finally { setBusy(false) }
+  }
+
   function pdf() {
     if (!proposal) return
     const page = window.open("", "_blank")
@@ -114,9 +132,11 @@ export function ProposalDialog({ entry, onClose, onSent }: { entry: PipelineEntr
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {proposal ? <div className="flex flex-wrap gap-2 pt-1">
         <Button type="button" variant="outline" className="flex-1" onClick={pdf} disabled={busy || !proposal.items.some((item) => item.name.trim())}><Printer />Baixar PDF</Button>
-        {whatsapp ? <Button asChild className="flex-1 bg-emerald-500 font-semibold text-emerald-950 hover:bg-emerald-400">
-          <a href={whatsapp.url} target="_blank" rel="noopener noreferrer" onClick={onSent}><MessageCircle />Enviar no WhatsApp</a></Button> : null}
+        {whatsapp ? <Button type="button" onClick={() => void sendLink()} disabled={busy || !proposal.items.some((item) => item.name.trim())} className="flex-1 bg-emerald-500 font-semibold text-emerald-950 hover:bg-emerald-400">
+          <MessageCircle />Enviar no WhatsApp</Button> : null}
       </div> : null}
+      {proposal && whatsapp ? <p className="text-xs text-muted-foreground">Vai como link: você recebe um aviso quando o cliente abrir.</p> : null}
+
     </DialogContent>
   </Dialog>
 }

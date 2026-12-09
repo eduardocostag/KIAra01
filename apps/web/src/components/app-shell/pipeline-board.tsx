@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { PipelineFunnel } from "./pipeline-funnel"
 import { ProposalDialog } from "./proposal-dialog"
+import { DealCard } from "@/components/closer/deal-card"
 import { DemoSiteDialog } from "./demo-site-dialog"
 import { burst } from "@/components/fx/fx"
 import { temperatureLabels } from "@/lib/api/inbox-contract"
@@ -216,6 +217,8 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
         void onSave({ stage: "opportunity", next_action: "Acompanhar proposta", notes: notes.trim() || null })
       }
     }} /> : null}
+
+    <DealCard entryId={entry.id} refresh={proposalOpen ? 0 : Number(proposalSent)} />
 
     {qualification ? <div className="rounded-lg bg-muted/40 p-3 text-sm">
       <p className="flex items-center justify-between font-medium"><span>{temperatureLabels[qualification.temperature] ?? "Não classificado"}</span><span className="tabular-nums text-muted-foreground">{qualification.score}/100</span></p>
