@@ -11,7 +11,7 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
     getInboxDTO().then((data) => ({ ...data, error: "" })).catch(() => ({ conversations: [], canSend: false, error: "Não foi possível carregar as conversas. Atualize para tentar novamente." })),
     requireWorkspace(),
     // Official WhatsApp connected: messages arrive by Meta's webhook (no QR Code sync).
-    kiaraApi("/v1/whatsapp-official/status").then((response) => response.ok ? response.json() : null).then((data) => Boolean(data?.connected)).catch(() => false),
+    kiaraApi("/v1/whatsapp-official/status").then((response) => response.ok ? response.json() : null).catch(() => null),
   ])
-  return <WhatsAppInbox conversations={inbox.conversations} canSend={inbox.canSend} initialId={c ?? ""} loadError={inbox.error} isAdmin={isSystemAdmin} official={official} />
+  return <WhatsAppInbox conversations={inbox.conversations} canSend={inbox.canSend} initialId={c ?? ""} loadError={inbox.error} isAdmin={isSystemAdmin} official={Boolean(official?.connected)} health={official?.health ?? null} />
 }

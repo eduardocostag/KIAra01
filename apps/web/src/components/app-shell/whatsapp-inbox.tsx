@@ -86,7 +86,7 @@ function ConnectionDialog({ open, onOpenChange, onConnected, isAdmin = false }: 
 }
 
 /** Conversation-first WhatsApp workspace: list on the left, thread in the center, composer at the bottom. */
-export function WhatsAppInbox({ conversations, canSend = false, initialId = "", loadError = "", isAdmin = false, official = false }: { conversations: readonly InboxConversationDTO[]; canSend?: boolean; initialId?: string; loadError?: string; isAdmin?: boolean; official?: boolean }) {
+export function WhatsAppInbox({ conversations, canSend = false, initialId = "", loadError = "", isAdmin = false, official = false, health = null }: { conversations: readonly InboxConversationDTO[]; canSend?: boolean; initialId?: string; loadError?: string; isAdmin?: boolean; official?: boolean; health?: { state: string; title: string; text: string } | null }) {
   const router = useRouter()
   const [selected, setSelected] = useState(initialId || [...conversations].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))[0]?.id || "")
   const [query, setQuery] = useState("")
@@ -207,6 +207,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
     </> : <><span className="font-medium">WhatsApp</span><Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button></>}
   >
     {loadError ? <p role="alert" className="m-4 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{loadError}</p> : null}
+    {health ? <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 p-3 text-sm"><div className="min-w-0 flex-1"><p className="font-medium text-destructive">{health.title}</p><p className="text-muted-foreground">{health.text}</p></div>{health.state === "quality" ? null : <Button type="button" size="sm" onClick={() => setConnectionOpen(true)}><Cable />Conectar de novo</Button>}</div> : null}
     {active ? <>
       <div className="min-h-0 flex-1 overflow-y-auto transition-[background] duration-700" role="log" aria-label={`Mensagens com ${active.name}`} aria-live="polite" style={{ background: `radial-gradient(120% 60% at 50% 0%, ${moodColor[active.temperature] ?? "transparent"}, transparent 70%)` }}>
         <div className="mx-auto w-full max-w-3xl px-4 py-6">

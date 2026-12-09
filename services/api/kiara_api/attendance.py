@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 PENDING_WINDOW_MINUTES = 30   # older customer messages are history, never answered by a flow
 LEASE_SECONDS = 120
+QUIET_SECONDS = 5.0           # wait this long without new messages before answering (people write in bursts)
+MEDIA_GRACE_SECONDS = 25      # a voice note or photo just stored is still being understood by its webhook
+MEDIA_PLACEHOLDERS = {"[áudio]", "[imagem]"}
 TICK_BUDGET_SECONDS = 40
 MAX_THREADS_PER_PASS = 15
 EDITORS = {"owner", "admin", "operator"}
@@ -338,21 +341,68 @@ class AttendanceService:
         return owns_all, {str(row["thread_id"]) for row in rows}
 
     async def handle_threads(self, organization_id: str, thread_ids: list[str], budget: float = 20) -> int:
-        """Answer the given conversations now (official WhatsApp webhook). Whatever does not fit waits for the tick."""
+        """Answer the given conversations now (official WhatsApp webhook). Whatever does not fit waits for the tick.
+
+        People write in bursts ("oi", then the question a second later). Kiara waits a few quiet seconds first: if
+        another message arrives meanwhile, the webhook of that newer message answers everything together. While
+        another answer is being written for the same conversation, this one waits for it instead of leaving the
+        new message for the next minute."""
         if self.postgres is None or not thread_ids or not await self.active(organization_id):
             return 0
         deadline, handled = time.monotonic() + budget, 0
-        for thread_id in dict.fromkeys(thread_ids):
+        threads = list(dict.fromkeys(thread_ids))
+        try:
+            before = await self._latest_inbound(organization_id, threads)
+        except Exception:  # noqa: BLE001 - without the mark, answer right away as before
+            before = {}
+        quiet = min(QUIET_SECONDS, deadline - time.monotonic() - 8)
+        if before and quiet > 0:
+            await asyncio.sleep(quiet)
+        try:
+            after = await self._latest_inbound(organization_id, threads) if before else {}
+        except Exception:  # noqa: BLE001
+            after = {}
+        for thread_id in threads:
             if time.monotonic() > deadline:
                 break
+            mark, latest = before.get(thread_id), after.get(thread_id)
+            if mark and latest and latest["at"] > mark["at"]:
+                continue  # the customer kept writing: the newer message's webhook answers all of it
+            if latest and latest["body"] in MEDIA_PLACEHOLDERS and latest["age"] < MEDIA_GRACE_SECONDS:
+                continue  # a voice note or photo is still being understood by its own webhook (the tick follows)
             try:
-                handled += int(await asyncio.wait_for(self._process_thread(organization_id, thread_id), timeout=max(3.0, deadline - time.monotonic())))
+                while True:
+                    done = await asyncio.wait_for(self._process_thread(organization_id, thread_id), timeout=max(3.0, deadline - time.monotonic()))
+                    if done or time.monotonic() > deadline - 6 or not await self._busy(organization_id, thread_id):
+                        break
+                    await asyncio.sleep(1.5)  # another answer for this conversation is being written right now
+                handled += int(done)
             except Exception:  # noqa: BLE001 - one conversation never blocks the others; the tick retries
                 logger.warning("attendance.thread_failed", exc_info=True)
         return handled
 
-    async def process_organization(self, organization_id: str, budget: float = TICK_BUDGET_SECONDS) -> dict[str, int]:
-        """Conversations with an unanswered customer message, and those whose "no answer" time ran out."""
+    async def _latest_inbound(self, organization_id: str, thread_ids: list[str]) -> dict[str, dict[str, Any]]:
+        org = _uuid("organization", organization_id)
+        async with self._db()._transaction(organization_id) as connection:
+            rows = await (await connection.execute(
+                """SELECT DISTINCT ON (thread_id) thread_id,created_at,body,EXTRACT(EPOCH FROM now()-created_at) AS age
+                   FROM messages WHERE organization_id=%s AND thread_id = ANY(%s) AND direction='inbound'
+                   ORDER BY thread_id,created_at DESC""", (org, [_uuid("thread", item) for item in thread_ids]))).fetchall()
+        return {str(row["thread_id"]): {"at": row["created_at"], "body": row["body"], "age": float(row["age"] or 0)} for row in rows}
+
+    async def _busy(self, organization_id: str, thread_id: str) -> bool:
+        async with self._db()._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                "SELECT lease_until > now() AS busy FROM attendance_sessions WHERE organization_id=%s AND thread_id=%s",
+                (_uuid("organization", organization_id), _uuid("thread", thread_id)))).fetchone()
+        return bool(row and row["busy"])
+
+    async def process_organization(self, organization_id: str, budget: float = TICK_BUDGET_SECONDS, *, settle: bool = False) -> dict[str, int]:
+        """Conversations with an unanswered customer message, and those whose "no answer" time ran out.
+
+        settle (the minute worker behind the official webhook): skip a conversation whose customer is still writing
+        or whose voice note is still being understood; the webhook answers it, or the next minute does."""
+        settle_seconds = QUIET_SECONDS + 10 if settle else 0
         summary = {"handled": 0, "timeouts": 0}
         if self.postgres is None or not await self.active(organization_id):
             return summary
@@ -366,8 +416,13 @@ class AttendanceService:
                      AND EXISTS (SELECT 1 FROM messages m WHERE m.organization_id=t.organization_id AND m.thread_id=t.id
                                  AND m.direction='inbound' AND m.sent_at > now() - make_interval(mins => %s)
                                  AND m.created_at > COALESCE(s.handled_at, '-infinity'::timestamptz))
+                     -- still being written (burst) or understood (voice note): the webhook is answering it
+                     AND (%s = 0 OR NOT EXISTS (SELECT 1 FROM messages r WHERE r.organization_id=t.organization_id AND r.thread_id=t.id
+                                     AND r.direction='inbound' AND (r.created_at > now() - make_interval(secs => %s)
+                                       OR (r.body = ANY(%s) AND r.created_at > now() - make_interval(secs => %s)))))
                    ORDER BY t.last_message_at LIMIT %s""",
-                (org, PENDING_WINDOW_MINUTES, PENDING_WINDOW_MINUTES, MAX_THREADS_PER_PASS))).fetchall()
+                (org, PENDING_WINDOW_MINUTES, PENDING_WINDOW_MINUTES, settle_seconds, settle_seconds, sorted(MEDIA_PLACEHOLDERS),
+                 MEDIA_GRACE_SECONDS, MAX_THREADS_PER_PASS))).fetchall()
             expired = await (await connection.execute(
                 """SELECT thread_id FROM attendance_sessions WHERE organization_id=%s AND status='waiting'
                    AND timeout_at IS NOT NULL AND timeout_at < now() LIMIT %s""", (org, MAX_THREADS_PER_PASS))).fetchall()
@@ -406,7 +461,7 @@ class AttendanceService:
             if remaining < 3:
                 break
             try:
-                result = await self.process_organization(str(row["organization_id"]), budget=remaining)
+                result = await self.process_organization(str(row["organization_id"]), budget=remaining, settle=True)
             except Exception:  # noqa: BLE001 - one workspace never stops the others
                 logger.warning("attendance.organization_failed", exc_info=True)
                 result = {"handled": 0, "timeouts": 0}
@@ -472,13 +527,14 @@ class AttendanceService:
         try:
             if flows and pending and not human:
                 from .sdr import wants_out
-                for message in pending:
-                    handled_at = message["created_at"]
-                    if wants_out(message["body"]):
-                        opted_out = True
-                        break
-                    state, produced = await engine.on_message(flows, state or None, message["body"], env)
-                    effects += produced
+                if any(wants_out(message["body"]) for message in pending):
+                    opted_out = True
+                    handled_at = pending[-1]["created_at"]
+                else:
+                    handled_at = pending[-1]["created_at"]
+                    for text in engine.group_burst(flows, state or None, [message["body"] for message in pending]):
+                        state, produced = await engine.on_message(flows, state or None, text, env)
+                        effects += produced
             elif flows and timeout and not human and state.get("status") == "waiting":
                 state, effects = await engine.on_timeout(flows, state, env)
             elif pending:

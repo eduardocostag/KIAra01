@@ -139,7 +139,8 @@ async def ingest_message(connection, organization_id: str, *, channel: str, iden
                 "UPDATE commercial_outbox SET status='cancelled',updated_at=now() WHERE organization_id=%s AND thread_id=%s AND status='queued'",
                 (org, thread["id"]),
             )
-    return {"thread_id": str(thread["id"]), "consumer_id": str(consumer_id), "inserted": bool(inserted)}
+    return {"thread_id": str(thread["id"]), "consumer_id": str(consumer_id), "inserted": bool(inserted),
+            "message_id": str(inserted["id"]) if inserted else ""}
 
 
 class InboxReply(BaseModel):

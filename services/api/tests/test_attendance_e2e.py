@@ -17,7 +17,7 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from kiara_api import whatsapp_cloud, whatsapp_server
+from kiara_api import attendance as attendance_module, whatsapp_cloud, whatsapp_media, whatsapp_server
 from kiara_api.adapters.postgres import PostgresRepository
 from kiara_api.attendance import AttendanceService, FlowDefinition, FlowSave
 from kiara_api.http.context import RequestContext
@@ -54,6 +54,7 @@ def cloud(monkeypatch):
 
     monkeypatch.setattr(whatsapp_cloud, "graph", graph)
     monkeypatch.setattr(whatsapp_cloud, "platform_settings", lambda: {"graph_version": "v21.0", "app_secret": "", "public_url": "", "app_id": "", "config_id": ""})
+    monkeypatch.setattr(attendance_module, "QUIET_SECONDS", 0)  # one message at a time here; bursts have their own test
     postgres = PostgresRepository(URL)
     org = workspace()
     vault = IntegrationRepository(postgres, Fernet.generate_key().decode())
@@ -125,6 +126,62 @@ def test_long_menus_become_a_list_on_the_official_number(cloud):
     enable(service, org, flow)
     deliver(client, org, [text("wamid.l1", "oi")])
     assert sent[-1]["interactive"]["type"] == "list" and len(sent[-1]["interactive"]["action"]["sections"][0]["rows"]) == 5
+
+
+def ai_flow():
+    return {"nodes": [node("s", "start", match="any"), node("a", "ai_answer")], "edges": [edge("s", "a")]}
+
+
+def test_customer_writing_in_a_row_gets_one_answer(cloud, monkeypatch):
+    client, service, org, sent, postgres = cloud
+    monkeypatch.setattr(attendance_module, "QUIET_SECONDS", 1.0)
+    asked = []
+
+    async def ask(messages):
+        asked.append(messages[-1]["content"])
+        return '{"reply": "O clareamento custa R$ 500.", "status": "continue"}'
+
+    service.ask = ask
+    enable(service, org, ai_flow())
+
+    async def scenario():
+        async def receive(identifier, body):
+            async with service.postgres._transaction(org) as connection:
+                return await ingest_message(connection, org, channel="whatsapp", identity="5511988887777", external_id=identifier,
+                                            text=body, occurred_at=datetime.now(UTC), direction="inbound", name="Joana")
+        first = await receive("wamid.b1", "oi")
+        answering = asyncio.create_task(service.handle_threads(org, [first["thread_id"]]))
+        await asyncio.sleep(0.3)  # the question arrives while Kiara waits for the customer to finish
+        second = await receive("wamid.b2", "quanto custa o clareamento?")
+        return await answering, await service.handle_threads(org, [second["thread_id"]])
+
+    assert run(scenario()) == (0, 1)
+    replies = [item for item in sent if item and item.get("type") == "text"]
+    assert [item["text"]["body"] for item in replies] == ["O clareamento custa R$ 500."]  # one answer, not two
+    assert len(asked) == 1 and "oi" in asked[0] and "quanto custa o clareamento?" in asked[0]
+
+
+def test_voice_note_on_the_official_number_is_read_as_what_was_said(cloud, monkeypatch):
+    client, service, org, sent, postgres = cloud
+    asked = []
+
+    async def ask(messages):
+        asked.append(messages[-1]["content"])
+        return '{"reply": "Temos horário amanhã às 10h.", "status": "continue"}'
+
+    async def understand(credentials, reference, **_):
+        assert reference["id"] == "4455667788" and credentials["access_token"] == "test-token"
+        return "[áudio] queria agendar uma limpeza amanhã"
+
+    monkeypatch.setattr(whatsapp_media, "understand", understand)
+    service.ask = ask
+    enable(service, org, ai_flow())
+    voice = {"from": "5511988887777", "id": "wamid.v1", "timestamp": str(int(datetime.now(UTC).timestamp())), "type": "audio",
+             "audio": {"id": "4455667788", "mime_type": "audio/ogg; codecs=opus", "voice": True}}
+    assert deliver(client, org, [voice]).json() == {"accepted": 1}
+    stored = rows(postgres, org, "SELECT body FROM messages WHERE direction='inbound'")
+    assert [item["body"] for item in stored] == ["[áudio] queria agendar uma limpeza amanhã"]
+    assert sent[-1]["text"]["body"] == "Temos horário amanhã às 10h." and "queria agendar uma limpeza" in asked[0]
 
 
 # ---------------------------------------------------------------- WhatsApp by QR Code (OpenWA sync in the SDR tick)

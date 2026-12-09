@@ -67,6 +67,7 @@ from .marketing import MarketingRepository, create_marketing_public_router, crea
 from .marketing_reports import ReportRepository, add_public_report_routes, create_marketing_reports_router
 from .marketing_publishing import PublishingService, create_publishing_router
 from .web_push import PushService, create_push_router
+from .whatsapp_health import WhatsAppHealthService
 from .marketing_ads import AdsService, create_ads_router
 from .marketing_ai import MarketingBrain, create_marketing_ai_router
 from .marketing_autopilot import AutopilotService, create_autopilot_router
@@ -459,9 +460,11 @@ def create_app(
         UnifiedInboxRepository(PostgresRepository(config.database_url), IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key) if config.integration_encryption_key else None)
         if config.database_url else None)
     app.include_router(create_attendance_router(attendance))
-    app.include_router(create_whatsapp_cloud_router(WhatsAppCloudService(
-        IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
-        if config.database_url and config.integration_encryption_key else None, on_inbound=attendance.handle_threads)))
+    cloud_vault = (IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
+                   if config.database_url and config.integration_encryption_key else None)
+    whatsapp_health = WhatsAppHealthService(PostgresRepository(config.database_url), cloud_vault) if cloud_vault else None
+    app.include_router(create_whatsapp_cloud_router(WhatsAppCloudService(cloud_vault, on_inbound=attendance.handle_threads,
+                                                                         health=whatsapp_health)))
     app.include_router(create_whatsapp_costs_router(WhatsAppCostService(
         PostgresRepository(config.database_url) if config.database_url else None,
         IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
@@ -470,6 +473,8 @@ def create_app(
     app.include_router(create_whatsapp_web_router(WhatsAppWebRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     app.include_router(create_social_router(SocialRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     minute_ticks = {"attendance": attendance.tick}  # KIARA Marketing joins below when the database is configured
+    if whatsapp_health is not None:
+        minute_ticks["whatsapp_health"] = whatsapp_health.tick
     app.include_router(create_automation_router(AutomationRepository(PostgresRepository(config.database_url) if config.database_url else None),
                                                 also_tick=minute_ticks))
     if config.database_url:
@@ -493,6 +498,8 @@ def create_app(
         marketing_brain = MarketingBrain(marketing_vault)  # Muse when the agency connected it, Kiara's chain otherwise
         marketing_repository = MarketingRepository(growth_db)
         push_service = PushService(growth_db)
+        if whatsapp_health is not None:
+            whatsapp_health._push = push_service  # connection problems also reach the client's phone
         app.include_router(create_push_router(push_service))
         from .marketing_insights import InsightsService, create_insights_router
         from .marketing_meta_ads import MetaAdsService, create_meta_ads_router

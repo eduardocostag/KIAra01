@@ -251,7 +251,10 @@ AI_RULES = ("Você é a atendente virtual da empresa no WhatsApp. Responda em po
             "em texto simples (sem markdown, sem asteriscos, sem listas longas). Use apenas o conhecimento da empresa abaixo e os dados "
             "da conversa; nunca invente preço, prazo, horário ou política. Se a resposta não estiver no conhecimento, se o cliente pedir "
             "uma pessoa, reclamar ou o assunto exigir alguém da equipe, use status \"human\". Use status \"resolved\" só quando o cliente "
-            "disser que está resolvido ou agradecer encerrando. Responda SOMENTE com JSON: "
+            "disser que está resolvido ou agradecer encerrando. Mensagem \"[áudio] texto\" é o que o cliente falou num áudio e "
+            "\"[imagem] descrição\" é a foto que ele mandou: responda ao conteúdo normalmente, sem comentar que foi áudio ou foto. "
+            "Só \"[áudio]\" ou \"[imagem]\", sem nada depois, é algo que não deu para abrir: peça com gentileza que escreva em texto. "
+            "Responda SOMENTE com JSON: "
             "{\"reply\": \"mensagem para o cliente\", \"status\": \"continue\" | \"resolved\" | \"human\"}.")
 
 
@@ -520,6 +523,24 @@ def condition(config: dict[str, Any], variables: dict[str, Any]) -> bool:
 def fresh_state(flow: dict[str, Any], env: Env) -> dict[str, Any]:
     return {"flow_id": str(flow["id"]), "node": None, "status": "idle", "vars": {}, "retries": 0, "turns": 0,
             "protocol": protocol(env.clock()), "queue": "", "timeout_at": None}
+
+
+def group_burst(flows: list[dict[str, Any]], state: dict[str, Any] | None, texts: list[str]) -> list[str]:
+    """Messages written in a row, answered together. A new conversation ("oi" + "quanto custa?") starts once, and
+    while it talks with the AI ("IA responde") a burst is one question with one answer. Menus and questions keep
+    one message per answer ("1" then "obrigado" are two different things there)."""
+    if len(texts) < 2:
+        return texts
+    state = state or {}
+    if state.get("status") == "handoff":
+        return texts
+    flow = next((item for item in flows if str(item["id"]) == str(state.get("flow_id"))), None)
+    if state.get("status") != "waiting" or flow is None:
+        return ["\n".join(text for text in texts if text.strip())[:MAX_TEXT]]  # starts one flow, not one per message
+    node = next((item for item in (flow["definition"].get("nodes") or []) if str(item.get("id")) == str(state.get("node"))), None)
+    if not node or node.get("type") != "ai_answer":
+        return texts
+    return ["\n".join(text for text in texts if text.strip())[:MAX_TEXT]]
 
 
 async def on_message(flows: list[dict[str, Any]], state: dict[str, Any] | None, text: str, env: Env) -> tuple[dict[str, Any], list[dict[str, Any]]]:

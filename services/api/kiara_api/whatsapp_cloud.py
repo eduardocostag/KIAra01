@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime
@@ -144,10 +145,48 @@ def _owner_or_admin(context: RequestContext) -> None:
 
 
 class WhatsAppCloudService:
-    def __init__(self, integrations: IntegrationRepository | None, graph_call=graph, on_inbound=None):
+    def __init__(self, integrations: IntegrationRepository | None, graph_call=graph, on_inbound=None, health=None):
         self.integrations = integrations
         self.graph = graph_call
         self.on_inbound = on_inbound  # (organization_id, thread_ids) -> answers Atendimento flows right away
+        self.health = health  # whatsapp_health.WhatsAppHealthService: token, webhook and quality watched hourly
+        self.media_helpers: dict[str, Any] = {}  # tests: transcriber / describer stand-ins
+
+    async def understand_media(self, organization_id: str, credentials: dict[str, str], items: list, *, deadline: float) -> int:
+        """Voice notes and photos just stored become what was said / what they show. Returns how many."""
+        from .unified_inbox import refresh_qualification
+        from .whatsapp_media import MAX_MEDIA_PER_EVENT, understand
+
+        texts = []
+        for result, reference in items[:MAX_MEDIA_PER_EVENT]:
+            try:
+                text = await understand(credentials, reference, deadline=deadline, graph_call=self.graph, **self.media_helpers)
+            except Exception:  # noqa: BLE001 - the label stays
+                text = ""
+            if text:
+                texts.append((result, text))
+        if not texts:
+            return 0
+        try:
+            org = _uuid("organization", organization_id)
+            async with self._repository()._postgres._transaction(organization_id) as connection:
+                for result, text in texts:
+                    await connection.execute("UPDATE messages SET body=%s WHERE organization_id=%s AND id=%s",
+                                             (text[:10000], org, _uuid("message", result["message_id"])))
+                    # what was said counts like typed text (e.g. "não quero mais receber" in a voice note)
+                    await refresh_qualification(connection, org, _uuid("thread", result["thread_id"]),
+                                                _uuid("consumer", result["consumer_id"]))
+        except Exception:  # noqa: BLE001 - the message keeps its label
+            return 0
+        return len(texts)
+
+    async def _watch(self, organization_id: str, *, forget: bool = False) -> None:
+        if self.health is None:
+            return
+        try:
+            await (self.health.forget if forget else self.health.watch)(organization_id)
+        except Exception:  # noqa: BLE001 - before migration 0055; the connection itself is done
+            pass
 
     def _repository(self) -> IntegrationRepository:
         if self.integrations is None:
@@ -164,6 +203,8 @@ class WhatsAppCloudService:
                   "graph_version": settings["graph_version"]}
         if missing and is_system_admin(context.email):
             result["missing_settings"] = missing
+        if credentials and self.health is not None:
+            result["health"] = await self.health.health(context.organization_id)
         if credentials and credentials.get("mode") == "manual" and context.role in {"owner", "admin"}:
             # Shown so the client can paste them in their own Meta app if Meta did not take the automatic setup.
             result["webhook_url"] = self.webhook_url(context.organization_id, credentials.get("base_url", ""))
@@ -227,6 +268,7 @@ class WhatsAppCloudService:
             await self._forget(context.organization_id)
             raise ApiError(502, "whatsapp_official_failed", f"A Meta recusou a conexão: {error}") from None
         await repository.save(context.organization_id, PROVIDER, credentials)
+        await self._watch(context.organization_id)
         return {**public_state(credentials), "webhook_url": callback, "verify_token": verify_token}
 
     async def connect(self, context: RequestContext, body: ConnectRequest) -> dict[str, Any]:
@@ -267,6 +309,7 @@ class WhatsAppCloudService:
         except GraphError as error:
             await self._forget(context.organization_id)
             raise ApiError(502, "whatsapp_official_failed", f"A Meta recusou a conexão: {error}") from None
+        await self._watch(context.organization_id)
         return public_state(credentials)
 
     async def _forget(self, organization_id: str) -> None:
@@ -286,6 +329,7 @@ class WhatsAppCloudService:
             except GraphError:
                 pass
         await repository.disconnect(context.organization_id, PROVIDER)
+        await self._watch(context.organization_id, forget=True)
         return {"connected": False}
 
 
@@ -338,6 +382,8 @@ def ad_referral(referral: Any) -> dict[str, str] | None:
 
 def cloud_messages(payload: dict[str, Any], phone_number_id: str) -> list[dict[str, Any]]:
     """Meta webhook payload -> inbox messages. Rejects events addressed to another number."""
+    from .whatsapp_media import media_reference
+
     if payload.get("object") != "whatsapp_business_account" or not isinstance(payload.get("entry"), list):
         raise ValueError("Evento inválido.")
     messages = []
@@ -369,6 +415,8 @@ def cloud_messages(payload: dict[str, Any], phone_number_id: str) -> list[dict[s
                         "occurred_at": datetime.fromtimestamp(int(message.get("timestamp", 0)) or datetime.now(UTC).timestamp(), UTC)}
                 if ad := ad_referral(message.get("referral")):
                     item["metadata"] = {"ad": ad}
+                if reference := media_reference(message):
+                    item["media"] = reference  # voice note or photo: understood after it is stored (whatsapp_media)
                 messages.append(item)
     return messages
 
@@ -424,20 +472,26 @@ def create_whatsapp_cloud_router(service: WhatsAppCloudService) -> APIRouter:
             statuses = status_events(payload, credentials["phone_number_id"])
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
             raise ApiError(401, "webhook_invalid", "Evento inválido.") from None
-        accepted, threads = 0, []
+        started = time.monotonic()
+        accepted, threads, media = 0, [], []
         async with repository._postgres._transaction(organization_id) as connection:
             if statuses:  # what Meta charged (or not) for each of the client's messages
                 org = _uuid("organization", organization_id)
                 for event in statuses:
                     await record(connection, org, "message", **event)
             for message in messages:
+                reference = message.pop("media", None)
                 result = await ingest_message(connection, organization_id, **message)
                 accepted += int(result["inserted"])
                 if result["inserted"]:
                     threads.append(result["thread_id"])
+                    if reference and result.get("message_id"):
+                        media.append((result, reference))
+        if media:  # stored first with its label (a later webhook already sees it), then understood
+            await service.understand_media(organization_id, credentials, media, deadline=started + 12)
         if threads and service.on_inbound is not None:
             try:  # Meta waits ~20 s; whatever does not fit is answered by the worker within a minute
-                await service.on_inbound(organization_id, threads)
+                await service.on_inbound(organization_id, threads, budget=max(4.0, 19 - (time.monotonic() - started)))
             except Exception:  # noqa: BLE001 - the message is stored; never make Meta resend it
                 pass
         return {"accepted": accepted}
