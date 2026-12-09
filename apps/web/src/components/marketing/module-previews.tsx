@@ -74,3 +74,16 @@ export function RoutinePreview() {
     {rows.map(([time, label, status, tone]) => <div key={label} className={styles.leadRow}><span className={styles.timeBadge}>{time}</span>{label}<span className={styles.pill} style={{ background: tone }}>{status}</span></div>)}
   </div>
 }
+
+/** Campanha completa: Kiara's team delivers one step after another. */
+export function CampaignPreview() {
+  const rows: [string, string, string, string][] = [
+    ["ES", "Estrategista · ângulo e 6 peças", "Feito", "rgb(52 211 153 / .2)"],
+    ["RE", "Redatora · 6 legendas", "Feito", "rgb(52 211 153 / .2)"],
+    ["DE", "Designer · artes do feed e stories", "Feito", "rgb(52 211 153 / .2)"],
+    ["RV", "Revisora · tudo conferido", "Aprovar", "rgb(167 139 250 / .28)"],
+  ]
+  return <div className={styles.preview} aria-hidden="true">
+    {rows.map(([initials, label, status, tone]) => <div key={label} className={styles.leadRow}><span className={styles.avatar}>{initials}</span>{label}<span className={styles.pill} style={{ background: tone }}>{status}</span></div>)}
+  </div>
+}

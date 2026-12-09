@@ -1,0 +1,46 @@
+"""What Kiara knows about her own platform: where each thing is and what she can do there.
+
+One source for the written chat (when someone asks about the platform) and for "Peça para a Kiara" (so she can
+explain and point to the right screen). Keep it short, current and in the words the client sees on the screen.
+"""
+from __future__ import annotations
+
+# (module, screen path, what it does). Paths are the ones in the app menu.
+GUIDE: tuple[tuple[str, str, str], ...] = (
+    ("Leads", "/app/hunter", "Buscar leads: nicho e várias cidades numa busca, sem repetir empresas; confere telefone, "
+     "WhatsApp, responsável e audita o site (celular, Google, velocidade, HTTPS)."),
+    ("Leads", "/app/fila", "Fila de hoje: quem abordar, acompanhar ou retomar primeiro."),
+    ("Leads", "/app/pipeline", "Contatos (CRM): funil com etapas, notas, próxima ação, proposta e site demonstração com "
+     "aviso quando o lead abre."),
+    ("Leads", "/app/automation", "Rotinas: resumo diário, follow-ups e retomadas preparados para aprovar."),
+    ("Leads", "/app/presencial", "Presencial: foto do cartão, crachá ou fachada vira lead no CRM com a primeira mensagem."),
+    ("WhatsApp", "/app/whatsapp", "Conexão do WhatsApp oficial (Meta): conectar em um clique quando disponível, ou passo a passo."),
+    ("WhatsApp", "/app/inbox", "Caixa de entrada: conversas, filtros sem resposta, adiadas e resolvidas, busca nas mensagens."),
+    ("WhatsApp", "/app/atendimento", "Atendimento automático: fluxos com menu, coleta de dados, IA e transferência; simulador."),
+    ("WhatsApp", "/app/whatsapp/registros", "Agendamentos e pedidos: horários, pedidos e chamados que a Kiara registrou."),
+    ("WhatsApp", "/app/whatsapp/custos", "Custos da Meta e economia do mês."),
+    ("Marketing", "/app/marketing", "Posts: calendário, piloto automático de conteúdo, artes, publicação e relatórios."),
+    ("Marketing", "/app/marketing/campanha", "Campanha completa: uma frase vira estratégia, legendas, artes, anúncio e "
+     "revisão, aprovados de uma vez."),
+    ("Marketing", "/app/marketing/anuncios", "Anúncios: tráfego pago no Instagram e Facebook que leva ao WhatsApp; "
+     "a Kiara sugere, acompanha e pausa o que ficou caro."),
+    ("Marketing", "/app/marketing/integracoes", "Integrações: Instagram e Facebook, TikTok e Google Ads."),
+    ("Configurações", "/app/settings", "Configurações → Minha empresa: nicho, serviços e preços, conhecimento da empresa "
+     "e O que a Kiara pode fazer (agendar, anotar pedido, abrir chamado)."),
+)
+
+ABILITIES = (
+    "Peça para a Kiara (botão da esfera no canto, ou Ctrl+K): o dono pede em uma frase e ela consulta e faz no sistema; "
+    "o que envia algo a alguém de fora ou muda configurações espera um toque em Confirmar.",
+    "No WhatsApp ela entende texto, áudio e fotos, espera a pessoa terminar de escrever, qualifica, responde no tom da "
+    "empresa e chama a equipe quando faz sentido.",
+    "Ela só faz as ações ligadas em Configurações; o nicho define o que já vem ligado.",
+)
+
+
+def guide_text(modules: set[str] | None = None) -> str:
+    """The guide as short lines; `modules` (leads, whatsapp, marketing) keeps only what the account has."""
+    allowed = {"Leads": "leads", "WhatsApp": "whatsapp", "Marketing": "marketing"}
+    lines = [f"- {name}: {path} - {text}" for name, path, text in GUIDE
+             if modules is None or allowed.get(name) is None or allowed[name] in modules]
+    return "\n".join(lines + [f"- {item}" for item in ABILITIES])

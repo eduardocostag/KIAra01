@@ -92,6 +92,11 @@ export function CtaOrb() {
   return <span ref={ref} className={styles.ctaOrb} aria-hidden="true"><KiaraParticles className="kiara-orb-canvas" density={.8} /></span>
 }
 
+/** Small live Kiara sphere for the command panel. */
+export function CommandOrb() {
+  return <span className={styles.commandOrb} aria-hidden="true"><KiaraParticles className="kiara-orb-canvas" density={.6} mood="acting" /></span>
+}
+
 /** Fades content in once it scrolls into view. */
 export function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const ref = useRef<HTMLDivElement>(null)

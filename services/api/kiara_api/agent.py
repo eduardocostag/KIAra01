@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
+from .product_guide import guide_text
 
 Context = Annotated[RequestContext, Depends(authenticated_context)]
 Ask = Callable[[list[dict[str, str]]], Awaitable[str]]
@@ -350,6 +351,10 @@ Responda SEMPRE só com JSON (sem texto antes ou depois, sem tags como <invoke>)
 - Mensagem para lead sem conversa aberta: use escrever_mensagem e devolva o texto pronto em "say".
 - Se faltar informação essencial, pergunte em "say" (calls vazio). Se algo falhar, explique em uma frase.
 - Nunca diga que fez algo que não fez.
+- Se perguntarem como fazer algo ou onde fica, explique pelo menu (ex.: WhatsApp → Caixa de entrada), sem endereços.
+
+Onde fica cada coisa no sistema deste assinante:
+{guide}
 """
 
 
@@ -433,7 +438,8 @@ def _step(tool: Tool, result: dict[str, Any]) -> dict[str, Any]:
 
 async def run(ask: Ask, client: httpx.AsyncClient, spec: dict[str, Any], message: str, history: list[dict[str, str]],
               today: str, profile: Profile | None = None) -> dict[str, Any]:
-    conversation = [{"role": "system", "content": SYSTEM.format(today=today, catalog=catalog_text(spec, profile), max_calls=MAX_CALLS)}]
+    conversation = [{"role": "system", "content": SYSTEM.format(today=today, catalog=catalog_text(spec, profile), max_calls=MAX_CALLS,
+                                                                guide=guide_text(None if profile.admin else set(profile.modules)))}]
     for turn in history[-12:]:
         if turn.get("role") in {"user", "assistant"} and isinstance(turn.get("content"), str):
             conversation.append({"role": turn["role"], "content": turn["content"][:1500]})

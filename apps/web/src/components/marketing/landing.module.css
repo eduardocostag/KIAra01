@@ -354,3 +354,19 @@
 
 @media (prefers-reduced-motion: reduce) { .flowMini .flowPulse { animation: none; } .flowStep { transition: none; } }
 .timeBadge { min-width: 2.7rem; flex-shrink: 0; border-radius: 8px; padding: .2rem .35rem; background: rgb(124 77 255 / .22); font-size: .6rem; font-weight: 700; text-align: center; }
+
+/* "Peça para a Kiara": a command panel that shows one request turning into done work. */
+.command { position: relative; max-width: 760px; margin: 0 auto; overflow: hidden; border: 1px solid rgb(255 255 255 / .08); border-radius: 26px; padding: 1.1rem; background: radial-gradient(circle at 12% 0%, rgb(124 77 255 / .22), transparent 55%), radial-gradient(circle at 100% 100%, rgb(56 189 248 / .1), transparent 50%), rgb(10 9 20 / .78); box-shadow: 0 30px 90px rgb(0 0 0 / .35); }
+@media (min-width: 640px) { .command { padding: 1.5rem; } }
+.commandAsk { display: flex; align-items: center; gap: .8rem; border: 1px solid rgb(167 139 250 / .35); border-radius: 16px; padding: .7rem .85rem; background: rgb(255 255 255 / .04); color: white; font-size: .95rem; }
+.commandAsk kbd { margin-left: auto; flex-shrink: 0; border: 1px solid rgb(255 255 255 / .12); border-radius: 7px; padding: .1rem .4rem; color: rgb(255 255 255 / .45); font-size: .68rem; font-family: inherit; }
+.commandOrb { position: relative; width: 2.1rem; height: 2.1rem; flex-shrink: 0; overflow: hidden; border-radius: 50%; }
+.commandSteps { display: grid; gap: .5rem; margin: 1rem .2rem 0; }
+.commandStep { display: flex; align-items: center; gap: .6rem; color: rgb(255 255 255 / .68); font-size: .86rem; animation: rise .7s both; }
+.commandStep svg { width: 1rem; height: 1rem; flex-shrink: 0; color: #34d399; }
+.commandStep:nth-child(2) { animation-delay: .35s; }
+.commandStep:nth-child(3) { animation-delay: .7s; }
+.commandStep:nth-child(4) { animation-delay: 1.05s; }
+.commandSay { margin-top: 1rem; border-radius: 16px; padding: .85rem 1rem; background: rgb(124 77 255 / .12); color: rgb(255 255 255 / .85); font-size: .9rem; line-height: 1.55; animation: rise .7s 1.4s both; }
+.commandConfirm { display: inline-flex; margin-top: .65rem; border-radius: 10px; padding: .35rem .75rem; background: #7c4dff; color: white; font-size: .78rem; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .commandStep, .commandSay { animation: none; } }

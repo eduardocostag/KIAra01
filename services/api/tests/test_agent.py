@@ -117,3 +117,12 @@ def test_site_seller_is_recognized_from_the_offer():
     assert SELLS_SITES.search("Landing pages que vendem")
     assert not SELLS_SITES.search("Gestão de redes sociais e tráfego pago")
     assert not SELLS_SITES.search("Pizzas artesanais com entrega")
+
+
+def test_guide_shows_only_the_modules_of_the_account():
+    from kiara_api.product_guide import guide_text
+
+    leads_only = guide_text({"leads"})
+    assert "Buscar leads" in leads_only and "Campanha completa" not in leads_only and "Caixa de entrada" not in leads_only
+    assert "Minha empresa" in leads_only and "Peça para a Kiara" in leads_only  # shared parts stay
+    assert "Campanha completa" in guide_text(None)

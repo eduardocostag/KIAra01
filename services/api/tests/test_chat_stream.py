@@ -126,7 +126,7 @@ def test_search_needs_no_paid_key_and_can_be_turned_off(monkeypatch):
     monkeypatch.delenv("KIARA_WEB_SEARCH", raising=False)
     assert chat.NO_INTERNET not in chat.site_context() and chat_search.SEARCH_STYLE in chat.site_context()
     monkeypatch.setenv("KIARA_WEB_SEARCH", "off")
-    assert chat.site_context() == chat.SITE_CONTEXT and chat.NO_INTERNET in chat.SITE_CONTEXT
+    assert chat.site_context().startswith(chat.SITE_CONTEXT) and "Buscar leads" in chat.site_context()
 
 
 def test_free_search_reads_result_pages_and_quotes(monkeypatch):
