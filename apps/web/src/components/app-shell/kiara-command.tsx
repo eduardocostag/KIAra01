@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
-import { ArrowUp, Check, LoaderCircle, X } from "lucide-react"
+import { ArrowUp, Check, LoaderCircle, RotateCcw, X } from "lucide-react"
 import { KiaraOrb } from "@/components/brand/kiara-orb"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -16,8 +16,12 @@ const STORE = "kiara-command-v1"
 const EXAMPLES = ["Quais leads devo chamar hoje?", "O que está esperando resposta no WhatsApp?", "Crie um site demo para o último lead"]
 
 function load(): Turn[] {
-  try { const saved = JSON.parse(sessionStorage.getItem(STORE) || "[]"); return Array.isArray(saved) ? saved.slice(-30) : [] }
-  catch { return [] }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORE) || "[]")
+    // Answers saved before the format fix may hold raw markup: a conversation with one is started over.
+    if (!Array.isArray(saved) || saved.some((turn) => typeof turn?.content === "string" && /<\/?invoke|<parameter|JSON format/i.test(turn.content))) return []
+    return saved.slice(-30)
+  } catch { return [] }
 }
 
 /** Links in Kiara's answer become clickable; everything else stays plain text. */
@@ -101,6 +105,8 @@ export function KiaraCommand() {
         <SheetHeader className="border-b px-5 py-4 text-left">
           <SheetTitle className="flex items-center gap-3"><KiaraOrb size="sm" active={busy} mood={busy ? "acting" : "idle"} />Peça para a Kiara</SheetTitle>
           <SheetDescription>Diga o que precisa. Ela faz e mostra o que fez.</SheetDescription>
+          {turns.length ? <Button type="button" variant="outline" size="sm" className="mt-2 w-fit" disabled={busy}
+            onClick={() => { setTurns([]); setText(""); setTimeout(() => input.current?.focus(), 50) }}><RotateCcw />Nova conversa</Button> : null}
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {!turns.length ? <div className="space-y-2 pt-2">
