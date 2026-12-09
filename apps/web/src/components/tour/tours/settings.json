@@ -23,7 +23,8 @@
       "chapter": "Sua empresa",
       "target": "[data-tour=company-identity]",
       "action": "spot",
-      "say": "Primeiro, o nome da sua empresa e quem assina as mensagens que eu escrevo."
+      "say": "Primeiro, o nome da sua empresa e quem assina as mensagens que eu escrevo.",
+      "tab": "Minha empresa"
     },
     {
       "id": "conhecimento",
@@ -32,7 +33,8 @@
       "target": "section[aria-labelledby=knowledge] input[aria-label=Título]",
       "action": "type",
       "value": "Tabela de preços",
-      "say": "Depois, me conte o que seus clientes mais perguntam. Pode escrever, mandar um arquivo ou só o endereço do seu site, que eu leio sozinha."
+      "say": "Depois, me conte o que seus clientes mais perguntam. Pode escrever, mandar um arquivo ou só o endereço do seu site, que eu leio sozinha.",
+      "tab": "O que a Kiara sabe"
     },
     {
       "id": "conhecimento-texto",
@@ -41,7 +43,8 @@
       "target": "section[aria-labelledby=knowledge] textarea",
       "action": "type",
       "value": "Avaliação R$ 100. Limpeza R$ 180. Clareamento a partir de R$ 900. Aceitamos Unimed Odonto.",
-      "say": "Por exemplo, os preços e os convênios."
+      "say": "Por exemplo, os preços e os convênios.",
+      "tab": "O que a Kiara sabe"
     },
     {
       "id": "guardar",
@@ -51,7 +54,8 @@
       "text": "Guardar",
       "action": "click",
       "at": "start",
-      "say": "Guardei. A partir de agora, eu uso isso em cada resposta."
+      "say": "Guardei. A partir de agora, eu uso isso em cada resposta.",
+      "tab": "O que a Kiara sabe"
     },
     {
       "id": "memoria",
@@ -59,7 +63,8 @@
       "chapter": "O que eu lembro",
       "target": "section[aria-labelledby=memory-title]",
       "action": "spot",
-      "say": "E o que eu aprendo conversando com você fica aqui. Você vê tudo e apaga o que quiser."
+      "say": "E o que eu aprendo conversando com você fica aqui. Você vê tudo e apaga o que quiser.",
+      "tab": "O que a Kiara sabe"
     },
     {
       "id": "rotina",
@@ -67,7 +72,8 @@
       "chapter": "Todo dia",
       "target": "section[aria-labelledby=routine]",
       "action": "spot",
-      "say": "Toda manhã, eu te mando um resumo no seu WhatsApp: quem chamar e o que acompanhar no dia."
+      "say": "Toda manhã, eu te mando um resumo no seu WhatsApp: quem chamar e o que acompanhar no dia.",
+      "tab": "Rotina"
     },
     {
       "id": "nicho",
@@ -77,7 +83,8 @@
       "text": "Odontologia",
       "action": "click",
       "at": "start",
-      "say": "Para o atendimento no WhatsApp, escolha o seu nicho. Eu já conheço os cuidados de cada área, como não dar diagnóstico por mensagem."
+      "say": "Para o atendimento no WhatsApp, escolha o seu nicho. Eu já conheço os cuidados de cada área, como não dar diagnóstico por mensagem.",
+      "tab": "Atendimento"
     },
     {
       "id": "servicos",
@@ -88,7 +95,8 @@
       "action": "click",
       "at": "start",
       "say": "Depois, seus serviços e valores. Se quiser, eu começo com exemplos, e você só ajusta.",
-      "wait": "[data-tour=service-setup] [data-slot=card]:has(input[aria-label='Serviço 1'])"
+      "wait": "[data-tour=service-setup] [data-slot=card]:has(input[aria-label='Serviço 1'])",
+      "tab": "Atendimento"
     },
     {
       "id": "salvar",
@@ -98,7 +106,8 @@
       "text": "Salvar",
       "action": "click",
       "at": "start",
-      "say": "Salvou, e eu já atendo assim."
+      "say": "Salvou, e eu já atendo assim.",
+      "tab": "Atendimento"
     },
     {
       "id": "conta",

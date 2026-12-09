@@ -20,7 +20,9 @@ function Section({ title, description, children, id }: { title: string; descript
   </section>
 }
 
-export function CompanyWorkspace() {
+/** `part` shows one area of the company settings (Configurações splits them into short sections); none shows all. */
+export function CompanyWorkspace({ part }: { part?: "segment" | "knowledge" | "routine" } = {}) {
+  const show = (name: "segment" | "knowledge" | "routine") => !part || part === name
   const [profile, setProfile] = useState<SalesProfile | null>(null)
   const [presets, setPresets] = useState<Preset[]>([])
   const [items, setItems] = useState<KnowledgeItem[]>([])
@@ -81,7 +83,7 @@ export function CompanyWorkspace() {
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     {notice ? <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-300">{notice}</p> : null}
 
-    <Section id="segment" title="Seu segmento" description="Escolha o seu ramo e a Kiara já começa sabendo o básico.">
+    {show("segment") ? <Section id="segment" title="Seu segmento" description="Escolha o seu ramo e a Kiara já começa sabendo o básico.">
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{presets.map((preset) => <button key={preset.id} type="button" disabled={busy === "preset"}
         onClick={() => void act("preset", async () => { const result = await growth<{ searches: string[] }>(`sales/presets/${preset.id}`, { method: "POST" }); setSearches(Array.isArray(result?.searches) ? result.searches : []) }, `Segmento “${preset.label}” aplicado.`)}
         className={cn("rounded-xl border p-3 text-left transition-colors hover:border-primary/50", profile?.segment === preset.id && "border-primary/60 bg-primary/10")}>
@@ -89,9 +91,9 @@ export function CompanyWorkspace() {
         <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{preset.offer}</span>
       </button>)}</div>
       {searches.length ? <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Buscas sugeridas:</span>{searches.map((query) => <Link key={query} href={`/app/hunter?${new URLSearchParams({ q: query })}`} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs hover:border-primary/50"><Search className="size-3" aria-hidden="true" />{query}</Link>)}</div> : null}
-    </Section>
+    </Section> : null}
 
-    <Section id="knowledge" title="O que a Kiara sabe" description="Preços, serviços, perguntas frequentes ou o seu site.">
+    {show("knowledge") ? <Section id="knowledge" title="O que a Kiara sabe" description="Preços, serviços, perguntas frequentes ou o seu site.">
       {percent >= 50 ? <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-1.5 w-40 overflow-hidden rounded-full bg-muted"><span className="block h-full bg-primary" style={{ width: `${percent}%` }} /></span>{percent}% do espaço usado</div> : null}
       <div className="rounded-xl border p-3">
         <div role="tablist" aria-label="Como adicionar" className="mb-3 inline-flex rounded-full border p-0.5">{(["text", "file", "site"] as const).map((kind) => <button key={kind} type="button" role="tab" aria-selected={mode === kind} onClick={() => setMode(kind)} className={cn("rounded-full px-3 py-1 text-xs", mode === kind ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>{kind === "text" ? "Escrever" : kind === "file" ? "Arquivo" : "Site"}</button>)}</div>
@@ -114,11 +116,11 @@ export function CompanyWorkspace() {
         <button type="button" aria-label={`Excluir ${item.title}`} className="-m-1.5 shrink-0 p-1.5 text-muted-foreground hover:text-destructive" onClick={() => void act(item.id, () => growth(`knowledge/${item.id}`, { method: "DELETE" }), "Excluído.")}><Trash2 className="size-4" /></button>
       </li> })}</ul> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><BookOpen className="size-4" aria-hidden="true" />Vazio. Comece pelas perguntas que seus clientes mais fazem.</p>}
       {viewing ? <div className="rounded-xl border bg-muted/30 p-3"><div className="mb-2 flex items-center"><p className="flex-1 text-sm font-medium">{viewing.title}</p><button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setViewing(null)}>Fechar</button></div><pre className="max-h-72 overflow-auto whitespace-pre-wrap text-xs leading-5">{viewing.content}</pre></div> : null}
-    </Section>
+    </Section> : null}
 
-    <MemoryPanel />
+    {show("knowledge") ? <MemoryPanel /> : null}
 
-    {profile ? <Section id="routine" title="Todo dia" description="O que a Kiara faz sozinha.">
+    {profile && show("routine") ? <Section id="routine" title="Todo dia" description="O que a Kiara faz sozinha.">
       <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget)
         void saveProfile({ daily_summary: data.get("daily_summary") === "on", owner_whatsapp: String(data.get("owner_whatsapp") || "").replace(/\D/g, ""), daily_summary_hour: Number(data.get("hour") || 8),
           answer_anytime: data.get("answer_anytime") === "on", average_deal_cents: profile.average_deal_cents ?? 0 }, "Rotina salva.") }}>

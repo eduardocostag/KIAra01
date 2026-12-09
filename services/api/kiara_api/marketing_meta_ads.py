@@ -1,7 +1,9 @@
-"""KIARA Marketing: Meta ads that become WhatsApp conversations.
+"""KIARA Marketing: Meta ads that boost the posts that worked, toward the goal the owner picks (GOALS).
 
-Kiara looks at the posts that already worked (marketing_insights.py) and suggests boosting them with a "Send message"
-ad that opens the company's WhatsApp, shown only to people near the business. The owner sees the post, why it was
+Kiara looks at the posts that already worked (marketing_insights.py) and suggests boosting them, shown only to people
+near the business. The goal decides where people go: a WhatsApp conversation, an Instagram Direct conversation, the
+company's site, or simply reaching more people nearby. The WhatsApp ad is described below; the others change the
+objective, the destination and the button (GOALS). The owner sees the post, why it was
 picked, the daily budget, the days and the most it will cost, and approves with one tap. Only then Kiara creates, in the
 owner's own ad account and with the owner's own Meta connection (Kiara holds no Meta app and never touches money: Meta
 charges the owner's card): campaign (OUTCOME_ENGAGEMENT), ad set (destination WHATSAPP, optimization CONVERSATIONS,
@@ -24,8 +26,9 @@ import logging
 import re
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Callable
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -48,7 +51,21 @@ WHATSAPP_LINK = "https://api.whatsapp.com/send"
 CONVERSATION_ACTIONS = ("onsite_conversion.messaging_conversation_started_7d", "onsite_conversion.total_messaging_connection")
 ADS_PERMISSIONS = ("ads_management", "ads_read", "pages_manage_ads")
 LEADS_PERMISSION = "leads_retrieval"
-DEFAULTS = {"radius_km": 5.0, "daily_budget_cents": 2000, "days": 7, "max_cost_per_conversation_cents": 1500}
+DEFAULTS = {"radius_km": 5.0, "daily_budget_cents": 2000, "days": 7, "max_cost_per_conversation_cents": 1500, "goal": "whatsapp"}
+# Each goal: campaign objective, ad set optimization and destination, the button, and what counts as a result.
+GOALS: dict[str, dict[str, Any]] = {
+    "whatsapp": {"objective": "OUTCOME_ENGAGEMENT", "optimization": "CONVERSATIONS", "destination": "WHATSAPP",
+                 "button": {"type": "WHATSAPP_MESSAGE", "value": {"link": WHATSAPP_LINK, "app_destination": "WHATSAPP"}},
+                 "result": "conversations", "none": "sem nenhuma conversa no WhatsApp", "each": "conversa"},
+    "instagram_direct": {"objective": "OUTCOME_ENGAGEMENT", "optimization": "CONVERSATIONS", "destination": "INSTAGRAM_DIRECT",
+                         "button": {"type": "INSTAGRAM_MESSAGE", "value": {"app_destination": "INSTAGRAM_DIRECT"}},
+                         "result": "conversations", "none": "sem nenhuma conversa no Direct", "each": "conversa"},
+    "website": {"objective": "OUTCOME_TRAFFIC", "optimization": "LINK_CLICKS", "destination": "WEBSITE",
+                "button": {"type": "LEARN_MORE"}, "result": "clicks", "none": "sem nenhuma visita ao site", "each": "visita ao site"},
+    "reach": {"objective": "OUTCOME_AWARENESS", "optimization": "REACH", "destination": None, "button": None,
+              "result": "reach", "none": "", "each": ""},
+}
+Goal = Literal["whatsapp", "instagram_direct", "website", "reach"]
 MAX_DAILY_BUDGET_CENTS = 50_000  # R$ 500 a day: a bigger push is set up in Meta's own Ads Manager
 SUGGESTIONS = 3
 LEAD_LOOKBACK = timedelta(days=3)
@@ -92,15 +109,22 @@ def conversations_from(actions: Any) -> int:
     return next((found[name] for name in CONVERSATION_ACTIONS if name in found), 0)
 
 
-def should_pause(spend_cents: int, conversations: int, limit_cents: int) -> str:
-    """Why an ad must stop now ("" to keep it). Judged only after it spent twice the limit: before that it is luck."""
-    if limit_cents <= 0 or spend_cents < 2 * limit_cents:
+def results_of(goal: str, numbers: dict[str, Any]) -> int:
+    """What the goal counts as a result: conversations, site visits or people reached."""
+    return int(numbers.get(GOALS.get(goal, GOALS["whatsapp"])["result"]) or 0)
+
+
+def should_pause(spend_cents: int, results: int, limit_cents: int, goal: str = "whatsapp") -> str:
+    """Why an ad must stop now ("" to keep it). Judged only after it spent twice the limit: before that it is luck.
+    Reach ads have no cost per result to watch: they run their days."""
+    spec = GOALS.get(goal, GOALS["whatsapp"])
+    if not spec["each"] or limit_cents <= 0 or spend_cents < 2 * limit_cents:
         return ""
-    if conversations == 0:
-        return f"Gastou {money(spend_cents)} sem nenhuma conversa no WhatsApp."
-    cost = spend_cents // conversations
+    if results == 0:
+        return f"Gastou {money(spend_cents)} {spec['none']}."
+    cost = spend_cents // results
     if cost > limit_cents:
-        return f"Cada conversa saiu por {money(cost)}, acima do seu limite de {money(limit_cents)}."
+        return f"Cada {spec['each']} saiu por {money(cost)}, acima do seu limite de {money(limit_cents)}."
     return ""
 
 
@@ -122,8 +146,8 @@ def lead_contact(field_data: Any) -> dict[str, str]:
 
 def boost(meta: MetaClient, *, ad_account: str, page_id: str, ig_user_id: str, ig_media_id: str, title: str,
           daily_budget_cents: int, days: int, latitude: float, longitude: float, radius_km: float,
-          now: datetime) -> dict[str, str]:
-    """Create the WhatsApp ad for one Instagram post. Everything is created paused and switched on at the end, so a
+          now: datetime, goal: str = "whatsapp", website: str = "") -> dict[str, str]:
+    """Create the ad for one Instagram post, toward its goal (GOALS). Everything is created paused and switched on at the end, so a
     failure half-way leaves nothing spending. Returns the ids. Raises AdsError."""
     account = f"act_{ad_account}"
     created: dict[str, str] = {}
@@ -137,15 +161,25 @@ def boost(meta: MetaClient, *, ad_account: str, page_id: str, ig_user_id: str, i
             raise AdsError("A Meta não confirmou a criação do anúncio.")
         return identifier
 
+    spec = GOALS[goal]
+    button = dict(spec["button"]) if spec["button"] else None
+    if goal == "website":
+        if not website:
+            raise AdsError("Informe o site da empresa em Anúncios → Configurar.")
+        button["value"] = {"link": website}
+    adset_goal: dict[str, Any] = {"optimization_goal": spec["optimization"]}
+    if spec["destination"]:
+        adset_goal["destination_type"] = spec["destination"]
+    if spec["result"] == "conversations":
+        adset_goal["promoted_object"] = {"page_id": page_id}
     name = f"Kiara · {title}"[:100]
     try:
         created["campaign_id"] = post(f"{account}/campaigns", {
-            "name": name, "objective": "OUTCOME_ENGAGEMENT", "status": "PAUSED", "special_ad_categories": [],
+            "name": name, "objective": spec["objective"], "status": "PAUSED", "special_ad_categories": [],
             "buying_type": "AUCTION"})
         created["adset_id"] = post(f"{account}/adsets", {
             "name": name, "campaign_id": created["campaign_id"], "daily_budget": int(daily_budget_cents),
-            "billing_event": "IMPRESSIONS", "optimization_goal": "CONVERSATIONS", "destination_type": "WHATSAPP",
-            "bid_strategy": "LOWEST_COST_WITHOUT_CAP", "promoted_object": {"page_id": page_id},
+            "billing_event": "IMPRESSIONS", **adset_goal, "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
             "targeting": {"geo_locations": {"custom_locations": [{"latitude": round(latitude, 6), "longitude": round(longitude, 6),
                                                                   "radius": radius_km, "distance_unit": "kilometer"}]},
                           "age_min": 18},
@@ -153,7 +187,7 @@ def boost(meta: MetaClient, *, ad_account: str, page_id: str, ig_user_id: str, i
             "end_time": (now + timedelta(days=days)).isoformat(timespec="seconds"), "status": "PAUSED"})
         created["creative_id"] = post(f"{account}/adcreatives", {
             "name": name, "object_id": page_id, "instagram_user_id": ig_user_id, "source_instagram_media_id": ig_media_id,
-            "call_to_action": {"type": "WHATSAPP_MESSAGE", "value": {"link": WHATSAPP_LINK, "app_destination": "WHATSAPP"}}})
+            **({"call_to_action": button} if button else {})})
         created["ad_id"] = post(f"{account}/ads", {
             "name": name, "adset_id": created["adset_id"], "creative": {"creative_id": created["creative_id"]}, "status": "ACTIVE"})
         for key in ("adset_id", "campaign_id"):  # an update answers {"success": true}, not an id
@@ -176,7 +210,7 @@ def ad_numbers(meta: MetaClient, ad_id: str) -> dict[str, Any]:
     try:
         info = meta.call("GET", ad_id, params={"fields": "effective_status,ad_review_feedback"})
         payload = meta.call("GET", f"{ad_id}/insights", params={
-            "fields": "spend,impressions,reach,clicks,actions", "date_preset": "maximum"})
+            "fields": "spend,impressions,reach,clicks,inline_link_clicks,actions", "date_preset": "maximum"})
     except PublishError as error:
         raise _ads_error(error) from None
     row = next(iter(payload.get("data") or []), {}) or {}
@@ -184,7 +218,7 @@ def ad_numbers(meta: MetaClient, ad_id: str) -> dict[str, Any]:
     reasons = "; ".join(str(value) for value in (feedback.get("global") or {}).values())[:500] if feedback else ""
     return {"effective_status": str(info.get("effective_status") or ""), "rejection": reasons,
             "spend_cents": _cents(row.get("spend")), "impressions": _int(row.get("impressions")), "reach": _int(row.get("reach")),
-            "clicks": _int(row.get("clicks")), "conversations": conversations_from(row.get("actions"))}
+            "clicks": _int(row.get("inline_link_clicks", row.get("clicks"))), "conversations": conversations_from(row.get("actions"))}
 
 
 STATUS_FROM_META = {"ACTIVE": "active", "PAUSED": "paused", "CAMPAIGN_PAUSED": "paused", "ADSET_PAUSED": "paused",
@@ -200,6 +234,8 @@ class SettingsInput(BaseModel):
     daily_budget_cents: int = Field(default=DEFAULTS["daily_budget_cents"], ge=100, le=MAX_DAILY_BUDGET_CENTS)
     days: int = Field(default=DEFAULTS["days"], ge=1, le=30)
     max_cost_per_conversation_cents: int = Field(default=DEFAULTS["max_cost_per_conversation_cents"], ge=100, le=100_000)
+    goal: Goal = "whatsapp"
+    website: str = Field(default="", max_length=500)
 
 
 class ApproveInput(BaseModel):
@@ -207,6 +243,21 @@ class ApproveInput(BaseModel):
     daily_budget_cents: int = Field(ge=100, le=MAX_DAILY_BUDGET_CENTS)
     days: int = Field(ge=1, le=30)
     radius_km: float = Field(ge=1, le=80)
+    goal: Goal | None = None
+
+
+def site_link(value: str) -> str:
+    """The company's site as an https link, or "" when it is not a public address."""
+    text = (value or "").strip()
+    if not text:
+        return ""
+    if not re.match(r"^https?://", text, re.IGNORECASE):
+        text = "https://" + text
+    parts = urllib.parse.urlsplit(text)
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("http", "https") or "." not in host or parts.username or parts.password or host in ("localhost",):
+        return ""
+    return urllib.parse.urlunsplit(("https", parts.netloc.lower(), parts.path, parts.query, ""))[:500]
 
 
 Geocode = Callable[[str], tuple[float, float] | None]
@@ -293,9 +344,11 @@ class MetaAdsService:
             "ad_account": {"id": client["meta_ad_account_id"], "name": client["meta_ad_account_name"]} if client["meta_ad_account_id"] else None,
             "ad_accounts": accounts,
             "settings": {key: settings.get(key) for key in ("radius_km", "daily_budget_cents", "days", "max_cost_per_conversation_cents",
-                                                             "address", "latitude", "longitude")},
+                                                             "address", "latitude", "longitude", "goal", "website")},
             "totals": {"spend_cents": spend, "conversations": conversations,
                        "cost_per_conversation_cents": spend // conversations if conversations else None,
+                       "clicks": sum(ad["clicks"] for ad in live if ad["goal"] == "website"),
+                       "reach": sum(ad["reach"] for ad in live),
                        "leads": sum(ad["leads"] for ad in live), "sales": sum(ad["sales"] for ad in live)},
             "ads": ads,
         }
@@ -333,8 +386,13 @@ class MetaAdsService:
                 raise ApiError(422, "currency_not_supported", "Por enquanto a Kiara cria anúncios só em contas em reais (BRL).")
             account_name = str(info.get("name") or "")[:200]
         settings = dict(client.get("ads_settings") or {})
+        website = site_link(body.website)
+        if body.website.strip() and not website:
+            raise ApiError(422, "website_invalid", "Esse site não parece um endereço válido. Ex.: www.suaempresa.com.br")
+        if body.goal == "website" and not website:
+            raise ApiError(422, "website_required", "Para levar pessoas ao site, informe o endereço do site.")
         settings.update(radius_km=body.radius_km, daily_budget_cents=body.daily_budget_cents, days=body.days,
-                        max_cost_per_conversation_cents=body.max_cost_per_conversation_cents)
+                        max_cost_per_conversation_cents=body.max_cost_per_conversation_cents, goal=body.goal, website=website)
         address = body.address.strip()
         if address and address != settings.get("address"):
             point = await asyncio.to_thread(self._geocode, address)
@@ -394,6 +452,7 @@ class MetaAdsService:
         average = sum(post["engagement"] for post in posts) / len(posts)
         ranked = sorted(posts, key=lambda post: (post["engagement"], post["interactions"]), reverse=True)[:SUGGESTIONS - waiting]
         settings = client["settings"]
+        goal = settings.get("goal") if settings.get("goal") in GOALS else "whatsapp"
         created = []
         async with self._postgres._transaction(organization_id) as connection:
             for post in ranked:
@@ -403,13 +462,13 @@ class MetaAdsService:
                           "responder quando o post aparece para mais gente perto de você.")
                 row = await (await connection.execute(
                     """INSERT INTO marketing_meta_ads(organization_id,client_id,deliverable_id,status,title,reason,ig_media_id,
-                         daily_budget_cents,days,radius_km) VALUES (%s,%s,%s,'suggested',%s,%s,%s,%s,%s,%s) RETURNING id""",
+                         daily_budget_cents,days,radius_km,goal) VALUES (%s,%s,%s,'suggested',%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                     (org, client_id, UUID(post["id"]), post["title"][:300], reason[:1000], post["ig_media_id"],
-                     settings["daily_budget_cents"], settings["days"], settings["radius_km"]))).fetchone()
+                     settings["daily_budget_cents"], settings["days"], settings["radius_km"], goal))).fetchone()
                 created.append(str(row["id"]))
         if created:
             await self._notify(organization_id, "A Kiara sugere um anúncio",
-                               f"\"{ranked[0]['title']}\" foi bem: impulsionar para trazer conversas no WhatsApp?", f"ads-{created[0]}")
+                               f"\"{ranked[0]['title']}\" foi bem: impulsionar para mais gente perto de você?", f"ads-{created[0]}")
         return created
 
     # ---------------------------------------------------------- owner actions
@@ -429,9 +488,11 @@ class MetaAdsService:
             if ad["status"] not in ("suggested", "failed"):
                 raise ApiError(409, "ad_not_pending", "Esse anúncio já foi aprovado.")
             await connection.execute(
-                """UPDATE marketing_meta_ads SET status='creating',daily_budget_cents=%s,days=%s,radius_km=%s,error='',
+                """UPDATE marketing_meta_ads SET status='creating',daily_budget_cents=%s,days=%s,radius_km=%s,goal=%s,error='',
                      approved_by=%s,approved_at=now(),updated_at=now() WHERE organization_id=%s AND id=%s""",
-                (body.daily_budget_cents, body.days, body.radius_km, _uuid("user", context.user_id) if context.user_id else None, org, ad_id))
+                (body.daily_budget_cents, body.days, body.radius_km, body.goal or ad.get("goal") or "whatsapp",
+                 _uuid("user", context.user_id) if context.user_id else None, org, ad_id))
+        goal = body.goal or ad.get("goal") or "whatsapp"
         client = await self._client(organization_id, ad["client_id"])
         settings = client["settings"]
         meta = await self._meta(organization_id)
@@ -439,7 +500,8 @@ class MetaAdsService:
                    else "Escolha a conta de anúncios em Anúncios → Configurar." if not client["meta_ad_account_id"]
                    else "Ligue a Página do Facebook e o Instagram da marca primeiro." if not (client["fb_page_id"] and client["ig_user_id"])
                    else "Informe o endereço da empresa em Anúncios → Configurar (o anúncio aparece para quem está perto)."
-                   if settings.get("latitude") is None else "Esse post não está no Instagram." if not ad["ig_media_id"] else "")
+                   if settings.get("latitude") is None else "Esse post não está no Instagram." if not ad["ig_media_id"]
+                   else "Informe o site da empresa em Anúncios → Configurar." if goal == "website" and not settings.get("website") else "")
         ids: dict[str, str] = {}
         if not problem:
             now = self._now()
@@ -447,7 +509,8 @@ class MetaAdsService:
                 ids = await asyncio.to_thread(
                     boost, meta, ad_account=client["meta_ad_account_id"], page_id=client["fb_page_id"], ig_user_id=client["ig_user_id"],
                     ig_media_id=ad["ig_media_id"], title=ad["title"], daily_budget_cents=body.daily_budget_cents, days=body.days,
-                    latitude=float(settings["latitude"]), longitude=float(settings["longitude"]), radius_km=body.radius_km, now=now)
+                    latitude=float(settings["latitude"]), longitude=float(settings["longitude"]), radius_km=body.radius_km, now=now,
+                    goal=goal, website=str(settings.get("website") or ""))
             except AdsError as error:
                 problem = str(error)
         async with self._postgres._transaction(organization_id) as connection:
@@ -525,7 +588,8 @@ class MetaAdsService:
                 error = ("A Meta reprovou o anúncio" + (f": {numbers['rejection']}" if numbers["rejection"] else ".")
                          + " Ajuste o post ou escolha outro.")[:1000]
             elif status == "active":
-                why = should_pause(numbers["spend_cents"], numbers["conversations"], limit)
+                goal = ad.get("goal") or "whatsapp"
+                why = should_pause(numbers["spend_cents"], results_of(goal, numbers), limit, goal)
                 if why:
                     try:
                         await asyncio.to_thread(meta.call, "POST", ad["ad_id"], body={"status": "PAUSED"})
@@ -629,7 +693,10 @@ def ad_row(row: dict[str, Any]) -> dict[str, Any]:
     media = [item for item in (row.get("media") or []) if isinstance(item, dict) and item.get("url")]
     conversations = int(row.get("conversations") or 0)
     spend = int(row.get("spend_cents") or 0)
-    return {"id": str(row["id"]), "status": row["status"], "title": row["title"], "reason": row["reason"],
+    goal = row.get("goal") or "whatsapp"
+    results = results_of(goal, {"conversations": conversations, "clicks": int(row.get("clicks") or 0), "reach": int(row.get("reach") or 0)})
+    return {"id": str(row["id"]), "status": row["status"], "title": row["title"], "reason": row["reason"], "goal": goal,
+            "results": results, "cost_per_result_cents": spend // results if results and goal != "reach" else None,
             "preview": media[0]["url"] if media else "", "preview_kind": (media[0].get("type") or "image") if media else "",
             "daily_budget_cents": row["daily_budget_cents"], "days": row["days"], "radius_km": float(row["radius_km"]),
             "spend_cents": spend, "impressions": int(row.get("impressions") or 0), "reach": int(row.get("reach") or 0),

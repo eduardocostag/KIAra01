@@ -3,10 +3,10 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import type { User } from "@supabase/supabase-js"
-import { CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, Save, ShieldCheck, Trash2, UserRound } from "lucide-react"
+import { BookOpen, CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, MessageCircle, Save, ShieldCheck, Sun, Trash2, UserRound } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,12 +17,15 @@ import { createClient } from "@/lib/supabase/browser"
 import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
 import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
 
-type Section = "company" | "account" | "data"
+type Section = "company" | "knowledge" | "service" | "routine" | "account" | "data"
 const sections = {
-  company: { label: "Minha empresa", description: "Negócio, nicho e preços", icon: Store },
-  account: { label: "Minha conta", description: "Perfil, senha e app no celular", icon: UserRound },
-  data: { label: "Dados", description: "Reiniciar dados de Leads", icon: Database },
-} satisfies Record<Section, { label: string; description: string; icon: typeof Store }>
+  company: { label: "Minha empresa", icon: Store },
+  knowledge: { label: "O que a Kiara sabe", icon: BookOpen },
+  service: { label: "Atendimento", icon: MessageCircle },
+  routine: { label: "Rotina", icon: Sun },
+  account: { label: "Minha conta", icon: UserRound },
+  data: { label: "Dados", icon: Database },
+} satisfies Record<Section, { label: string; icon: typeof Store }>
 
 type ResetResponse = {
   status: "reset"
@@ -160,42 +163,45 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
 
   return <div className="space-y-5">
     {message ? <Alert variant={message.ok ? "default" : "destructive"} className={message.ok ? "border-emerald-500/20 bg-emerald-500/5" : undefined}>{message.ok ? <CheckCircle2 /> : <ShieldCheck />}<AlertTitle>{message.title || (message.ok ? "Configurações atualizadas" : "Não foi possível salvar")}</AlertTitle><AlertDescription>{message.text}</AlertDescription></Alert> : null}
-    <Tabs value={section} onValueChange={(value) => { const next = value as Section; if (next === "account" && user) { setAccountFirstName(typeof user.user_metadata?.first_name === "string" ? user.user_metadata.first_name : ""); setAccountLastName(typeof user.user_metadata?.last_name === "string" ? user.user_metadata.last_name : ""); setAccountMessage(null) } setSection(next); setMessage(null) }} orientation="vertical" className="grid items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
-      <aside className="lg:sticky lg:top-7"><Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5"><CardTitle className="text-sm">Áreas de configuração</CardTitle><CardDescription className="text-xs leading-5">Escolha uma seção para editar.</CardDescription></CardHeader><CardContent className="p-2">
-        <TabsList className="grid h-auto w-full gap-1 bg-transparent p-0">{(Object.entries(sections) as [Section, typeof sections[Section]][]).map(([value, item]) => { const Icon = item.icon; return <TabsTrigger key={value} value={value} className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-3.5 text-left data-active:bg-primary/12 data-active:text-foreground"><span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-primary"><Icon className="size-4" /></span><span className="min-w-0"><strong className="block text-sm font-semibold">{item.label}</strong><small className="mt-0.5 block truncate text-[11px] font-normal text-muted-foreground">{item.description}</small></span></TabsTrigger> })}</TabsList>
-      </CardContent></Card></aside>
+    <Tabs value={section} onValueChange={(value) => { const next = value as Section; if (next === "account" && user) { setAccountFirstName(typeof user.user_metadata?.first_name === "string" ? user.user_metadata.first_name : ""); setAccountLastName(typeof user.user_metadata?.last_name === "string" ? user.user_metadata.last_name : ""); setAccountMessage(null) } setSection(next); setMessage(null) }} orientation="vertical" className="grid items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)]">
+      <aside className="lg:sticky lg:top-7">
+        <TabsList className="flex h-auto w-full gap-1 overflow-x-auto bg-transparent p-0 lg:grid">{(Object.entries(sections) as [Section, typeof sections[Section]][]).filter(([value]) => value !== "service" || hasWhatsApp).map(([value, item]) => { const Icon = item.icon; return <TabsTrigger key={value} value={value} className="h-10 shrink-0 justify-start gap-2.5 rounded-lg px-3 text-left text-sm data-active:bg-primary/12 data-active:text-foreground lg:w-full"><Icon className="size-4 text-primary" />{item.label}</TabsTrigger> })}</TabsList>
+      </aside>
 
       <div className="min-w-0 space-y-4">
-        <TabsContent value="company"><div className="space-y-6">
-          <Card data-tour="company-identity" className="gap-0 py-0"><CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <TabsContent value="company"><div className="space-y-5">
+          <Card data-tour="company-identity" className="gap-0 py-0"><CardContent className="grid gap-3 p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div className="grid gap-1.5"><Label htmlFor="business-name">Nome da empresa</Label><Input id="business-name" value={profile.business_name} onChange={(e) => setProfile({ ...profile, business_name: e.target.value })} maxLength={160} placeholder="Ex.: Clínica Sorriso" /></div>
             <div className="grid gap-1.5"><Label htmlFor="sender-name">Quem assina as mensagens</Label><Input id="sender-name" value={profile.sender_name} onChange={(e) => setProfile({ ...profile, sender_name: e.target.value })} maxLength={160} placeholder="Ex.: Ana" /></div>
             <Button type="button" onClick={() => void save()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar</Button>
           </CardContent></Card>
-          <CompanyWorkspace />
-          {hasWhatsApp ? <section className="space-y-3"><h2 className="text-lg font-semibold">Atendimento no WhatsApp</h2><ServiceSetupWorkspace isAdmin={fullAccess} /></section> : null}
+          <CompanyWorkspace part="segment" />
         </div></TabsContent>
+
+        <TabsContent value="knowledge"><CompanyWorkspace part="knowledge" /></TabsContent>
+        {hasWhatsApp ? <TabsContent value="service"><ServiceSetupWorkspace isAdmin={fullAccess} /></TabsContent> : null}
+        <TabsContent value="routine"><CompanyWorkspace part="routine" /></TabsContent>
 
         <TabsContent value="account"><div className="space-y-4">
           <InstallAppCard />
           {accountMessage ? <Alert variant={accountMessage.ok ? "default" : "destructive"} className={accountMessage.ok ? "border-emerald-500/20 bg-emerald-500/5" : undefined}>{accountMessage.ok ? <CheckCircle2 /> : <ShieldCheck />}<AlertTitle>{accountMessage.ok ? "Conta atualizada" : "Não foi possível atualizar a conta"}</AlertTitle><AlertDescription>{accountMessage.text}</AlertDescription></Alert> : null}
-          <Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5 sm:p-6"><CardTitle>Perfil do usuário</CardTitle><CardDescription>Dados pessoais vinculados à sua conta de acesso.</CardDescription></CardHeader><CardContent className="grid gap-5 p-5 sm:p-6 md:grid-cols-2">
+          <Card className="gap-0 overflow-hidden py-0"><CardHeader className="p-5 pb-0"><CardTitle>Perfil</CardTitle></CardHeader><CardContent className="grid gap-4 p-5 md:grid-cols-2">
             <Field id="account-first-name" label="Nome" help="Como você será identificado na Kiara."><Input id="account-first-name" value={resolvedFirstName} onChange={(event) => setAccountFirstName(event.target.value)} disabled={!userLoaded || !user || accountBusy !== null} maxLength={100} autoComplete="given-name" /></Field>
             <Field id="account-last-name" label="Sobrenome" help="Complemento do seu nome de usuário."><Input id="account-last-name" value={resolvedLastName} onChange={(event) => setAccountLastName(event.target.value)} disabled={!userLoaded || !user || accountBusy !== null} maxLength={100} autoComplete="family-name" /></Field>
             <Field id="account-email" label="E-mail" help="Endereço usado para entrar na sua conta." wide><div className="relative"><Mail className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input id="account-email" value={user?.email ?? ""} readOnly className="pl-10 text-muted-foreground" /></div></Field>
             <div className="flex justify-end md:col-span-2"><Button type="button" onClick={() => void saveAccountProfile()} disabled={!userLoaded || !user || accountBusy !== null || !resolvedFirstName.trim()}>{accountBusy === "profile" ? <LoaderCircle className="animate-spin" /> : <Save />}Salvar perfil</Button></div>
           </CardContent></Card>
 
-          <Card className="gap-0 overflow-hidden py-0"><CardHeader className="border-b p-5 sm:p-6"><CardTitle>Senha</CardTitle><CardDescription>Defina uma nova senha para sua conta.</CardDescription></CardHeader><CardContent className="grid gap-5 p-5 sm:p-6 md:grid-cols-2">
+          <Card className="gap-0 overflow-hidden py-0"><CardHeader className="p-5 pb-0"><CardTitle>Senha</CardTitle></CardHeader><CardContent className="grid gap-4 p-5 md:grid-cols-2">
             <Field id="new-password" label="Nova senha" help="Use pelo menos 8 caracteres."><Input id="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={accountBusy !== null} autoComplete="new-password" minLength={8} /></Field>
             <Field id="confirm-password" label="Confirmar senha" help="Digite novamente a nova senha."><Input id="confirm-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={accountBusy !== null} autoComplete="new-password" minLength={8} /></Field>
             <div className="flex justify-end md:col-span-2"><Button type="button" variant="outline" onClick={() => void changePassword()} disabled={!user || accountBusy !== null || !newPassword || !confirmPassword}>{accountBusy === "password" ? <LoaderCircle className="animate-spin" /> : <KeyRound />}Alterar senha</Button></div>
           </CardContent></Card>
 
-          <Card className="gap-0 overflow-hidden py-0"><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div><h3 className="font-semibold">Encerrar sessão</h3><p className="mt-1 text-sm text-muted-foreground">Saia com segurança desta conta neste dispositivo.</p></div><Button type="button" variant="outline" className="shrink-0" disabled={accountBusy !== null} onClick={() => void logout()}>{accountBusy === "logout" ? <LoaderCircle className="animate-spin" /> : <LogOut />}Fazer logoff</Button></CardContent></Card>
+          <Card className="gap-0 overflow-hidden py-0"><CardContent className="flex items-center justify-between gap-4 p-5"><h3 className="font-semibold">Sair desta conta</h3><Button type="button" variant="outline" className="shrink-0" disabled={accountBusy !== null} onClick={() => void logout()}>{accountBusy === "logout" ? <LoaderCircle className="animate-spin" /> : <LogOut />}Fazer logoff</Button></CardContent></Card>
         </div></TabsContent>
 
-        <TabsContent value="data"><Card className="gap-0 overflow-hidden border-destructive/25 py-0"><CardHeader className="border-b border-destructive/15 p-5 sm:p-6"><CardTitle>Reiniciar dados comerciais</CardTitle><CardDescription>Comece do zero sem apagar sua empresa ou integrações.</CardDescription></CardHeader><CardContent className="p-5 sm:p-6"><div className="flex flex-col gap-5 rounded-xl border border-destructive/20 bg-destructive/[.04] p-5 sm:flex-row sm:items-center sm:justify-between"><div className="max-w-2xl"><h3 className="font-semibold">Zerar dados de Leads</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">Remove todos os leads, etapas de acompanhamento, atividades, conversas e pesquisas deste workspace. Esta ação não pode ser desfeita.</p></div><Button type="button" variant="destructive" className="shrink-0" onClick={() => { setResetConfirmation(""); setResetOpen(true) }}><Trash2 />Zerar dados</Button></div></CardContent></Card></TabsContent>
+        <TabsContent value="data"><Card className="gap-0 overflow-hidden border-destructive/25 py-0"><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="max-w-xl"><h3 className="font-semibold">Zerar dados de Leads</h3><p className="mt-1 text-sm text-muted-foreground">Apaga leads, conversas e buscas. Sua empresa e integrações ficam. Não dá para desfazer.</p></div><Button type="button" variant="destructive" className="shrink-0" onClick={() => { setResetConfirmation(""); setResetOpen(true) }}><Trash2 />Zerar dados</Button></CardContent></Card></TabsContent>
 
       </div>
     </Tabs>
@@ -205,6 +211,7 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
   </div>
 }
 
+/** `help` stays as the field's accessible description; the screen shows only the label (minimal settings). */
 function Field({ id, label, help, wide, action, children }: { id: string; label: string; help: string; wide?: boolean; action?: ReactNode; children: ReactNode }) {
-  return <div className={`grid content-start gap-2 rounded-xl border bg-background/35 p-4 ${wide ? "md:col-span-2" : ""}`}><div className="flex items-start justify-between gap-3"><div><Label htmlFor={id} className="text-sm font-semibold">{label}</Label><p id={`${id}-help`} className="mt-1 text-xs leading-5 text-muted-foreground">{help}</p></div>{action}</div>{children}</div>
+  return <div className={`grid content-start gap-1.5 ${wide ? "md:col-span-2" : ""}`}><div className="flex items-center justify-between gap-3"><Label htmlFor={id}>{label}</Label>{action}</div><span id={`${id}-help`} className="sr-only">{help}</span>{children}</div>
 }

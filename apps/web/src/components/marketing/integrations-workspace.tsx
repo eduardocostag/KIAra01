@@ -2,26 +2,25 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { Bot, Camera, Check, Clapperboard, Copy, ExternalLink, LoaderCircle, Megaphone, Plug, Trash2, TriangleAlert } from "lucide-react"
+import { Camera, Check, Clapperboard, Copy, ExternalLink, LoaderCircle, Megaphone, Plug, Trash2, TriangleAlert } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { formatDateTime, type AdsStatus, type AiStatus, type MarketingData, type MetaCapability, type SocialStatus, type TikTokPrivacy, type TikTokStatus } from "@/lib/marketing"
+import { formatDateTime, type AdsStatus, type MarketingData, type MetaCapability, type SocialStatus, type TikTokPrivacy, type TikTokStatus } from "@/lib/marketing"
 import { marketingCall } from "@/components/marketing/reports-workspace"
 
 const errorText = (problem: unknown, fallback: string) => problem instanceof Error ? problem.message : fallback
 
-/** KIARA Marketing → Integrações: the agency connects its own Meta, Google Ads and (optional) Meta AI once. */
+/** KIARA Marketing → Integrações: the agency connects its own Meta, TikTok and Google Ads once. */
 export function IntegrationsWorkspace({ notice, admin = false }: { notice?: string; admin?: boolean }) {
   return <div className="mx-auto w-full max-w-4xl space-y-6">
-    <PageHeader eyebrow="KIARA Marketing" title="Integrações" description="Opcional. Sem elas, a Kiara avisa e você posta do celular." />
+    <PageHeader eyebrow="KIARA Marketing" title="Integrações" description="Opcional. Sem elas, você posta do celular." />
     {notice ? <p className="rounded-xl bg-emerald-400/10 p-3 text-sm text-emerald-100">{notice}</p> : null}
     <MetaCard />
     <TikTokCard />
     {admin ? <GoogleAdsCard /> : null}
-    {admin ? <MuseCard /> : null}
   </div>
 }
 
@@ -292,42 +291,3 @@ function GoogleAdsCard() {
   }
 }
 
-// ------------------------------------------------------------------ Meta AI (Muse)
-
-function MuseCard() {
-  const [status, setStatus] = useState<AiStatus | null>(null)
-  const [key, setKey] = useState("")
-  const [model, setModel] = useState("muse-spark-1.1")  // the Meta default; admins see it in the status only
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-
-  useEffect(() => { marketingCall<AiStatus>("/ai").then((body) => { setStatus(body); setModel(body.model) }).catch((problem) => setError(errorText(problem, "Não foi possível carregar."))) }, [])
-
-  async function connect(event: React.FormEvent) {
-    event.preventDefault()
-    setBusy(true); setError("")
-    try { setStatus(await marketingCall<AiStatus>("/ai/connect", { method: "POST", body: JSON.stringify({ api_key: key.trim(), model: model.trim() || "muse-spark-1.1" }) })); setKey("") }
-    catch (problem) { setError(errorText(problem, "Não foi possível conectar.")) } finally { setBusy(false) }
-  }
-  async function disconnect() {
-    setBusy(true); setError("")
-    try { setStatus(await marketingCall<AiStatus>("/ai/connect", { method: "DELETE" })) } catch (problem) { setError(errorText(problem, "Não foi possível desconectar.")) } finally { setBusy(false) }
-  }
-
-  return <Card icon={Bot} title="Meta AI (opcional)" subtitle="Textos escritos pela IA da Meta. Sem ela, a Kiara escreve." connected={status?.connected}>
-    {!status ? <LoaderCircle className="animate-spin text-muted-foreground" /> : status.connected ? <div className="space-y-3">
-      <p className="text-sm">Conectada{status.connected_at ? ` desde ${formatDateTime(status.connected_at)}` : ""}. Se ela falhar, a Kiara assume.</p>
-      <Button variant="ghost" className="text-destructive" onClick={() => void disconnect()} disabled={busy}><Trash2 />Voltar para a IA da Kiara</Button>
-    </div> : <Setup>
-      <Steps items={[
-        <>Crie a conta da empresa em <A href="https://dev.meta.ai">dev.meta.ai</A> (pago direto à Meta).</>,
-        <>Gere uma <b>chave de API</b> e cole abaixo.</>,
-      ]} />
-      <form onSubmit={connect} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-        <div className="space-y-1.5"><Label htmlFor="muse-key">Chave da Meta AI</Label><Input id="muse-key" value={key} onChange={(event) => setKey(event.target.value)} required minLength={10} autoComplete="off" /></div>
-        <Button type="submit" disabled={busy || key.trim().length < 10}>{busy ? <LoaderCircle className="animate-spin" /> : <Plug />}Conectar</Button>
-      </form>
-    </Setup>}
-    <Problem text={error} />
-  </Card>
-}

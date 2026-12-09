@@ -248,23 +248,31 @@ export type Insights = {
   lessons: string[]; measured_at: string | null; posts: PostMetrics[]
 }
 
-/** Click-to-WhatsApp ads (kiara_api/marketing_meta_ads.py): Kiara suggests, the owner approves; Kiara only ever pauses. */
+/** Meta ads (kiara_api/marketing_meta_ads.py): Kiara suggests, the owner approves and picks the goal; Kiara only ever pauses. */
+export type MetaAdGoal = "whatsapp" | "instagram_direct" | "website" | "reach"
+export const META_AD_GOALS: Record<MetaAdGoal, { label: string; short: string; result: string; each: string }> = {
+  whatsapp: { label: "Conversas no WhatsApp", short: "WhatsApp", result: "conversa(s)", each: "conversa" },
+  instagram_direct: { label: "Mensagens no Direct do Instagram", short: "Direct", result: "conversa(s)", each: "conversa" },
+  website: { label: "Visitas ao site", short: "Site", result: "visita(s) ao site", each: "visita" },
+  reach: { label: "Mais pessoas vendo o post", short: "Alcance", result: "pessoas alcançadas", each: "" },
+}
 export type MetaAdStatus = "suggested" | "creating" | "review" | "active" | "paused" | "finished" | "failed" | "dismissed"
 export type MetaAd = {
   id: string; status: MetaAdStatus; title: string; reason: string; preview: string; preview_kind: string
   daily_budget_cents: number; days: number; radius_km: number; spend_cents: number; impressions: number; reach: number; clicks: number
   conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number
+  goal: MetaAdGoal; results: number; cost_per_result_cents: number | null
   paused_reason: string; error: string; starts_at: string | null; ends_at: string | null; synced_at: string | null
 }
 export type MetaAdsSettings = {
   radius_km: number | null; daily_budget_cents: number | null; days: number | null; max_cost_per_conversation_cents: number | null
-  address: string | null; latitude: number | null; longitude: number | null
+  address: string | null; latitude: number | null; longitude: number | null; goal: MetaAdGoal | null; website: string | null
 }
 export type MetaAdsPanel = {
   meta_connected: boolean; problem: string; missing_permissions: string[]; page_linked: boolean; instagram_linked: boolean
   ad_account: { id: string; name: string } | null; ad_accounts: { id: string; name: string; currency: string; active: boolean }[]
   settings: MetaAdsSettings
-  totals: { spend_cents: number; conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number }
+  totals: { spend_cents: number; conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number; clicks?: number; reach?: number }
   ads: MetaAd[]
 }
 export const META_AD_STATUS: Record<MetaAdStatus, { label: string; tone: string }> = {

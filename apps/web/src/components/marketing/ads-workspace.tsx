@@ -2,13 +2,13 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
-import { CheckCircle2, LoaderCircle, MessageCircle, Pause, Play, RefreshCw, Settings2, Sparkles, Wallet, X, type LucideIcon } from "lucide-react"
+import { CheckCircle2, LoaderCircle, MessageCircle, MousePointerClick, Pause, Play, RefreshCw, Settings2, Sparkles, Wallet, X, type LucideIcon } from "lucide-react"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { formatMoney, META_AD_STATUS, parseMoney, type MarketingData, type MetaAd, type MetaAdsPanel } from "@/lib/marketing"
+import { formatMoney, META_AD_GOALS, META_AD_STATUS, parseMoney, type MarketingData, type MetaAd, type MetaAdGoal, type MetaAdsPanel } from "@/lib/marketing"
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/marketing${path}`, {
@@ -24,7 +24,7 @@ const PERMISSION_LABEL: Record<string, string> = {
   ads_management: "criar anúncios", ads_read: "ler resultados", pages_manage_ads: "anunciar pela Página", leads_retrieval: "receber leads dos formulários",
 }
 
-/** Anúncios: Kiara picks the posts that worked, the owner approves budget and days, people land on WhatsApp and become leads. */
+/** Anúncios: Kiara picks the posts that worked; the owner picks where people go (WhatsApp, Direct, site or just reach) and approves the budget. */
 export function AdsWorkspace() {
   const [clientId, setClientId] = useState("")
   const [panel, setPanel] = useState<MetaAdsPanel | null>(null)
@@ -66,8 +66,8 @@ export function AdsWorkspace() {
   </>
 
   return <div className="mx-auto w-full max-w-6xl space-y-6">
-    <PageHeader eyebrow="KIARA Marketing" title="Anúncios no WhatsApp"
-      description="A Kiara escolhe os posts que mais funcionaram e sugere anúncios. Você aprova o valor; quem clicar cai no seu WhatsApp e vira lead." actions={actions} />
+    <PageHeader eyebrow="KIARA Marketing" title="Anúncios"
+      description="A Kiara escolhe os posts que mais funcionaram e sugere anúncios. Você escolhe o objetivo e aprova o valor." actions={actions} />
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     {!panel ? (loading ? <div className="h-32 animate-pulse rounded-2xl border bg-muted/20" /> : null) : <>
       {!panel.meta_connected || !panel.page_linked || !panel.instagram_linked ? <Notice>
@@ -82,17 +82,17 @@ export function AdsWorkspace() {
       {ready ? <>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Metric icon={Wallet} label="Investido" value={formatMoney(panel.totals.spend_cents)} />
-          <Metric icon={MessageCircle} label="Conversas no WhatsApp" value={String(panel.totals.conversations)}
-            hint={panel.totals.cost_per_conversation_cents != null ? `${formatMoney(panel.totals.cost_per_conversation_cents)} por conversa` : undefined} />
-          <Metric icon={CheckCircle2} label="Leads dos anúncios" value={String(panel.totals.leads)} hint="no CRM, com a origem" />
-          <Metric icon={Sparkles} label="Vendas" value={String(panel.totals.sales)} hint="leads marcados como ganhos" />
+          <Metric icon={MessageCircle} label="Conversas" value={String(panel.totals.conversations)}
+            hint={panel.totals.cost_per_conversation_cents != null ? `${formatMoney(panel.totals.cost_per_conversation_cents)} por conversa` : "WhatsApp e Direct"} />
+          <Metric icon={MousePointerClick} label="Visitas ao site" value={String(panel.totals.clicks ?? 0)} />
+          <Metric icon={CheckCircle2} label="Leads dos anúncios" value={String(panel.totals.leads)} hint={`${panel.totals.sales} venda(s)`} />
         </div>
         <section className="space-y-3">
           <h2 className="text-sm font-semibold">Sugestões da Kiara</h2>
           {suggestions.length ? <div className="grid gap-3 lg:grid-cols-3">
-            {suggestions.map((ad) => <Suggestion key={ad.id} ad={ad} busy={busy} onApprove={(body) => act(`approve-${ad.id}`, `/meta-ads/${ad.id}/approve`, { body: JSON.stringify(body) })}
+            {suggestions.map((ad) => <Suggestion key={ad.id} ad={ad} busy={busy} hasSite={Boolean(panel.settings.website)} onApprove={(body) => act(`approve-${ad.id}`, `/meta-ads/${ad.id}/approve`, { body: JSON.stringify(body) })}
               onDismiss={() => act(`dismiss-${ad.id}`, `/meta-ads/${ad.id}/dismiss`)} />)}
-          </div> : <p className="text-sm text-muted-foreground">Nenhuma sugestão agora. A Kiara sugere quando um post se destaca; você recebe um aviso no celular.</p>}
+          </div> : <p className="text-sm text-muted-foreground">Nenhuma sugestão agora. A Kiara sugere quando um post se destaca.</p>}
         </section>
         {running.length ? <section className="space-y-3">
           <h2 className="text-sm font-semibold">Seus anúncios</h2>
@@ -122,7 +122,7 @@ function Settings({ panel, clientId, open, onSaved }: { panel: MetaAdsPanel; cli
   const [form, setForm] = useState({
     ad_account_id: panel.ad_account?.id || (panel.ad_accounts.length === 1 ? panel.ad_accounts[0].id : ""),
     address: s.address || "", radius_km: String(s.radius_km ?? 5), budget: reais(s.daily_budget_cents ?? 2000), days: String(s.days ?? 7),
-    limit: reais(s.max_cost_per_conversation_cents ?? 1500),
+    limit: reais(s.max_cost_per_conversation_cents ?? 1500), goal: (s.goal ?? "whatsapp") as MetaAdGoal, website: s.website || "",
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -138,6 +138,7 @@ function Settings({ panel, clientId, open, onSaved }: { panel: MetaAdsPanel; cli
       onSaved(await call<MetaAdsPanel>(`/clients/${clientId}/meta-ads/settings`, { method: "PUT", body: JSON.stringify({
         ad_account_id: form.ad_account_id, address: form.address.trim(), radius_km: Number(form.radius_km) || 5,
         daily_budget_cents: budget, days: Number(form.days) || 7, max_cost_per_conversation_cents: limit,
+        goal: form.goal, website: form.website.trim(),
       }) }))
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível salvar.") } finally { setBusy(false) }
   }
@@ -155,6 +156,11 @@ function Settings({ panel, clientId, open, onSaved }: { panel: MetaAdsPanel; cli
         </select>
         {!panel.ad_accounts.length ? <p className="text-xs text-muted-foreground">Nenhuma conta encontrada. Crie uma no Gerenciador de Anúncios da Meta, com moeda em reais.</p> : null}
       </div>
+      <div className="grid gap-1.5"><Label htmlFor="ad-goal">Objetivo padrão</Label>
+        <GoalSelect id="ad-goal" value={form.goal} onChange={(goal) => set("goal", goal)} />
+        <p className="text-xs text-muted-foreground">Para onde vai quem vê o anúncio. Dá para trocar em cada sugestão.</p></div>
+      <div className="grid gap-1.5"><Label htmlFor="ad-site">Site da empresa {form.goal === "website" ? "" : "(opcional)"}</Label>
+        <Input id="ad-site" value={form.website} onChange={(event) => set("website", event.target.value)} maxLength={500} placeholder="www.suaempresa.com.br" /></div>
       <div className="grid gap-1.5"><Label htmlFor="ad-address">Endereço do negócio</Label>
         <Input id="ad-address" value={form.address} onChange={(event) => set("address", event.target.value)} maxLength={300} placeholder="Rua, número, cidade" />
         <p className="text-xs text-muted-foreground">Os anúncios aparecem para quem está perto. Vazio: usa o endereço da Página.</p></div>
@@ -164,7 +170,7 @@ function Settings({ panel, clientId, open, onSaved }: { panel: MetaAdsPanel; cli
         <Input id="ad-budget" inputMode="decimal" value={form.budget} onChange={(event) => set("budget", event.target.value)} /></div>
       <div className="grid gap-1.5"><Label htmlFor="ad-days">Dias</Label>
         <Input id="ad-days" type="number" min={1} max={30} value={form.days} onChange={(event) => set("days", event.target.value)} /></div>
-      <div className="grid gap-1.5"><Label htmlFor="ad-limit">Pausar se a conversa passar de (R$)</Label>
+      <div className="grid gap-1.5"><Label htmlFor="ad-limit">Pausar se cada conversa ou visita passar de (R$)</Label>
         <Input id="ad-limit" inputMode="decimal" value={form.limit} onChange={(event) => set("limit", event.target.value)} />
         <p className="text-xs text-muted-foreground">A Kiara só pausa, nunca aumenta o valor sem você.</p></div>
       {error ? <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p> : null}
@@ -181,9 +187,18 @@ function Preview({ ad }: { ad: MetaAd }) {
     : <img src={ad.preview} alt="" className="aspect-square w-full rounded-xl object-cover" />
 }
 
-function Suggestion({ ad, busy, onApprove, onDismiss }: {
-  ad: MetaAd; busy: string; onApprove: (body: { daily_budget_cents: number; days: number; radius_km: number }) => void; onDismiss: () => void
+function GoalSelect({ id, value, onChange, hasSite = true }: { id: string; value: MetaAdGoal; onChange: (goal: MetaAdGoal) => void; hasSite?: boolean }) {
+  return <select id={id} value={value} onChange={(event) => onChange(event.target.value as MetaAdGoal)}
+    className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm dark:bg-input/30">
+    {(Object.entries(META_AD_GOALS) as [MetaAdGoal, (typeof META_AD_GOALS)[MetaAdGoal]][]).map(([key, goal]) =>
+      <option key={key} value={key} disabled={key === "website" && !hasSite}>{goal.label}{key === "website" && !hasSite ? " (informe o site em Configurar)" : ""}</option>)}
+  </select>
+}
+
+function Suggestion({ ad, busy, hasSite, onApprove, onDismiss }: {
+  ad: MetaAd; busy: string; hasSite: boolean; onApprove: (body: { daily_budget_cents: number; days: number; radius_km: number; goal: MetaAdGoal }) => void; onDismiss: () => void
 }) {
+  const [goal, setGoal] = useState<MetaAdGoal>(ad.goal ?? "whatsapp")
   const [budget, setBudget] = useState(reais(ad.daily_budget_cents))
   const [days, setDays] = useState(String(ad.days))
   const [confirm, setConfirm] = useState(false)
@@ -195,6 +210,8 @@ function Suggestion({ ad, busy, onApprove, onDismiss }: {
     <Preview ad={ad} />
     <div><h3 className="text-sm font-semibold">{ad.title}</h3><p className="text-xs text-muted-foreground">{ad.reason}</p></div>
     {ad.status === "failed" && ad.error ? <p className="text-xs text-red-300">{ad.error}</p> : null}
+    <div className="grid gap-1"><Label htmlFor={`g-${ad.id}`} className="text-xs">Objetivo</Label>
+      <GoalSelect id={`g-${ad.id}`} value={goal} hasSite={hasSite} onChange={(next) => { setConfirm(false); setGoal(next) }} /></div>
     <div className="grid grid-cols-2 gap-2">
       <div className="grid gap-1"><Label htmlFor={`b-${ad.id}`} className="text-xs">R$ por dia</Label>
         <Input id={`b-${ad.id}`} inputMode="decimal" value={budget} onChange={(event) => { setConfirm(false); setBudget(event.target.value) }} /></div>
@@ -205,7 +222,7 @@ function Suggestion({ ad, busy, onApprove, onDismiss }: {
     <div className="mt-auto flex gap-2">
       {confirm
         ? <Button size="sm" className="flex-1" disabled={working || cents < 100}
-          onClick={() => onApprove({ daily_budget_cents: cents, days: Number(days) || 1, radius_km: ad.radius_km })}>
+          onClick={() => onApprove({ daily_budget_cents: cents, days: Number(days) || 1, radius_km: ad.radius_km, goal })}>
           {working ? <LoaderCircle className="animate-spin" /> : <CheckCircle2 />}Confirmar {formatMoney(total)}</Button>
         : <Button size="sm" className="flex-1" disabled={working || cents < 100} onClick={() => setConfirm(true)}>Aprovar anúncio</Button>}
       <Button size="sm" variant="outline" onClick={onDismiss} disabled={working} aria-label="Descartar"><X /></Button>
@@ -215,14 +232,16 @@ function Suggestion({ ad, busy, onApprove, onDismiss }: {
 
 function RunningAd({ ad, busy, onToggle }: { ad: MetaAd; busy: string; onToggle: (resume: boolean) => void }) {
   const status = META_AD_STATUS[ad.status]
+  const goal = META_AD_GOALS[ad.goal ?? "whatsapp"]
   const canToggle = ad.status === "active" || ad.status === "paused"
   return <li className="flex flex-col gap-2 rounded-2xl border bg-card/60 p-3 sm:flex-row sm:items-center">
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{ad.title}</span>
-        <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", status.tone)}>{status.label}</span></div>
+        <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", status.tone)}>{status.label}</span>
+        <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{goal.short}</span></div>
       <p className="text-xs text-muted-foreground">
-        {formatMoney(ad.spend_cents)} investidos · {ad.conversations} conversa(s)
-        {ad.cost_per_conversation_cents != null ? ` · ${formatMoney(ad.cost_per_conversation_cents)} cada` : ""} · {ad.leads} lead(s) · {formatMoney(ad.daily_budget_cents)}/dia
+        {formatMoney(ad.spend_cents)} investidos · {ad.results} {goal.result}
+        {ad.cost_per_result_cents != null ? ` · ${formatMoney(ad.cost_per_result_cents)} cada` : ""}{ad.goal !== "website" && ad.goal !== "reach" ? ` · ${ad.leads} lead(s)` : ""} · {formatMoney(ad.daily_budget_cents)}/dia
       </p>
       {ad.paused_reason && ad.status === "paused" ? <p className="text-xs text-amber-200">{ad.paused_reason}</p> : null}
     </div>

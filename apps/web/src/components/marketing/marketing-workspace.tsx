@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { PushToggle } from "@/components/marketing/push-toggle"
 import { CaptionButton, PublishingSection, PublishStatusPill, type PublishForm } from "@/components/marketing/publishing-panel"
 import { AutomationPanel, AutopilotTab, SocialTab } from "@/components/marketing/client-automation"
 import { MonthPackDialog } from "@/components/marketing/month-pack"
@@ -268,10 +267,7 @@ function Posts({ data, brand, onEdit, onNew, onStatus, onChanged }: PostsProps) 
             : <p className="px-1 py-4 text-center text-sm text-muted-foreground">{current.empty}</p>}
       </aside>
     </div>
-    <div className="grid gap-3 lg:grid-cols-2">
-      <InsightsCard clientId={brand.id} />
-      <PushToggle />
-    </div>
+    <InsightsCard clientId={brand.id} />
   </div>
 }
 

@@ -31,6 +31,8 @@ type Step = {
   target?: string; within?: string; text?: string
   action?: "spot" | "click" | "type" | "release"; value?: string; at?: "start" | "end"
   go?: string; wait?: string; gate?: string; close?: boolean
+  /** Opens this tab first (screens split into sections, like Configurações), without a spoken line of its own. */
+  tab?: string
 }
 type Tour = {
   id: string; title: string; module: string; finish: { label: string; href: string }; steps: Step[]
@@ -147,6 +149,9 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
   const pointerRef = useRef<HTMLDivElement>(null)
   const runRef = useRef(0)
   const pausedRef = useRef(false)
+  // The tap that starts the tour unlocks the voice player; the first line waits for it, or the unlock's
+  // pause() would land on that line and the tour would sit silent until pause and play.
+  const unlockRef = useRef<Promise<void>>(Promise.resolve())
   const targetRef = useRef<HTMLElement | null>(null)
   const step = tour.steps[index]
   const cinema = CINEMA.has(scene)
@@ -260,13 +265,17 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
     return () => { cancelAnimationFrame(raf); audio.pause(); audioRef.current = null }
   }, [sound])
 
-  useEffect(() => { if (audioRef.current) audioRef.current.muted = muted; sound().muted = muted }, [muted, sound])
+  const mutedRef = useRef(muted)
+  useEffect(() => { mutedRef.current = muted; if (audioRef.current) audioRef.current.muted = muted; sound().muted = muted }, [muted, sound])
 
   /** Plays one line of Kiara's voice; resolves when it ends (or after its length when muted or unavailable). */
   const say = useCallback(async (id: string, alive: () => boolean) => {
     const line = voice[id]
     const audio = audioRef.current
     if (!line || !audio) return
+    await unlockRef.current
+    if (!alive()) return
+    audio.muted = mutedRef.current
     audio.src = line.src
     audio.currentTime = 0
     setMood("speaking")
@@ -314,6 +323,11 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
         targetRef.current = null; setSpot(null); setPointer((value) => ({ ...value, visible: false })); place(null, true)
       } else {
         setMood("thinking")
+        if (current.tab) {
+          const tab = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((item) => !item.closest("[data-tour-ui]")
+            && item.textContent?.trim().toLowerCase() === current.tab!.toLowerCase())
+          if (tab && tab.getAttribute("aria-selected") !== "true") { click(tab); await hold(450, alive); if (!alive()) return }
+        }
         const element = await waitFor(() => findTarget(current), current.target ? 6_000 : 0, alive)
         if (!alive()) return
         if (element) {
@@ -362,7 +376,13 @@ export function LiveTour({ tourId, firstName }: { tourId: string; firstName: str
     void context
     // Unlock the voice player inside the tap (phones block sound that starts later).
     const audio = audioRef.current
-    if (audio) { audio.muted = true; void audio.play().catch(() => undefined).finally(() => { audio.pause(); audio.muted = muted }) }
+    if (audio) {
+      audio.muted = true
+      const before = audio.src
+      // Only the unlock itself is paused: never a line that started in the meantime.
+      const unlocked = audio.play().catch(() => undefined).finally(() => { if (audio.src === before) { audio.pause(); audio.muted = mutedRef.current } })
+      unlockRef.current = Promise.race([unlocked, wait(1500)]).then(() => undefined)
+    }
     gates.reset(); resetDemo(tour.id); setIndex(0); setScene("intro"); place(null, true); setPhase("playing")
   }
   const togglePause = useCallback(() => {

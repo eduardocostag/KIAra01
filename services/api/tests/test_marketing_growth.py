@@ -5,7 +5,7 @@ import pytest
 
 from kiara_api.marketing_calendar import plan_prompt
 from kiara_api.marketing_insights import instagram_numbers, lessons
-from kiara_api.marketing_meta_ads import AdsError, boost, conversations_from, lead_contact, should_pause
+from kiara_api.marketing_meta_ads import AdsError, boost, conversations_from, lead_contact, should_pause, site_link
 from kiara_api.marketing_publishing import MetaClient
 from kiara_api.marketing_reports import Results, merge_social
 from kiara_api.whatsapp_cloud import GraphError, ad_referral, cloud_messages
@@ -114,3 +114,46 @@ def test_connection_check_says_what_each_permission_unlocks():
     def broken(method, path, **kwargs):
         raise GraphError(400, 190, "invalid")
     assert token_scopes(MetaClient("t", graph=broken), "t") == (0, set())
+
+
+def _created(goal, website=""):
+    calls = []
+
+    def graph(method, path, **kwargs):
+        calls.append((path, kwargs.get("body")))
+        return {"id": str(len(calls))} if path.startswith("act_") else {"success": True}
+
+    boost(MetaClient("t", graph=graph), ad_account="555", page_id="777", ig_user_id="17841", ig_media_id="1790", title="Bolo",
+          daily_budget_cents=2000, days=7, latitude=-25.4, longitude=-49.2, radius_km=5, now=datetime(2026, 12, 7, tzinfo=UTC),
+          goal=goal, website=website)
+    return {path.rsplit("/", 1)[-1]: body for path, body in calls if path.startswith("act_")}
+
+
+def test_ads_go_where_the_owner_wants_not_only_whatsapp():
+    whatsapp = _created("whatsapp")
+    assert whatsapp["adsets"]["destination_type"] == "WHATSAPP" and whatsapp["adcreatives"]["call_to_action"]["type"] == "WHATSAPP_MESSAGE"
+    direct = _created("instagram_direct")
+    assert direct["adsets"]["destination_type"] == "INSTAGRAM_DIRECT" and direct["adsets"]["optimization_goal"] == "CONVERSATIONS"
+    assert direct["adcreatives"]["call_to_action"]["value"] == {"app_destination": "INSTAGRAM_DIRECT"}
+    site = _created("website", "https://bolos.com.br")
+    assert site["campaigns"]["objective"] == "OUTCOME_TRAFFIC" and site["adsets"]["destination_type"] == "WEBSITE"
+    assert site["adcreatives"]["call_to_action"] == {"type": "LEARN_MORE", "value": {"link": "https://bolos.com.br"}}
+    assert "promoted_object" not in site["adsets"]
+    reach = _created("reach")
+    assert reach["campaigns"]["objective"] == "OUTCOME_AWARENESS" and reach["adsets"]["optimization_goal"] == "REACH"
+    assert "destination_type" not in reach["adsets"] and "call_to_action" not in reach["adcreatives"]
+    with pytest.raises(AdsError):
+        _created("website", "")
+
+
+def test_pause_rule_follows_the_goal():
+    assert "sem nenhuma visita ao site" in should_pause(3000, 0, 1500, "website")
+    assert "Cada visita ao site" in should_pause(4000, 2, 1500, "website")
+    assert should_pause(90000, 0, 1500, "reach") == ""  # reach has no cost per result: it runs its days
+    assert "Direct" in should_pause(3000, 0, 1500, "instagram_direct")
+
+
+def test_site_link_accepts_plain_addresses_only():
+    assert site_link("www.bolos.com.br") == "https://www.bolos.com.br"
+    assert site_link("http://Bolos.com.br/cardapio") == "https://bolos.com.br/cardapio"
+    assert site_link("localhost") == "" and site_link("https://user:pw@x.com") == "" and site_link("") == ""

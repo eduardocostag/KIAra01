@@ -1,8 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { useEffect, useState } from "react"
-import { Check, CircleAlert, FlaskConical, LoaderCircle, Plus, Sparkles, X } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle, Plus, Sparkles, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,7 +19,8 @@ const GOAL_LABELS: Record<Exclude<Goal, "">, { title: string; hint: string }> = 
 
 /** Configurar atendimento: the client says what the business is, sells and charges, and how Kiara attends.
  *  The niche suggests everything left blank; what the client writes always wins. */
-export function ServiceSetupWorkspace({ isAdmin = false, preview }: { isAdmin?: boolean; preview?: { setup: ServiceSetup; niches: Niche[] } }) {
+/** `isAdmin` is kept for the callers; the test bench (simulator) lives only in KIARA WhatsApp, for Kiara's administrators. */
+export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?: { setup: ServiceSetup; niches: Niche[] } }) {
   const [setup, setSetup] = useState<ServiceSetup>({ ...EMPTY_SETUP, ...preview?.setup })
   const [niches, setNiches] = useState<Niche[]>(preview?.niches ?? [])
   const [loading, setLoading] = useState(!preview)
@@ -77,10 +77,9 @@ export function ServiceSetupWorkspace({ isAdmin = false, preview }: { isAdmin?: 
   return <div data-tour="service-setup" className="space-y-4 pb-24">
     <div className="flex flex-wrap items-start gap-3">
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Seu negócio e preços</h1>
-        <p className="mt-1 text-sm text-muted-foreground">O que ficar em branco segue o padrão do seu nicho.</p>
+        <h2 className="text-lg font-semibold">Atendimento no WhatsApp</h2>
+        <p className="text-sm text-muted-foreground">Nicho, serviços e preços. O que ficar em branco segue o padrão do seu nicho.</p>
       </div>
-      {isAdmin ? <Button asChild variant="outline" size="sm"><Link href="/app/whatsapp/simulador"><FlaskConical />Testar no Simulador</Link></Button> : null}
     </div>
 
     <Card className="gap-3 py-4">
