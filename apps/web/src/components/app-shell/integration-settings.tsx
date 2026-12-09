@@ -162,7 +162,7 @@ const info = {
   instagram: {
     name: "Instagram",
     detail: "Mensagens e conta profissional",
-    href: "https://developers.facebook.com/apps/",
+    href: "https://developers.facebook.com/apps/create/",
     icon: MessageCircle,
   },
   instagram_session: {

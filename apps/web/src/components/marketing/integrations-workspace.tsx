@@ -63,7 +63,7 @@ const META_PERMISSIONS = "pages_show_list, pages_read_engagement, pages_manage_p
 
 const META_STEPS: { title: string; body: React.ReactNode }[] = [
   { title: "Confira a Página e o Instagram", body: <>Abra o <A href="https://business.facebook.com/settings">Gerenciador de Negócios</A> e veja em Contas → Páginas se a Página da empresa está lá. O Instagram precisa ser <b>conta Profissional</b> ligada a essa Página. Para anunciar no WhatsApp, ligue também o WhatsApp da empresa à Página (Configurações da Página → WhatsApp).</> },
-  { title: "Crie o app da empresa", body: <>Em <A href="https://developers.facebook.com/apps">Meta for Developers</A>, clique em Criar app, escolha o tipo <b>Empresa</b> e ligue ao seu negócio. O app é da sua empresa.</> },
+  { title: "Crie o app da empresa", body: <>Em <A href="https://developers.facebook.com/apps/create/">Meta for Developers</A>, clique em Criar app, escolha o tipo <b>Empresa</b> e ligue ao seu negócio. O app é da sua empresa.</> },
   { title: "Crie o usuário do sistema", body: <>No Gerenciador, vá em Usuários → <b>Usuários do sistema</b>, crie um usuário <b>Administrador</b> e em “Atribuir ativos” dê controle total da Página, do Instagram, da conta de anúncios e do app.</> },
   { title: "Gere o token", body: <>Ainda no usuário do sistema, clique em <b>Gerar novo token</b>, escolha o app, validade <b>Nunca expira</b> e marque todas estas permissões: <span className="text-muted-foreground">{META_PERMISSIONS}</span>.</> },
 ]

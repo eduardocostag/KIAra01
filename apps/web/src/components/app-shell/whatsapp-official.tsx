@@ -56,17 +56,17 @@ const qualityLabels: Record<string, { label: string; tone: string }> = {
 type GuideStep = { title: string; text: string; href: (appId: string) => string; action: string; needsApp?: boolean }
 /** Each step opens the exact Meta page; with the App ID the links go straight into the client's own app. */
 const GUIDE: GuideStep[] = [
-  { title: "Crie o app na Meta", action: "Criar app na Meta", href: () => "https://developers.facebook.com/apps/creation/",
+  { title: "Crie o app na Meta", action: "Criar app na Meta", href: () => "https://developers.facebook.com/apps/create/",
     text: "Escolha o caso de uso \"Conectar-se com clientes pelo WhatsApp\" e ligue ao portfólio da sua empresa. Ao terminar, cole abaixo o ID do app (aparece no topo da página do app)." },
   { title: "Adicione o seu número", action: "Abrir configuração da API", needsApp: true,
-    href: (appId) => appId ? `https://developers.facebook.com/apps/${appId}/whatsapp-business/wa-dev-console/` : "https://developers.facebook.com/apps",
+    href: (appId) => appId ? `https://developers.facebook.com/apps/${appId}/whatsapp-business/wa-dev-console/` : "https://developers.facebook.com/apps/create/",
     text: "Em Configuração da API, clique em Adicionar número de telefone e confirme pelo código SMS. Use um número dedicado ao atendimento: ele sai do aplicativo do WhatsApp no celular. Copie o Identificador do número e o Identificador da conta do WhatsApp Business." },
   { title: "Cadastre a forma de pagamento", action: "Abrir pagamentos na Meta", href: () => "https://business.facebook.com/billing_hub/payment_settings/",
     text: "Adicione o cartão da sua empresa para o WhatsApp. A Meta cobra direto de você, só pelo que for usado; as primeiras 1.000 respostas do mês são grátis. Sem cartão, a Meta entrega só as mensagens gratuitas." },
   { title: "Gere o token permanente", action: "Abrir usuários do sistema", href: () => "https://business.facebook.com/settings/system-users",
     text: "Crie um usuário do sistema Admin, clique em Atribuir ativos e dê controle total do app e da conta do WhatsApp. Depois clique em Gerar token: validade Nunca, permissões whatsapp_business_management e whatsapp_business_messaging." },
   { title: "Copie a chave secreta do app", action: "Abrir configurações do app", needsApp: true,
-    href: (appId) => appId ? `https://developers.facebook.com/apps/${appId}/settings/basic/` : "https://developers.facebook.com/apps",
+    href: (appId) => appId ? `https://developers.facebook.com/apps/${appId}/settings/basic/` : "https://developers.facebook.com/apps/create/",
     text: "Em Configurações do app → Básico, clique em Mostrar na Chave secreta do aplicativo. Ela confirma que as mensagens que chegam são mesmo da Meta." },
 ]
 const WIZARD_KEY = "kiara-wa-official-wizard:v1"
