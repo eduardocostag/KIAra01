@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 
 type Contact = { name: string; role: string; company: string; phone: string; email: string; website: string; instagram: string; city: string; cnpj: string }
 type Company = { cnpj_formatted?: string | null; legal_name?: string | null; trade_name?: string | null; opened_at?: string | null; main_activity?: string | null; active?: boolean | null; partners?: { name: string; role: string }[] }
-type Place = { segment: string; details: string; address: string; found_on_maps: boolean; maps_url: string; rating: number | null; user_rating_count: number | null; website_status: string }
+type Place = { segment: string; details: string; address: string; found_on_maps: boolean; maps_url: string; rating: number | null; user_rating_count: number | null; website_status: string; about?: string; insights?: string[]; whatsapp_url?: string; facebook_url?: string }
 type Fit = { score: number; grade: "A" | "B" | "C" | "D"; label: string; reasons: { points: number; text: string }[] }
 type Preview = { contact: Contact & { phone_kind: string; other_phones: string[] }; kind: string; site_read: boolean; company: Company | null; decision_maker: { name: string; role: string; source: string } | null; place?: Place; fit?: Fit }
 type Mode = "card" | "place"
@@ -197,10 +197,14 @@ export function PresencialCapture() {
         <p className="flex items-center gap-2 font-medium text-fuchsia-200"><Store className="size-4" />{place.segment || "Negócio identificado"}{place.found_on_maps ? <span className="ml-auto rounded-full bg-emerald-400/15 px-2 text-[11px] text-emerald-300">negócio encontrado</span> : <span className="ml-auto rounded-full bg-amber-400/15 px-2 text-[11px] text-amber-200">não encontrado</span>}</p>
         {place.address ? <p className="flex items-start gap-1.5 text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" />{place.address}</p> : null}
         <div className="flex flex-wrap gap-1.5 text-xs">
-          {place.rating ? <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{place.rating.toFixed(1).replace(".", ",")}</span> : null}
+          {place.rating ? <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><Star className="size-3 fill-amber-400 text-amber-400" />{place.rating.toFixed(1).replace(".", ",")}{place.user_rating_count ? <span className="text-muted-foreground">({place.user_rating_count} avaliações)</span> : null}</span> : null}
+          {place.whatsapp_url ? <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-300">WhatsApp no site</span> : null}
           {place.website_status === "not_listed" ? <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-300">Sem site</span> : null}
           {place.details ? <span className="rounded-full border px-2 py-0.5 text-muted-foreground">{place.details}</span> : null}
         </div>
+        {place.about ? <p className="text-muted-foreground">{place.about}</p> : null}
+        {place.insights?.length ? <div className="space-y-1"><p className="flex items-center gap-1.5 text-xs font-medium text-fuchsia-200"><Sparkles className="size-3.5" />O que a Kiara descobriu</p>
+          <ul className="space-y-0.5 text-xs text-foreground/80">{place.insights.map((item) => <li key={item}>• {item}</li>)}</ul></div> : null}
         {place.maps_url ? <a href={place.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Ver no mapa<ExternalLink className="size-3" /></a> : null}
       </div> : null}
       {fit ? <div className={cn("space-y-2 rounded-xl border p-4 text-sm", GRADE_TONE[fit.grade])}>

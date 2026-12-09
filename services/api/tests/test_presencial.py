@@ -147,7 +147,10 @@ def test_storefront_photo_finds_the_business_on_maps_and_scores_it():
     async def no_enrich(card):
         return {"website": "", "site_read": False, "cnpj": "", "company": None, "decision_maker": None}
 
-    service = PresencialService(None, vision=vision, enricher=no_enrich, geocode=geocode, maps=maps)
+    async def nothing(row):
+        return None
+
+    service = PresencialService(None, vision=vision, enricher=no_enrich, geocode=geocode, maps=maps, investigator=nothing)
     body = ReadRequest(photo=Photo(mime="image/jpeg", data_base64=JPEG), mode="place", location=Location(lat=-30.02, lng=-51.2))
     preview = asyncio.run(service.read(CONTEXT, body))
     assert queries == ["Pizzaria Bella Napoli, Rua Padre Chagas, Porto Alegre, RS"]
@@ -155,6 +158,72 @@ def test_storefront_photo_finds_the_business_on_maps_and_scores_it():
     assert preview["contact"]["company"] == "Bella Napoli Pizzaria"
     assert preview["contact"]["phone"] == "51991234567"  # the mobile from Maps comes before the landline on the sign
     assert preview["fit"]["grade"] in {"A", "B"} and any("Sem site" in reason["text"] for reason in preview["fit"]["reasons"])
+
+
+def test_storefront_found_business_gets_the_hunter_investigation():
+    """Found on Maps is the start: the site, socials, ads, CNPJ and owner come from the same enrichment as a hunt."""
+    from kiara_api.presencial import Location
+
+    async def vision(image, prompt=""):
+        return place_json(phones=[], instagram="")
+
+    async def geocode(lat, lng):
+        return {"road": "Rua Padre Chagas", "city": "Porto Alegre", "state": "RS"}
+
+    rows = [{"title": "Bella Napoli Pizzaria", "url": "https://www.google.com/maps/place/?q=place_id:abc",
+             "public_data": {"phone": "(51) 3222-1100", "address": "Rua Padre Chagas, 300, Porto Alegre", "rating": 4.7,
+                             "user_rating_count": 312, "website_url": "https://bellanapoli.com.br", "website_status": "present",
+                             "types": ["pizza_restaurant", "restaurant"]}}]
+
+    async def maps(query, limit):
+        return rows
+
+    investigated = []
+
+    async def investigator(row):
+        investigated.append(row["title"])
+        row["summary"] = "Pizzaria artesanal com forno a lenha desde 1998."
+        row["public_data"].update({
+            "enrichment": "completed", "email": "contato@bellanapoli.com.br", "whatsapp_url": "https://wa.me/5551991234567",
+            "instagram_url": "https://www.instagram.com/bellanapolipoa/", "buying_signals": {"meta_ads": True},
+            "website_quality_score": 45, "website_quality_signals": ["Sem botão ou link de WhatsApp no site"],
+            "cnpj": "11222333000181",
+            "company": {"cnpj": "11222333000181", "trade_name": "Bella Napoli", "active": True, "status": "ATIVA",
+                        "opened_at": "1998-03-02", "size": "ME", "main_activity": "Restaurantes e similares", "partners": []},
+            "decision_maker": {"name": "Marco Rossi", "role": "Sócio-administrador", "source": "registry"}})
+
+    service = PresencialService(None, vision=vision, geocode=geocode, maps=maps, investigator=investigator)
+    body = ReadRequest(photo=Photo(mime="image/jpeg", data_base64=JPEG), mode="place", location=Location(lat=-30.02, lng=-51.2))
+    preview = asyncio.run(service.read(CONTEXT, body))
+    assert investigated == ["Bella Napoli Pizzaria"]
+    contact, place = preview["contact"], preview["place"]
+    assert contact["phone"] == "51991234567" and contact["email"] == "contato@bellanapoli.com.br"
+    assert contact["instagram"] == "bellanapolipoa" and contact["website"] == "https://bellanapoli.com.br"
+    assert contact["name"] == "Marco Rossi" and contact["cnpj"] == "11222333000181"
+    assert place["about"].startswith("Pizzaria artesanal") and place["whatsapp_url"].endswith("5551991234567")
+    assert "Já investe em anúncios no Facebook/Instagram" in place["insights"]
+    assert "Sem botão ou link de WhatsApp no site" in place["insights"] and "Presente em Instagram" in place["insights"]
+    assert preview["company"]["opened_at"] == "1998-03-02"
+    assert any("WhatsApp público" in reason["text"] for reason in preview["fit"]["reasons"])
+
+
+def test_storefront_not_on_maps_still_reads_the_site_on_the_sign():
+    async def vision(image, prompt=""):
+        return place_json(website="www.bellanapoli.com.br")
+
+    async def maps(query, limit):
+        return []
+
+    seen = []
+
+    async def investigator(row):
+        seen.append(row["public_data"]["website_url"])
+
+    service = PresencialService(None, vision=vision, geocode=None, maps=maps, investigator=investigator)
+    body = ReadRequest(photo=Photo(mime="image/jpeg", data_base64=JPEG), mode="place", city="Porto Alegre")
+    preview = asyncio.run(service.read(CONTEXT, body))
+    assert seen == ["https://www.bellanapoli.com.br"]
+    assert preview["place"]["found_on_maps"] is False and preview["place"]["maps_url"] == ""
 
 
 def test_storefront_never_takes_a_different_business():

@@ -265,9 +265,9 @@ def presencial_attributes(body: ContactIn, *, user_id: str, company: dict[str, A
 
 class PresencialService:
     def __init__(self, postgres: PostgresRepository | None, vision: Vision = default_vision, usage=None,
-                 enricher=enrich, lookup=fetch_company, geocode=None, maps=None) -> None:
+                 enricher=enrich, lookup=fetch_company, geocode=None, maps=None, investigator=None) -> None:
         self._postgres, self._vision, self._usage, self._enrich, self._lookup = postgres, vision, usage, enricher, lookup
-        self._geocode, self._maps = geocode, maps
+        self._geocode, self._maps, self._investigate = geocode, maps, investigator
 
     async def read(self, context: RequestContext, body: ReadRequest) -> dict[str, Any]:
         _authorize(context)
@@ -298,6 +298,7 @@ class PresencialService:
         from .presencial_place import (
             PLACE_PROMPT,
             find_on_maps,
+            investigate,
             parse_place,
             place_preview,
             reverse_geocode,
@@ -314,11 +315,20 @@ class PresencialService:
         if city and not place.get("city"):
             place = {**place, "city": city}
         found = await find_on_maps(sign, place, self._maps, (location.lat, location.lng) if location else None)
-        data = (found or {}).get("public_data") or {}
-        website = sign["website"] or data.get("website_url") or ""
-        extra = await self._enrich({"website": website, "emails": [], "cnpj": ""})
-        extra["public_company"] = public_company(extra["company"])
-        return place_preview(sign, place, found, extra)
+        website = _site(sign["website"]) if sign["website"] else None
+        row = found or ({"source": "presencial", "title": sign["business"], "url": "", "public_data": {"website_url": website}}
+                        if website else None)
+        if row is not None:
+            data = row.setdefault("public_data", {})
+            if website and not data.get("website_url"):
+                data["website_url"] = website
+            await (self._investigate or investigate)(row)
+        data = (row or {}).get("public_data") or {}
+        company = data.get("company") if isinstance(data.get("company"), dict) else None
+        extra = {"website": str(data.get("website_url") or ""), "site_read": data.get("enrichment") == "completed",
+                 "cnpj": (company or {}).get("cnpj") or data.get("cnpj") or "", "company": company,
+                 "decision_maker": data.get("decision_maker"), "public_company": public_company(company)}
+        return place_preview(sign, place, row, extra)
 
     async def save(self, context: RequestContext, body: ContactIn) -> dict[str, Any]:
         _authorize(context)

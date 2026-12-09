@@ -7,11 +7,14 @@ becomes a qualified lead.
 3. Name + street + city find the business on Google Maps with the Hunter's own search: official phone, rating and
    reviews, address and website. The best match must share the name, the phone or the street; otherwise nothing is
    assumed and the salesperson completes the form.
-4. The site gives the CNPJ, the registry gives the partners (who decides), and lead_fit scores the opportunity.
+4. The business then gets the same investigation as a hunted lead (investigate): its site gives WhatsApp, e-mail,
+   Instagram/Facebook, the CNPJ, the people named there, the site's gaps and whether it already pays for ads; the
+   registry gives the partners (who decides), and lead_fit scores the opportunity.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import math
 import re
@@ -24,7 +27,7 @@ from .company_data import lead_fit
 from .hunter_research import national_phone, phone_kind
 
 GEOCODE_URL = "https://nominatim.openstreetmap.org/reverse"
-GEOCODE_SECONDS, MAPS_SECONDS = 8, 50
+GEOCODE_SECONDS, MAPS_SECONDS, INVESTIGATE_SECONDS = 8, 50, 25
 
 PLACE_PROMPT = """Você analisa fotos de fachadas de empresas, letreiros, placas, veículos com propaganda e números
 pintados, para um CRM brasileiro. Extraia SOMENTE o que está escrito ou é claramente visível. Nunca invente dados.
@@ -99,6 +102,12 @@ NEAR_KM = 2.0
 _MAPS_COORDS = re.compile(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)")
 
 
+def whatsapp_digits(url: Any) -> str:
+    """wa.me/5551999990000 -> 5551999990000."""
+    found = re.search(r"wa\.me/(\d{10,13})", str(url or ""))
+    return found.group(1) if found else ""
+
+
 def maps_coords(row: dict[str, Any]) -> tuple[float, float] | None:
     """Where a Maps listing is, from its own coordinates or from the place link (…!3d<lat>!4d<lng>…)."""
     data = row.get("public_data") or {}
@@ -154,11 +163,63 @@ async def find_on_maps(sign: dict[str, Any], place: dict[str, Any], search=None,
     return best_match(rows or [], sign.get("business") or "", sign.get("phones") or [], place.get("road") or "", near)
 
 
+async def investigate(row: dict[str, Any]) -> None:
+    """The Hunter's own enrichment on one business: site, contacts, social profiles, gaps, ads, CNPJ and owner."""
+    from .hunter import enrich_results, identify_decision_makers
+
+    # Whatever the site gave before the limit stays on the row; the owner's name is a bonus.
+    with contextlib.suppress(Exception):
+        await asyncio.wait_for(enrich_results([row]), timeout=INVESTIGATE_SECONDS)
+    with contextlib.suppress(Exception):
+        await identify_decision_makers([row])
+
+
+def _handle(url: Any) -> str:
+    found = re.search(r"instagram\.com/([A-Za-z0-9._]{1,30})", str(url or ""))
+    return found.group(1) if found else ""
+
+
+_CATEGORY = {"restaurant": "restaurante", "pizza_restaurant": "pizzaria", "bakery": "padaria", "cafe": "cafeteria",
+             "bar": "bar", "beauty_salon": "salão de beleza", "hair_care": "cabeleireiro", "dentist": "dentista",
+             "dental_clinic": "clínica odontológica", "doctor": "consultório médico", "pharmacy": "farmácia",
+             "gym": "academia", "car_repair": "oficina mecânica", "pet_store": "pet shop", "veterinary_care": "veterinário",
+             "clothing_store": "loja de roupas", "real_estate_agency": "imobiliária", "lawyer": "advocacia",
+             "accounting": "contabilidade", "supermarket": "supermercado", "hardware_store": "loja de materiais",
+             "furniture_store": "loja de móveis", "electronics_store": "loja de eletrônicos", "shoe_store": "loja de calçados",
+             "optician": "ótica", "school": "escola", "hotel": "hotel", "physiotherapist": "fisioterapia"}
+
+
+def place_insights(data: dict[str, Any]) -> list[str]:
+    """Short, verifiable facts the salesperson can use in the conversation: what was seen, never guessed.
+
+    Rating and registry data have their own places on the screen; these are the sales angles."""
+    notes: list[str] = []
+    if data.get("business_status") == "CLOSED_PERMANENTLY":
+        notes.append("Consta como fechado definitivamente: confirme antes de abordar")
+    elif data.get("business_status") == "CLOSED_TEMPORARILY":
+        notes.append("Consta como fechado temporariamente")
+    signals = data.get("buying_signals") if isinstance(data.get("buying_signals"), dict) else {}
+    ads = [name for key, name in (("meta_ads", "Facebook/Instagram"), ("google_ads", "Google")) if signals.get(key)]
+    if ads:
+        notes.append(f"Já investe em anúncios no {' e no '.join(ads)}")
+    if signals.get("online_booking"):
+        notes.append("Tem agendamento online no site")
+    if data.get("website_status") == "not_listed" and not data.get("website_url"):
+        notes.append("Não tem site próprio")
+    notes.extend(str(item) for item in (data.get("website_quality_signals") or [])[:3])
+    if data.get("instagram_url") or data.get("facebook_url"):
+        notes.append("Presente em " + " e ".join(name for key, name in (("instagram_url", "Instagram"), ("facebook_url", "Facebook"))
+                                                if data.get(key)))
+    return list(dict.fromkeys(notes))[:8]
+
+
 def place_preview(sign: dict[str, Any], place: dict[str, Any], found: dict[str, Any] | None, extra: dict[str, Any]) -> dict[str, Any]:
     """The form the salesperson reviews: the photo, the map listing and the registry, in that order of trust for each field."""
     data = (found or {}).get("public_data") or {}
+    on_maps = bool(found) and (found or {}).get("source") != "presencial"
     maps_phone = national_phone(data.get("phone"))
-    phones = list(dict.fromkeys([*sign["phones"], *([maps_phone] if maps_phone else [])]))
+    extra_phones = [national_phone(value) for value in (data.get("landline_phone"), whatsapp_digits(data.get("whatsapp_url")))]
+    phones = list(dict.fromkeys([*sign["phones"], *([maps_phone] if maps_phone else []), *(item for item in extra_phones if item)]))
     phones.sort(key=lambda item: 0 if phone_kind(item) == "celular" else 1)
     phone = phones[0] if phones else ""
     company = extra.get("company") or {}
@@ -167,19 +228,27 @@ def place_preview(sign: dict[str, Any], place: dict[str, Any], found: dict[str, 
     address = _text(data.get("address"), 300) or ", ".join(item for item in (
         f"{place.get('road')}, {place.get('number')}" if place.get("road") and place.get("number") else place.get("road"),
         place.get("suburb"), place.get("city")) if item)
-    lead = {"phone": phone, "whatsapp_url": data.get("whatsapp_url") if phone_kind(phone) == "celular" else None,
+    whatsapp = data.get("whatsapp_url") or None
+    lead = {"phone": phone, "whatsapp_url": whatsapp, "email": data.get("email"),
             "rating": data.get("rating"), "user_rating_count": data.get("user_rating_count"),
-            "website_status": website_status or None, "company": company or None}
+            "website_status": website_status or None, "website_quality_score": data.get("website_quality_score"),
+            "buying_signals": data.get("buying_signals"), "company": company or None}
+    types = data.get("types") if isinstance(data.get("types"), list) else []
+    category = next((_CATEGORY[item] for item in types if item in _CATEGORY), "")
     return {
         "contact": {"name": person.get("name", ""), "role": person.get("role", ""),
                     "company": str(found.get("title") if found else "") or sign["business"] or company.get("trade_name") or "",
-                    "phone": phone, "phone_kind": phone_kind(phone) if phone else "", "other_phones": phones[1:], "email": "",
-                    "website": extra.get("website") or "", "instagram": sign["instagram"],
+                    "phone": phone, "phone_kind": phone_kind(phone) if phone else "", "other_phones": phones[1:], "email": str(data.get("email") or ""),
+                    "website": extra.get("website") or str(data.get("website_url") or ""),
+                    "instagram": sign["instagram"] or _handle(data.get("instagram_url")),
                     "city": place.get("city") or str(company.get("city") or "").title(), "cnpj": extra.get("cnpj") or ""},
         "kind": "fachada", "site_read": bool(extra.get("site_read")),
         "company": extra.get("public_company"), "decision_maker": person or None,
-        "place": {"segment": sign["segment"], "details": sign["details"], "address": address, "found_on_maps": bool(found),
-                  "maps_url": str(found.get("url") or "") if found else "", "rating": data.get("rating"),
+        "place": {"segment": sign["segment"] or category, "details": sign["details"], "address": address, "found_on_maps": on_maps,
+                  "about": _text((found or {}).get("summary") if data.get("enrichment") == "completed" else "", 280),
+                  "insights": place_insights(data), "whatsapp_url": whatsapp or "",
+                  "facebook_url": str(data.get("facebook_url") or ""),
+                  "maps_url": str(found.get("url") or "") if on_maps else "", "rating": data.get("rating"),
                   "user_rating_count": data.get("user_rating_count"), "website_status": website_status},
         "fit": lead_fit({key: value for key, value in lead.items() if value not in (None, "")}),
     }
