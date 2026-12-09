@@ -21,5 +21,5 @@ export default async function OperationalLayout({ children }: { children: React.
     if (error instanceof AuthenticationRequiredError) redirect("/sign-in")
     throw error
   }
-  return <AdminAccessProvider allowed={isSystemAdmin}><AppShell isSystemAdmin={isSystemAdmin}><FxPointer /><ModuleGuide userId={userId} /><KiaraCommand /><ViewTransition default="fx-route">{children}</ViewTransition></AppShell></AdminAccessProvider>
+  return <AdminAccessProvider allowed={isSystemAdmin}><AppShell isSystemAdmin={isSystemAdmin}><FxPointer /><ModuleGuide userId={userId} /><ViewTransition default="fx-route">{children}</ViewTransition></AppShell><KiaraCommand /></AdminAccessProvider>
 }

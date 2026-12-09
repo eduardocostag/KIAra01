@@ -161,3 +161,8 @@
   .kiara-gradient-text { animation: fx-rise-light .32s ease-out both; background-position: 50% 0; }
 }
 .kiara-chat-orb.kiara-orb-sm { width: 1.75rem; height: 1.75rem; }
+
+/* The "Peça para a Kiara" button stays put above the page while screens change (its own transition layer, no motion). */
+::view-transition-group(kiara-command),
+::view-transition-old(kiara-command),
+::view-transition-new(kiara-command) { animation: none; }

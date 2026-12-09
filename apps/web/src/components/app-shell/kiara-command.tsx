@@ -96,6 +96,7 @@ export function KiaraCommand() {
 
   return <>
     <button type="button" onClick={() => setOpen(true)} aria-label="Peça para a Kiara (Ctrl+K)" title="Peça para a Kiara (Ctrl+K)"
+      style={{ viewTransitionName: "kiara-command" }}
       className={cn("fixed right-4 z-40 grid size-14 place-items-center rounded-full border border-primary/30 bg-background/80 shadow-lg shadow-primary/20 backdrop-blur-xl transition hover:scale-105 md:right-6",
         raised ? "bottom-24" : "bottom-4 md:bottom-6")}>
       <KiaraOrb size="sm" />
