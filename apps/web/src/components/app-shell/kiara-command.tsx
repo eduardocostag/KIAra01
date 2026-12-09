@@ -13,7 +13,6 @@ type Pending = { tool: string; args: Record<string, unknown>; label: string }
 type Turn = { role: "user" | "assistant"; content: string; steps?: Step[]; pending?: Pending[]; settled?: boolean }
 
 const STORE = "kiara-command-v1"
-const EXAMPLES = ["Quais leads devo chamar hoje?", "O que está esperando resposta no WhatsApp?", "Crie um site demo para o último lead"]
 
 function load(): Turn[] {
   try {
@@ -51,10 +50,18 @@ export function KiaraCommand() {
   })
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
+  const [suggestions, setSuggestions] = useState<string[] | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => { setTurnsState(load()) }, [])
+  // What fits this client (modules, niche, what they sell), asked once when the panel first opens.
+  useEffect(() => {
+    if (!open || suggestions) return
+    fetch("/api/agent/suggestions").then((response) => response.ok ? response.json() : null)
+      .then((data) => setSuggestions(Array.isArray(data?.suggestions) ? data.suggestions.filter((item: unknown) => typeof item === "string") : []))
+      .catch(() => setSuggestions([]))
+  }, [open, suggestions])
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }) }, [turns, busy, open])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -111,7 +118,8 @@ export function KiaraCommand() {
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {!turns.length ? <div className="space-y-2 pt-2">
-            {EXAMPLES.map((example) => <button key={example} type="button" onClick={() => void send(example)}
+            {suggestions === null ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Carregando sugestões…</p> : null}
+            {(suggestions ?? []).map((example) => <button key={example} type="button" onClick={() => void send(example)}
               className="block w-full rounded-xl border px-4 py-3 text-left text-sm text-muted-foreground transition hover:border-primary/40 hover:text-foreground">{example}</button>)}
           </div> : null}
           {turns.map((turn, index) => turn.role === "user"

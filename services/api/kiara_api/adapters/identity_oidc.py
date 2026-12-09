@@ -161,7 +161,11 @@ def _principal_from_claims(claims: Mapping[str, Any]) -> IdentityPrincipal:
         raise jwt.InvalidTokenError("invalid membership identity")
     raw_email = claims.get("email")
     email = raw_email.strip().lower() if isinstance(raw_email, str) and 3 <= len(raw_email.strip()) <= 320 else None
-    return IdentityPrincipal(subject, organization_id, membership_id, role, email)
+    metadata = claims.get("app_metadata")
+    raw_modules = metadata.get("modules") if isinstance(metadata, Mapping) else None
+    modules = (tuple(str(item)[:40] for item in raw_modules[:20] if isinstance(item, str))
+               if isinstance(raw_modules, list) else None)
+    return IdentityPrincipal(subject, organization_id, membership_id, role, email, modules)
 
 
 def _required_text(values: Mapping[str, Any], key: str) -> str:

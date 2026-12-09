@@ -40,63 +40,145 @@ class Tool:
     label: str          # what the person reads in the steps, past tense
     hint: str = ""      # when to use it, for the model
     confirm: bool = False
+    module: str = ""    # the Kiara module it belongs to ("" = every account)
+    need: str = ""      # what the client's business must have for it to make sense (see Profile.allows)
 
 
 TOOLS: tuple[Tool, ...] = (
     # ---- read
-    Tool("listar_leads", "GET", "/v1/pipeline", "Consultei os leads", "leads do funil com etapa, contato, próxima ação"),
-    Tool("resultados", "GET", "/v1/sales/results", "Consultei os resultados", "números de vendas e funil"),
-    Tool("listar_conversas", "GET", "/v1/inbox/threads", "Consultei as conversas", "conversas do WhatsApp e Instagram"),
-    Tool("ler_conversa", "GET", "/v1/inbox/threads/{thread_id}", "Li a conversa", "mensagens de uma conversa"),
+    Tool("listar_leads", "GET", "/v1/pipeline", "Consultei os leads", "leads do funil com etapa, contato, próxima ação", module="leads"),
+    Tool("resultados", "GET", "/v1/sales/results", "Consultei os resultados", "números de vendas e funil", module="leads"),
+    Tool("listar_conversas", "GET", "/v1/inbox/threads", "Consultei as conversas", "conversas do WhatsApp e Instagram", module="whatsapp"),
+    Tool("ler_conversa", "GET", "/v1/inbox/threads/{thread_id}", "Li a conversa", "mensagens de uma conversa", module="whatsapp"),
     Tool("listar_registros", "GET", "/v1/service-requests", "Consultei agendamentos e pedidos",
-         "agendamentos, pedidos e chamados (status open, done, cancelled, all)"),
+         "agendamentos, pedidos e chamados (status open, done, cancelled, all)", module="whatsapp", need="actions"),
     Tool("listar_aprovacoes", "GET", "/v1/approvals", "Consultei as aprovações", "o que espera aprovação do dono"),
-    Tool("listar_buscas", "GET", "/v1/hunter/searches", "Consultei as buscas do Hunter"),
-    Tool("ver_busca", "GET", "/v1/hunter/searches/{search_id}", "Abri a busca", "resultados (leads encontrados) de uma busca"),
-    Tool("ver_marketing", "GET", "/v1/marketing", "Consultei o marketing", "clientes/marcas, posts e entregas do marketing"),
-    Tool("ver_anuncios", "GET", "/v1/marketing/clients/{client_id}/meta-ads", "Consultei os anúncios"),
-    Tool("status_whatsapp", "GET", "/v1/whatsapp-official/status", "Conferi o WhatsApp", "conexão do WhatsApp oficial"),
-    Tool("ver_negocio", "GET", "/v1/sales/service", "Consultei o negócio e preços", "nicho, serviços, preços, ações ligadas"),
-    Tool("ver_perfil_vendas", "GET", "/v1/sales/profile", "Consultei o perfil de vendas"),
+    Tool("listar_buscas", "GET", "/v1/hunter/searches", "Consultei as buscas do Hunter", module="leads"),
+    Tool("ver_busca", "GET", "/v1/hunter/searches/{search_id}", "Abri a busca", "resultados (leads encontrados) de uma busca", module="leads"),
+    Tool("ver_marketing", "GET", "/v1/marketing", "Consultei o marketing", "clientes/marcas, posts e entregas do marketing", module="marketing"),
+    Tool("ver_anuncios", "GET", "/v1/marketing/clients/{client_id}/meta-ads", "Consultei os anúncios", module="marketing"),
+    Tool("status_whatsapp", "GET", "/v1/whatsapp-official/status", "Conferi o WhatsApp", "conexão do WhatsApp oficial", module="whatsapp"),
+    Tool("ver_negocio", "GET", "/v1/sales/service", "Consultei o negócio e preços", "nicho, serviços, preços, ações ligadas", module="whatsapp"),
+    Tool("ver_perfil_vendas", "GET", "/v1/sales/profile", "Consultei o perfil de vendas", module="leads"),
     Tool("listar_conhecimento", "GET", "/v1/knowledge", "Consultei a base de conhecimento"),
     # ---- act inside the workspace (reversible, nobody outside is reached)
     Tool("atualizar_lead", "PATCH", "/v1/pipeline/{entry_id}", "Atualizei o lead",
-         "muda etapa (new, qualified, contacted, opportunity, won, lost), próxima ação ou notas"),
+         "muda etapa (new, qualified, contacted, opportunity, won, lost), próxima ação ou notas", module="leads"),
     Tool("escrever_mensagem", "POST", "/v1/sales/draft", "Escrevi a mensagem",
-         "escreve a mensagem para um lead (não envia): devolva o texto ao dono"),
-    Tool("montar_proposta", "POST", "/v1/sales/proposal", "Montei a proposta"),
+         "escreve a mensagem para um lead (não envia): devolva o texto ao dono", module="leads"),
+    Tool("montar_proposta", "POST", "/v1/sales/proposal", "Montei a proposta", module="leads", need="services"),
     Tool("criar_site_demo", "POST", "/v1/sales/demo-site", "Criei o site demonstração",
-         "prévia de site para um lead; o link é https://kiaraleads.com.br/demo/<token>"),
+         "prévia de site para um lead; o link é https://kiaraleads.com.br/demo/<token>", module="leads", need="sells_sites"),
     Tool("organizar_conversa", "PATCH", "/v1/inbox/threads/{thread_id}/triage", "Organizei a conversa",
-         "resolve, snooze (until ISO) ou reopen"),
-    Tool("marcar_lida", "POST", "/v1/inbox/threads/{thread_id}/read", "Marquei como lida"),
+         "resolve, snooze (until ISO) ou reopen", module="whatsapp"),
+    Tool("marcar_lida", "POST", "/v1/inbox/threads/{thread_id}/read", "Marquei como lida", module="whatsapp"),
     Tool("atualizar_registro", "PATCH", "/v1/service-requests/{request_id}", "Atualizei o registro",
-         "status done (concluído), cancelled ou open"),
+         "status done (concluído), cancelled ou open", module="whatsapp", need="actions"),
     Tool("buscar_leads", "POST", "/v1/hunter/searches", "Comecei uma busca de leads",
          'busca nova no Hunter (usa a cota): market "b2b" (empresas), query = tipo de negócio, location = cidade, '
-         'sources ["google_maps"]; depois use ver_busca para ver os leads'),
-    Tool("adicionar_lead", "POST", "/v1/hunter/searches/{search_id}/results/{result_id}/add-lead", "Adicionei o lead ao funil"),
-    Tool("enriquecer_empresa", "POST", "/v1/leads/{consumer_id}/company", "Busquei os dados da empresa (CNPJ)"),
+         'sources ["google_maps"]; depois use ver_busca para ver os leads', module="leads"),
+    Tool("adicionar_lead", "POST", "/v1/hunter/searches/{search_id}/results/{result_id}/add-lead", "Adicionei o lead ao funil", module="leads"),
+    Tool("enriquecer_empresa", "POST", "/v1/leads/{consumer_id}/company", "Busquei os dados da empresa (CNPJ)", module="leads"),
     Tool("lembrar", "POST", "/v1/memory", "Guardei na memória", "algo que o dono pediu para lembrar"),
     Tool("adicionar_conhecimento", "POST", "/v1/knowledge", "Adicionei à base de conhecimento"),
-    Tool("legenda", "POST", "/v1/marketing/caption", "Escrevi a legenda"),
-    Tool("plano_de_conteudo", "POST", "/v1/marketing/clients/{client_id}/content-plan", "Montei o plano de conteúdo"),
-    Tool("sugerir_anuncio", "POST", "/v1/marketing/clients/{client_id}/meta-ads/suggest", "Preparei sugestões de anúncio"),
-    Tool("gerar_relatorio", "POST", "/v1/marketing/reports", "Gerei o relatório"),
+    Tool("legenda", "POST", "/v1/marketing/caption", "Escrevi a legenda", module="marketing"),
+    Tool("plano_de_conteudo", "POST", "/v1/marketing/clients/{client_id}/content-plan", "Montei o plano de conteúdo", module="marketing"),
+    Tool("sugerir_anuncio", "POST", "/v1/marketing/clients/{client_id}/meta-ads/suggest", "Preparei sugestões de anúncio", module="marketing"),
+    Tool("gerar_relatorio", "POST", "/v1/marketing/reports", "Gerei o relatório", module="marketing"),
     # ---- reaches people outside or changes how the business runs: one tap to confirm
     Tool("responder_conversa", "POST", "/v1/inbox/threads/{thread_id}/messages", "Enviei a mensagem",
-         "envia mensagem ao cliente na conversa", confirm=True),
+         "envia mensagem ao cliente na conversa", confirm=True, module="whatsapp"),
     Tool("ligar_desligar_kiara_na_conversa", "PATCH", "/v1/inbox/threads/{thread_id}/automation",
-         "Mudei o atendimento automático da conversa", confirm=True),
+         "Mudei o atendimento automático da conversa", confirm=True, module="whatsapp"),
     Tool("decidir_aprovacao", "POST", "/v1/approvals/{request_id}/decision", "Decidi a aprovação", confirm=True),
-    Tool("pausar_anuncio", "POST", "/v1/marketing/meta-ads/{ad_id}/pause", "Pausei o anúncio", confirm=True),
-    Tool("retomar_anuncio", "POST", "/v1/marketing/meta-ads/{ad_id}/resume", "Retomei o anúncio", confirm=True),
-    Tool("aprovar_anuncio", "POST", "/v1/marketing/meta-ads/{ad_id}/approve", "Aprovei o anúncio", confirm=True),
-    Tool("publicar_agora", "POST", "/v1/marketing/deliverables/{deliverable_id}/publish-now", "Publiquei", confirm=True),
+    Tool("pausar_anuncio", "POST", "/v1/marketing/meta-ads/{ad_id}/pause", "Pausei o anúncio", confirm=True, module="marketing"),
+    Tool("retomar_anuncio", "POST", "/v1/marketing/meta-ads/{ad_id}/resume", "Retomei o anúncio", confirm=True, module="marketing"),
+    Tool("aprovar_anuncio", "POST", "/v1/marketing/meta-ads/{ad_id}/approve", "Aprovei o anúncio", confirm=True, module="marketing"),
+    Tool("publicar_agora", "POST", "/v1/marketing/deliverables/{deliverable_id}/publish-now", "Publiquei", confirm=True, module="marketing"),
     Tool("salvar_negocio", "PUT", "/v1/sales/service", "Salvei o negócio e preços",
-         "envie o objeto completo lido em ver_negocio com a mudança", confirm=True),
+         "envie o objeto completo lido em ver_negocio com a mudança", confirm=True, module="whatsapp"),
 )
 BY_NAME = {tool.name: tool for tool in TOOLS}
+ALL_MODULES = ("leads", "whatsapp", "marketing", "chat")
+SELLS_SITES = re.compile(r"\bsites?\b|landing ?pages?|web ?design|desenvolvimento web|cria[cç][aã]o de (?:sites?|lojas?)|loja virtual|"
+                         r"p[aá]gina de vendas|programa[cç][aã]o web", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Profile:
+    """What makes sense for this account: its modules, what it sells and what Kiara may do in its niche.
+    System administrators get everything."""
+    admin: bool
+    modules: frozenset[str]
+    needs: frozenset[str]
+
+    def allows(self, tool: Tool) -> bool:
+        if self.admin:
+            return True
+        return (not tool.module or tool.module in self.modules) and (not tool.need or tool.need in self.needs)
+
+
+def account_modules(context: RequestContext) -> frozenset[str]:
+    """The same rule as the site (apps/web/src/lib/modules.ts): what the administrator chose, Leads by default."""
+    if context.modules is None:
+        return frozenset({"leads"})
+    keys = set(context.modules)
+    if "automation" in keys:  # split into WhatsApp (service flows) and Leads (CRM routines) on 2026-12-07
+        keys |= {"whatsapp", "leads"}
+    return frozenset(keys & {"leads", "whatsapp", "marketing"})
+
+
+async def load_profile(client: httpx.AsyncClient, context: RequestContext) -> Profile:
+    from .admins import is_system_admin
+
+    if is_system_admin(context.email):
+        return Profile(True, frozenset(ALL_MODULES), frozenset({"services", "sells_sites", "actions"}))
+    modules = account_modules(context)
+    needs: set[str] = set()
+    offer = ""
+    try:
+        sales = (await client.get("/v1/sales/profile")).json()
+        offer = " ".join(str(sales.get(key) or "") for key in ("offer", "business_name")) if isinstance(sales, dict) else ""
+        service = (await client.get("/v1/sales/service")).json()
+        setup = service.get("setup") if isinstance(service, dict) else None
+    except (httpx.HTTPError, ValueError):
+        setup = None
+    if SELLS_SITES.search(offer):
+        needs.add("sells_sites")
+    if isinstance(setup, dict):
+        if any(isinstance(item, dict) and str(item.get("name") or "").strip() for item in setup.get("services") or []):
+            needs.add("services")
+        from .service_actions import enabled_actions
+        from .service_setup import stored_setup
+
+        kinds = enabled_actions(stored_setup(setup))
+        if kinds:
+            needs.add("actions")
+            needs.update(f"action:{kind}" for kind in kinds)
+    if offer.strip():
+        needs.add("services")  # a written offer is enough for a proposal
+    return Profile(False, modules, frozenset(needs))
+
+
+# Ready-made requests shown when the panel opens: only what fits the account (admins see all).
+SUGGESTIONS: tuple[tuple[str, str, str], ...] = (
+    ("Quais leads devo chamar hoje?", "leads", ""),
+    ("O que está esperando resposta no WhatsApp?", "whatsapp", ""),
+    ("Quais agendamentos estão para confirmar?", "whatsapp", "action:schedule"),
+    ("Quais pedidos estão em aberto?", "whatsapp", "action:order"),
+    ("Quais chamados de suporte estão abertos?", "whatsapp", "action:ticket"),
+    ("Monte uma proposta para o último lead", "leads", "services"),
+    ("Crie um site demo para o último lead", "leads", "sells_sites"),
+    ("Encontre novos clientes para mim", "leads", ""),
+    ("Monte os posts da próxima semana", "marketing", ""),
+    ("Como estão meus anúncios?", "marketing", ""),
+)
+
+
+def suggestions_for(profile: Profile, limit: int = 4) -> list[str]:
+    fitting = [text for text, module, need in SUGGESTIONS
+               if profile.admin or (module in profile.modules and (not need or need in profile.needs))]
+    return fitting if profile.admin else fitting[:limit]
 
 
 # ---------------------------------------------------------------- tool signatures, from the API's own description
@@ -142,9 +224,11 @@ def signature(spec: dict[str, Any], tool: Tool) -> dict[str, Any]:
             "idempotent": "idempotency-key" in headers}
 
 
-def catalog_text(spec: dict[str, Any]) -> str:
+def catalog_text(spec: dict[str, Any], profile: Profile | None = None) -> str:
     lines = []
     for tool in TOOLS:
+        if profile is not None and not profile.allows(tool):
+            continue
         sig = signature(spec, tool)
         fields = [f"{name}*" for name in sig["path"]] + (["version*: integer (a versão atual do item, vem na consulta)"] if sig["versioned"] else [])
         fields += [f"{name}: {kind}" for name, kind in sig["query"].items()]
@@ -177,10 +261,13 @@ def for_model(value: Any, limit: int = 3500) -> str:
 
 # ---------------------------------------------------------------- running one tool
 
-async def call_tool(client: httpx.AsyncClient, spec: dict[str, Any], name: str, args: Any) -> dict[str, Any]:
+async def call_tool(client: httpx.AsyncClient, spec: dict[str, Any], name: str, args: Any,
+                    profile: Profile | None = None) -> dict[str, Any]:
     tool = BY_NAME.get(str(name))
     if tool is None:
         return {"ok": False, "error": f"Ferramenta desconhecida: {name}"}
+    if profile is not None and not profile.allows(tool):
+        return {"ok": False, "error": "Isso não faz parte do seu plano ou do seu negócio."}
     args = dict(args) if isinstance(args, dict) else {}
     sig = signature(spec, tool)
     path = tool.path
@@ -345,8 +432,8 @@ def _step(tool: Tool, result: dict[str, Any]) -> dict[str, Any]:
 
 
 async def run(ask: Ask, client: httpx.AsyncClient, spec: dict[str, Any], message: str, history: list[dict[str, str]],
-              today: str) -> dict[str, Any]:
-    conversation = [{"role": "system", "content": SYSTEM.format(today=today, catalog=catalog_text(spec), max_calls=MAX_CALLS)}]
+              today: str, profile: Profile | None = None) -> dict[str, Any]:
+    conversation = [{"role": "system", "content": SYSTEM.format(today=today, catalog=catalog_text(spec, profile), max_calls=MAX_CALLS)}]
     for turn in history[-12:]:
         if turn.get("role") in {"user", "assistant"} and isinstance(turn.get("content"), str):
             conversation.append({"role": turn["role"], "content": turn["content"][:1500]})
@@ -366,14 +453,14 @@ async def run(ask: Ask, client: httpx.AsyncClient, spec: dict[str, Any], message
         observations = []
         for call in plan["calls"]:
             tool = BY_NAME.get(str(call.get("tool")))
-            if tool is None:
-                observations.append(f"{call.get('tool')}: ferramenta não existe")
+            if tool is None or (profile is not None and not profile.allows(tool)):
+                observations.append(f"{call.get('tool')}: ação não disponível para este cliente")
                 continue
             if tool.confirm:
                 pending.append({"tool": tool.name, "args": call.get("args") or {}, "label": tool.label})
                 observations.append(f"{tool.name}: aguardando confirmação do dono (não execute de novo)")
                 continue
-            result = await call_tool(client, spec, tool.name, call.get("args"))
+            result = await call_tool(client, spec, tool.name, call.get("args"), profile)
             steps.append(_step(tool, result))
             observations.append(f"{tool.name}: " + (for_model(result["data"]) if result["ok"] else "ERRO " + result["error"]))
         conversation.append({"role": "assistant", "content": json.dumps({"calls": plan["calls"], "say": plan["say"]}, ensure_ascii=False)})
@@ -404,7 +491,14 @@ def create_agent_router(ask: Ask | None = None, usage=None) -> APIRouter:
 
         today = datetime.now(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M (%A)")
         async with internal_client(request) as client:
-            return await run(model, client, request.app.openapi(), body.message.strip(), body.history, today)
+            profile = await load_profile(client, context)
+            return await run(model, client, request.app.openapi(), body.message.strip(), body.history, today, profile)
+
+    @router.get("/suggestions")
+    async def suggestions_route(request: Request, context: Context) -> dict[str, Any]:
+        guard(request)
+        async with internal_client(request) as client:
+            return {"suggestions": suggestions_for(await load_profile(client, context))}
 
     @router.post("/confirm")
     async def confirm_route(body: ConfirmInput, request: Request, context: Context) -> dict[str, Any]:
@@ -413,11 +507,12 @@ def create_agent_router(ask: Ask | None = None, usage=None) -> APIRouter:
         spec = request.app.openapi()
         steps = []
         async with internal_client(request) as client:
+            profile = await load_profile(client, context)
             for call in body.calls:
                 tool = BY_NAME.get(str(call.get("tool")))
-                if tool is None:
+                if tool is None or not profile.allows(tool):
                     raise ApiError(422, "unknown_tool", "Ação desconhecida.")
-                steps.append(_step(tool, await call_tool(client, spec, tool.name, call.get("args"))))
+                steps.append(_step(tool, await call_tool(client, spec, tool.name, call.get("args"), profile)))
         done = sum(1 for step in steps if step["ok"])
         reply = "Pronto." if done == len(steps) else ("Não deu certo." if not done else f"Fiz {done} de {len(steps)}.")
         return {"reply": reply, "steps": steps}

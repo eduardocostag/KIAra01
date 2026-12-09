@@ -49,14 +49,15 @@ def test_kiara_acts_through_the_api_and_waits_to_confirm_what_reaches_people(mon
     from kiara_api.main import create_app
 
     app = create_app()
-    app.dependency_overrides[authenticated_context] = lambda: RequestContext("00000000-0000-4000-8000-000000000001", org, "m", "owner", "c")
+    app.dependency_overrides[authenticated_context] = lambda: RequestContext("00000000-0000-4000-8000-000000000001", org, "m", "owner", "c",
+                                                                          modules=("leads", "whatsapp"))
     with TestClient(app) as client:
         answer = client.post("/v1/agent/ask", json={"message": "passa a pizzaria bella pra contatado e manda um oi"}).json()
         assert answer["reply"].startswith("Movi a Pizzaria Bella")
         assert [step["label"] for step in answer["steps"]] == ["Consultei os leads", "Atualizei o lead"]
         assert all(step["ok"] for step in answer["steps"]), answer["steps"]
         assert answer["pending"] == [{"tool": "responder_conversa", "args": {"thread_id": "abc", "text": "Oi!"}, "label": "Enviei a mensagem"}]
-        assert "não existe" in seen[2]
+        assert "não disponível" in seen[2]
         confirmed = client.post("/v1/agent/confirm", json={"calls": [{"tool": p["tool"], "args": p["args"]} for p in answer["pending"]]}).json()
         assert confirmed["steps"][0]["ok"] is False  # no such conversation: nothing sent, said plainly
         assert client.post("/v1/agent/confirm", json={"calls": [{"tool": "apagar_tudo", "args": {}}]}).status_code == 422
@@ -88,3 +89,31 @@ def test_wrong_shape_is_asked_again_not_shown():
 
     plan = asyncio.run(agent.plan_with_retry(ask, [{"role": "user", "content": "oi"}]))
     assert plan["say"] == "Pronto." and asked[1].startswith("Formato errado")
+
+
+def test_what_kiara_offers_fits_the_client_and_admins_see_everything():
+    from kiara_api.agent import BY_NAME, Profile, account_modules, suggestions_for
+
+    store = Profile(False, frozenset({"leads", "whatsapp"}), frozenset({"actions", "action:order", "services"}))
+    offered = suggestions_for(store)
+    assert "Crie um site demo para o último lead" not in offered and "Quais pedidos estão em aberto?" in offered
+    assert "Quais agendamentos estão para confirmar?" not in offered and len(offered) <= 4
+    assert not store.allows(BY_NAME["criar_site_demo"]) and not store.allows(BY_NAME["pausar_anuncio"])
+    assert store.allows(BY_NAME["listar_registros"]) and store.allows(BY_NAME["lembrar"])
+    agency = Profile(False, frozenset({"leads"}), frozenset({"sells_sites"}))
+    assert agency.allows(BY_NAME["criar_site_demo"]) and not agency.allows(BY_NAME["listar_conversas"])
+    assert "Crie um site demo para o último lead" in suggestions_for(agency)
+    admin = Profile(True, frozenset(), frozenset())
+    assert all(admin.allows(tool) for tool in BY_NAME.values()) and len(suggestions_for(admin)) == 10
+    context = RequestContext("u", "o", "m", "owner", "c")
+    assert account_modules(context) == {"leads"}
+    assert account_modules(RequestContext("u", "o", "m", "owner", "c", modules=("automation", "chat"))) == {"leads", "whatsapp"}
+
+
+def test_site_seller_is_recognized_from_the_offer():
+    from kiara_api.agent import SELLS_SITES
+
+    assert SELLS_SITES.search("Criação de sites, Google Meu Negócio e anúncios")
+    assert SELLS_SITES.search("Landing pages que vendem")
+    assert not SELLS_SITES.search("Gestão de redes sociais e tráfego pago")
+    assert not SELLS_SITES.search("Pizzas artesanais com entrega")

@@ -24,7 +24,7 @@ async def authenticated_context(request: Request) -> RequestContext:
         seat = await team.seat_for(context.user_id)
         if seat:
             context = RequestContext(context.user_id, seat["organization_id"], f"{seat['organization_id']}:{context.user_id}",
-                                     seat["role"], context.correlation_id, context.email)
+                                     seat["role"], context.correlation_id, context.email, context.modules)
     return context
 
 

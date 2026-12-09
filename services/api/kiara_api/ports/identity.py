@@ -11,6 +11,7 @@ class IdentityPrincipal:
     membership_id: str
     role: str
     email: str | None = None
+    modules: tuple[str, ...] | None = None  # app_metadata.modules chosen by a system administrator; None = never set
 
 
 class IdentityVerifier(Protocol):
