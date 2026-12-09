@@ -15,8 +15,8 @@ from test_attendance_db import OWNER_URL, URL, workspace
 
 
 def test_plan_parsing_filtering_and_compacting():
-    assert parse_plan('ok {"calls":[{"tool":"listar_leads"}],"say":"já vejo"} fim') == {"calls": [{"tool": "listar_leads"}], "say": "já vejo"}
-    assert parse_plan("só texto") == {"calls": [], "say": "só texto"}
+    assert parse_plan('ok {"calls":[{"tool":"listar_leads"}],"say":"já vejo"} fim') == {"calls": [{"tool": "listar_leads"}], "say": "já vejo", "ok": True}
+    assert parse_plan("só texto") == {"calls": [], "say": "só texto", "ok": True}
     data = {"items": [{"name": "Pizzaria Bella"}, {"name": "Clínica Sorriso"}]}
     assert filtered(data, ["clinica"]) == {"items": [{"name": "Clínica Sorriso"}]}
     assert len(compact(list(range(40)))) == 16 and compact({"a": "", "b": None, "c": 1}) == {"c": 1}
@@ -64,3 +64,27 @@ def test_kiara_acts_through_the_api_and_waits_to_confirm_what_reaches_people(mon
     with psycopg.connect(OWNER_URL) as db:
         stage, action = db.execute("SELECT stage,next_action FROM pipeline_entries WHERE id=%s", (entry,)).fetchone()
     assert (stage, action) == ("contacted", "Ligar sexta")
+
+
+def test_native_tool_markup_is_read_and_never_shown():
+    # What production returned on 2026-12-09 for "Crie um site demo para o último lead".
+    seen = '<invoke name="listar_leads">\n</invoke>\n</invoke>\n\nWait, I need to respond in the required JSON format only.\n\n<invoke name="x">\n</invoke>'
+    assert parse_plan(seen) == {"calls": [{"tool": "listar_leads", "args": {}}], "say": "", "ok": True}
+    with_args = '<invoke name="criar_site_demo"><parameter name="pipeline_entry_id">abc</parameter><parameter name="fresh">true</parameter></invoke>'
+    assert parse_plan(with_args)["calls"] == [{"tool": "criar_site_demo", "args": {"pipeline_entry_id": "abc", "fresh": True}}]
+    assert parse_plan("Wait, I need to respond in the required JSON format only.")["ok"] is False
+    assert parse_plan("Você tem 3 leads em contatado.") == {"calls": [], "say": "Você tem 3 leads em contatado.", "ok": True}
+
+
+def test_wrong_shape_is_asked_again_not_shown():
+    import asyncio
+
+    answers = iter(["<invoke name=\"x\"></invoke> Wait, JSON only", '{"calls": [], "say": "Pronto."}'])
+    asked = []
+
+    async def ask(conversation):
+        asked.append(conversation[-1]["content"])
+        return next(answers)
+
+    plan = asyncio.run(agent.plan_with_retry(ask, [{"role": "user", "content": "oi"}]))
+    assert plan["say"] == "Pronto." and asked[1].startswith("Formato errado")

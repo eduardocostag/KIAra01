@@ -246,13 +246,14 @@ def internal_client(request: Request) -> httpx.AsyncClient:
 SYSTEM = """Você é a Kiara, a assistente que trabalha dentro do sistema do assinante (leads, WhatsApp, marketing).
 O dono pede algo em uma frase e você FAZ, usando as ferramentas abaixo. Hoje é {today}.
 
-Ferramentas (campos com * são obrigatórios; ids você obtém consultando antes, nunca invente):
+Ações disponíveis. Você NÃO tem ferramentas nativas nem chamadas de função: para usar uma ação, escreva o nome
+dela no campo "tool" do JSON. Campos com * são obrigatórios; ids você obtém consultando antes, nunca invente:
 {catalog}
 
 Toda consulta (listar_*, ver_*) aceita também filtro: palavras para trazer só os itens que as mencionam
 (ex.: nome do lead). Listas longas vêm cortadas: use filtro quando procurar algo específico.
 
-Responda SEMPRE só com JSON:
+Responda SEMPRE só com JSON (sem texto antes ou depois, sem tags como <invoke>):
 {{"calls": [{{"tool": "nome", "args": {{...}}}}], "say": "texto para o dono"}}
 - Para agir ou consultar, preencha "calls" (até {max_calls} por vez). Você recebe os resultados e continua.
 - Quando terminar, mande "calls": [] e em "say" conte em português, curto e direto, o que fez e o resultado.
@@ -265,16 +266,60 @@ Responda SEMPRE só com JSON:
 """
 
 
-def parse_plan(text: str) -> dict[str, Any]:
-    match = re.search(r"\{.*\}", text or "", re.DOTALL)
-    if not match:
-        return {"calls": [], "say": (text or "").strip()}
+_INVOKE = re.compile(r"<invoke\s+name=[\"']([\w-]+)[\"']\s*>(.*?)</invoke>", re.DOTALL)
+_PARAMETER = re.compile(r"<parameter\s+name=[\"']([\w-]+)[\"'][^>]*>(.*?)</parameter>", re.DOTALL)
+_TECHNICAL = re.compile(r"</?(?:invoke|parameter|function_calls|antml|tool_use)\b|\bJSON\b|^\s*[{\[]", re.IGNORECASE)
+
+
+def _parameter_value(raw: str) -> Any:
+    raw = raw.strip()
     try:
-        data = json.loads(match.group(0))
+        return json.loads(raw)
     except ValueError:
-        return {"calls": [], "say": ""}
-    calls = [call for call in data.get("calls") or [] if isinstance(call, dict) and call.get("tool")][:MAX_CALLS]
-    return {"calls": calls, "say": str(data.get("say") or "").strip()}
+        return raw
+
+
+def parse_plan(text: str) -> dict[str, Any]:
+    """The model's plan. JSON is asked for; the native tool-call markup some models fall back to is read too.
+    "ok" is False when the answer had neither: it is never shown as is (it may be markup or English)."""
+    text = text or ""
+    for match in re.finditer(r"\{.*\}", text, re.DOTALL):
+        try:
+            data = json.loads(match.group(0))
+        except ValueError:
+            continue
+        if isinstance(data, dict) and ("calls" in data or "say" in data):
+            calls = [call for call in data.get("calls") or [] if isinstance(call, dict) and call.get("tool")][:MAX_CALLS]
+            return {"calls": calls, "say": _clean_say(str(data.get("say") or "")), "ok": True}
+    invoked = [{"tool": name, "args": {key: _parameter_value(value) for key, value in _PARAMETER.findall(body)}}
+               for name, body in _INVOKE.findall(text) if name in BY_NAME]
+    if invoked:
+        return {"calls": invoked[:MAX_CALLS], "say": "", "ok": True}
+    plain = text.strip()
+    if plain and not _TECHNICAL.search(plain) and "<" not in plain:
+        return {"calls": [], "say": plain, "ok": True}  # a plain answer in words
+    return {"calls": [], "say": "", "ok": False}
+
+
+def _clean_say(say: str) -> str:
+    """No markup, ids or English self-talk reach the person."""
+    say = re.sub(r"<[^>]{1,200}>", "", say).strip()
+    return say
+
+
+async def plan_with_retry(ask: Ask, conversation: list[dict[str, str]]) -> dict[str, Any]:
+    """Asks again (at most twice) when the answer came in the wrong shape."""
+    plan = parse_plan(await ask(conversation))
+    for _attempt in range(2):
+        if plan["ok"]:
+            return plan
+        plan = parse_plan(await ask(conversation + [{"role": "user", "content": FORMAT_REMINDER}]))
+    return plan
+
+
+FORMAT_REMINDER = ('Formato errado. Não use tags nem chamadas de função nativas. Responda agora só com uma linha JSON, '
+                   'por exemplo {"calls": [{"tool": "listar_leads", "args": {}}], "say": ""} ou '
+                   '{"calls": [], "say": "resposta para o dono"}.')
 
 
 class AskInput(BaseModel):
@@ -314,7 +359,7 @@ async def run(ask: Ask, client: httpx.AsyncClient, spec: dict[str, Any], message
         if time.monotonic() - started > DEADLINE_SECONDS:
             say = say or "Fiz parte do pedido; peça de novo para eu continuar."
             break
-        plan = parse_plan(await ask(conversation))
+        plan = await plan_with_retry(ask, conversation)
         say = plan["say"] or say
         if not plan["calls"]:
             break
@@ -335,7 +380,7 @@ async def run(ask: Ask, client: httpx.AsyncClient, spec: dict[str, Any], message
         conversation.append({"role": "user", "content": "Resultados:\n" + "\n".join(observations)})
     else:
         conversation.append({"role": "user", "content": "Pare aqui e responda só com o say final, calls vazio."})
-        say = parse_plan(await ask(conversation))["say"] or say
+        say = (await plan_with_retry(ask, conversation))["say"] or say
     return {"reply": say or ("Preparei para você confirmar." if pending else "Não consegui concluir agora."),
             "steps": steps, "pending": pending}
 
