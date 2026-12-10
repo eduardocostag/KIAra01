@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
-import { formatMoney, META_AD_GOALS, META_AD_STATUS, parseMoney, type AdLead, type AdsAdvice, type AdsEvent, type MarketingData, type MetaAd, type MetaAdGoal, type MetaAdsPanel } from "@/lib/marketing"
+import { formatMoney, META_AD_GOALS, metaAdStatus, parseMoney, type AdLead, type AdsAdvice, type AdsEvent, type GoogleLaunch, type MarketingData, type MetaAd, type MetaAdGoal, type MetaAdsPanel } from "@/lib/marketing"
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/marketing${path}`, {
@@ -75,8 +75,9 @@ export function AdsWorkspace() {
   }
 
   const ready = Boolean(panel?.meta_connected && panel.ad_account && panel.settings.latitude != null)
-  const suggestions = panel?.ads.filter((ad) => ad.status === "suggested" || ad.status === "failed") ?? []
-  const running = panel?.ads.filter((ad) => !["suggested", "failed", "dismissed"].includes(ad.status)) ?? []
+  const suggestions = panel?.ads.filter((ad) => (ad.status === "suggested" && !ad.auto_launch) || ad.status === "failed") ?? []
+  const running = panel?.ads.filter((ad) => (ad.status === "suggested" && ad.auto_launch) || !["suggested", "failed", "dismissed"].includes(ad.status)) ?? []
+  const google = panel?.google ?? []
   const toggle = (ad: MetaAd, resume: boolean) => act(`run-${ad.id}`, `/meta-ads/${ad.id}/${resume ? "resume" : "pause"}`)
 
   const actions = <>
@@ -145,9 +146,10 @@ export function AdsWorkspace() {
             </div>
           </TabsContent>
 
-          <TabsContent value="campaigns">
+          <TabsContent value="campaigns" className="space-y-4">
             {running.length ? <ul className="space-y-2">{running.map((ad) => <RunningAd key={ad.id} ad={ad} busy={busy} onToggle={(resume) => void toggle(ad, resume)} />)}</ul>
               : <p className="text-sm text-muted-foreground">Nenhum anúncio ainda.</p>}
+            {google.length ? <Box title="No Google"><GoogleLaunches items={google} /></Box> : null}
           </TabsContent>
 
           <TabsContent value="approve">
@@ -243,7 +245,7 @@ function CampaignTable({ ads }: { ads: MetaAd[] }) {
     <thead><tr className="text-left text-xs text-muted-foreground">
       <th className="px-1 pb-2 font-medium">Anúncio</th><th className="hidden px-1 pb-2 font-medium sm:table-cell">Objetivo</th><th className="hidden px-1 pb-2 font-medium sm:table-cell">Status</th>
       <th className="px-1 pb-2 text-right font-medium">Gasto</th><th className="px-1 pb-2 text-right font-medium">Result.</th><th className="px-1 pb-2 text-right font-medium">Custo</th></tr></thead>
-    <tbody>{ads.map((ad) => { const status = META_AD_STATUS[ad.status]; return <tr key={ad.id} className="border-t">
+    <tbody>{ads.map((ad) => { const status = metaAdStatus(ad); return <tr key={ad.id} className="border-t">
       <td className="max-w-[160px] truncate px-1 py-2"><span className={cn("mr-1.5 inline-block size-1.5 rounded-full align-middle sm:hidden", ad.status === "active" ? "bg-emerald-500" : "bg-muted-foreground")} aria-hidden="true" />{ad.title}</td>
       <td className="hidden px-1 py-2 text-muted-foreground sm:table-cell">{META_AD_GOALS[ad.goal ?? "whatsapp"].short}</td>
       <td className="hidden px-1 py-2 sm:table-cell"><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px]", status.tone)}>{status.label}</span></td>
@@ -402,8 +404,21 @@ function Suggestion({ ad, busy, hasSite, onApprove, onDismiss }: {
   </article>
 }
 
+function GoogleLaunches({ items }: { items: GoogleLaunch[] }) {
+  const label = { active: "No ar", paused: "Pausada", finished: "Encerrada", failed: "Não foi ao ar" }
+  const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+  return <ul className="divide-y">{items.map((item) => <li key={item.id} className="space-y-0.5 py-2.5 first:pt-0 last:pb-0 text-sm">
+    <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{item.name}</span>
+      <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", item.status === "active" ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+        : item.status === "failed" ? "border-red-400/30 bg-red-400/10 text-red-300" : "text-muted-foreground")}>{label[item.status]}</span></div>
+    <p className="text-xs text-muted-foreground">{formatMoney(item.daily_budget_cents)}/dia de {date(item.starts_on)} a {date(item.ends_on)} · {item.keywords} palavras-chave
+      {item.status !== "failed" ? ` · ${formatMoney(item.spend_cents)} investidos · ${item.clicks} clique(s)` : ""}</p>
+    {item.error ? <p className="text-xs text-red-600 dark:text-red-300">{item.error}</p> : null}
+  </li>)}</ul>
+}
+
 function RunningAd({ ad, busy, onToggle }: { ad: MetaAd; busy: string; onToggle: (resume: boolean) => void }) {
-  const status = META_AD_STATUS[ad.status]
+  const status = metaAdStatus(ad)
   const goal = META_AD_GOALS[ad.goal ?? "whatsapp"]
   const canToggle = ad.status === "active" || ad.status === "paused"
   return <li className="flex flex-col gap-2 rounded-2xl border bg-card/60 p-3 sm:flex-row sm:items-center">

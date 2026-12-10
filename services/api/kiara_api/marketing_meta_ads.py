@@ -29,7 +29,7 @@ import re
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -44,6 +44,7 @@ from .http.dependencies import authenticated_context
 from .http.errors import ApiError
 from .marketing_publishing import PROVIDER as META_PROVIDER
 from .marketing_publishing import MetaClient, PublishError
+from .marketing_traffic import committed_google_cents
 from .whatsapp_cloud import graph as default_graph
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,7 @@ Goal = Literal["whatsapp", "instagram_direct", "website", "reach"]
 MAX_DAILY_BUDGET_CENTS = 50_000  # R$ 500 a day: a bigger push is set up in Meta's own Ads Manager
 SUGGESTIONS = 3
 LEAD_LOOKBACK = timedelta(days=3)
+BRASILIA = timezone(timedelta(hours=-3))
 
 
 class AdsError(Exception):
@@ -354,7 +356,8 @@ class MetaAdsService:
         live = [ad for ad in ads if ad["status"] in ("active", "review", "paused", "finished")]
         spend = sum(ad["spend_cents"] for ad in live)
         conversations = sum(ad["conversations"] for ad in live)
-        month = month_budget(ads, int(settings.get("monthly_budget_cents") or 0), self._now())
+        google = await self.google_month(organization_id, client_id)
+        month = month_budget(ads, int(settings.get("monthly_budget_cents") or 0), self._now(), (google["spent_cents"], google["committed_cents"]))
         sales_value = sum(ad["sales_value_cents"] for ad in live)
         org = _uuid("organization", organization_id)
         async with self._postgres._transaction(organization_id) as connection:
@@ -383,6 +386,7 @@ class MetaAdsService:
                        "sales_value_cents": sales_value,
                        "return_ratio": round(sales_value / spend, 1) if spend and sales_value else None},
             "ads": ads,
+            "google": google["launches"],
         }
 
     async def list_ads(self, organization_id: str, client_id: UUID) -> list[dict[str, Any]]:
@@ -507,7 +511,8 @@ class MetaAdsService:
                 "SELECT deliverable_id FROM marketing_meta_ads WHERE organization_id=%s AND client_id=%s AND deliverable_id IS NOT NULL",
                 (org, client_id))).fetchall()}
             waiting = (await (await connection.execute(
-                "SELECT count(*) AS n FROM marketing_meta_ads WHERE organization_id=%s AND client_id=%s AND status='suggested'",
+                """SELECT count(*) AS n FROM marketing_meta_ads WHERE organization_id=%s AND client_id=%s AND status='suggested'
+                   AND NOT auto_launch""",
                 (org, client_id))).fetchone())["n"]
         posts = [post for post in overview["posts"] if post["ig_media_id"] and UUID(post["id"]) not in used
                  and post["kind"] != "stories" and (post["reach"] or post["interactions"])]
@@ -555,8 +560,10 @@ class MetaAdsService:
         async with self._postgres._transaction(organization_id) as connection:
             pending = await self._ad(connection, org, ad_id)
         owner = await self._client(organization_id, pending["client_id"])
-        too_much = over_budget(await self.list_ads(organization_id, pending["client_id"]),
-                               int(owner["settings"].get("monthly_budget_cents") or 0), body.daily_budget_cents, body.days, self._now())
+        google = await self.google_month(organization_id, pending["client_id"])
+        ads = [ad for ad in await self.list_ads(organization_id, pending["client_id"]) if ad["id"] != str(ad_id)]  # not counted twice
+        too_much = over_budget(ads, int(owner["settings"].get("monthly_budget_cents") or 0), body.daily_budget_cents, body.days,
+                               self._now(), (google["spent_cents"], google["committed_cents"]))
         if too_much:
             raise ApiError(422, "over_monthly_budget", too_much)
         async with self._postgres._transaction(organization_id) as connection:
@@ -702,6 +709,10 @@ class MetaAdsService:
                     await add_event(connection, org, client_id, ad["id"], *event)
             outcome["synced"] += 1
         try:
+            outcome["campaign_ads"] = await self.launch_campaign_ads(organization_id, client_id)
+        except Exception:  # never break the hourly numbers
+            logger.exception("marketing.meta_ads.campaign_ads_failed")
+        try:
             outcome["pilot"] = await self.run_pilot(organization_id, client, meta)
         except Exception:  # the pilot must never break the hourly numbers
             logger.exception("marketing.meta_ads.pilot_failed")
@@ -717,6 +728,60 @@ class MetaAdsService:
             await queue_meta_ads(connection, org, client_id, self._now() + SYNC_EVERY, after_sync=True)
         return outcome
 
+    async def google_month(self, organization_id: str, client_id: UUID) -> dict[str, Any]:
+        """The Google search campaigns Kiara created for this company: this month's spend, what they still will spend, the list."""
+        org = _uuid("organization", organization_id)
+        today = self._now().astimezone(BRASILIA).date()
+        async with self._postgres._transaction(organization_id) as connection:
+            rows = [dict(row) for row in await (await connection.execute(
+                """SELECT l.*, c.cost_micros, c.clicks, c.impressions, c.conversions, c.month FROM marketing_google_launches l
+                   LEFT JOIN marketing_ads_campaigns c ON c.organization_id=l.organization_id AND c.client_id=l.client_id
+                     AND c.campaign_id=l.google_campaign_id AND l.google_campaign_id<>''
+                   WHERE l.organization_id=%s AND l.client_id=%s ORDER BY l.created_at DESC LIMIT 20""", (org, client_id))).fetchall()]
+        this_month = today.replace(day=1)
+        spent = sum(int(row["cost_micros"] or 0) // 10_000 for row in rows if row.get("month") == this_month)
+        launches = [{"id": str(row["id"]), "name": row["name"], "status": row["status"], "error": row["error"],
+                     "daily_budget_cents": row["daily_budget_cents"], "starts_on": row["starts_on"].isoformat(),
+                     "ends_on": row["ends_on"].isoformat(), "keywords": row["keywords"],
+                     "spend_cents": int(row["cost_micros"] or 0) // 10_000, "clicks": int(row["clicks"] or 0),
+                     "impressions": int(row["impressions"] or 0), "conversions": float(row["conversions"] or 0)} for row in rows]
+        return {"spent_cents": spent, "committed_cents": committed_google_cents(rows, today), "launches": launches}
+
+    async def launch_campaign_ads(self, organization_id: str, client_id: UUID) -> int:
+        """Ads approved inside a campaign go live as soon as their post is on Instagram (no second approval)."""
+        org = _uuid("organization", organization_id)
+        today = self._now().astimezone(BRASILIA).date()
+        async with self._postgres._transaction(organization_id) as connection:
+            waiting = [dict(row) for row in await (await connection.execute(
+                """SELECT a.id,a.title,a.daily_budget_cents,a.days,a.radius_km,a.goal,d.due_date,d.publish_status,
+                     coalesce(d.publish_result->'instagram'->>'id','') AS ig_id, coalesce(m.plan->>'name','') AS campaign
+                   FROM marketing_meta_ads a
+                   LEFT JOIN marketing_deliverables d ON d.organization_id=a.organization_id AND d.id=a.deliverable_id
+                   LEFT JOIN marketing_campaigns m ON m.organization_id=a.organization_id AND m.id=a.marketing_campaign_id
+                   WHERE a.organization_id=%s AND a.client_id=%s AND a.auto_launch AND a.status='suggested'""",
+                (org, client_id))).fetchall()]
+        launched = 0
+        for ad in waiting:
+            if not re.fullmatch(r"[0-9]{1,40}", ad["ig_id"] or ""):
+                if ad["due_date"] is None or today > ad["due_date"] + timedelta(days=2):  # the post never went out: drop the ad
+                    async with self._postgres._transaction(organization_id) as connection:
+                        await connection.execute("UPDATE marketing_meta_ads SET status='dismissed',updated_at=now() WHERE organization_id=%s AND id=%s",
+                                                 (org, ad["id"]))
+                        await add_event(connection, org, client_id, ad["id"], "failed", f"“{ad['title'][:200]}” não foi anunciado",
+                                        "O post da campanha não foi publicado no Instagram, então não havia o que impulsionar.")
+                continue
+            async with self._postgres._transaction(organization_id) as connection:
+                await connection.execute("UPDATE marketing_meta_ads SET ig_media_id=%s,updated_at=now() WHERE organization_id=%s AND id=%s",
+                                         (ad["ig_id"], org, ad["id"]))
+            try:
+                await self.launch(organization_id, ad["id"], ApproveInput(
+                    daily_budget_cents=ad["daily_budget_cents"], days=min(30, ad["days"]), radius_km=float(ad["radius_km"]),
+                    goal=ad["goal"]), note=f"Aprovado na campanha “{ad['campaign'][:80]}”." if ad["campaign"] else "Aprovado na campanha.")
+                launched += 1
+            except ApiError:
+                continue  # the failure is on the ad and in "O que a Kiara fez"
+        return launched
+
     async def run_pilot(self, organization_id: str, client: dict[str, Any], meta: MetaClient) -> int:
         """The traffic pilot (owner switched it on and set a monthly budget): carry out ads_playbook.pilot_moves. Returns moves done."""
         settings = client["settings"]
@@ -725,8 +790,9 @@ class MetaAdsService:
             return 0
         now = self._now()
         ads = await self.list_ads(organization_id, client["id"])
+        google = await self.google_month(organization_id, client["id"])
         moves = ads_playbook.pilot_moves(ads, int(settings.get("max_cost_per_conversation_cents") or 0),
-                                         month_budget(ads, budget, now), now)
+                                         month_budget(ads, budget, now, (google["spent_cents"], google["committed_cents"])), now)
         if not moves:
             return 0
         org = _uuid("organization", organization_id)
@@ -892,26 +958,30 @@ def committed_cents(ads: list[dict[str, Any]], now: datetime) -> int:
     end_of_month = _month_end(now)
     total = 0
     for ad in ads:
-        if ad["status"] not in ("creating", "review", "active"):
+        waiting = ad["status"] == "suggested" and ad.get("auto_launch")
+        if ad["status"] not in ("creating", "review", "active") and not waiting:
             continue
-        ends = datetime.fromisoformat(ad["ends_at"]) if ad.get("ends_at") else end_of_month
+        ends = (datetime.fromisoformat(ad["ends_at"]) if ad.get("ends_at")
+                else now + timedelta(days=int(ad["days"])) if waiting else end_of_month)
         seconds = (min(ends, end_of_month) - now).total_seconds()
         if seconds > 0:
             total += int(ad["daily_budget_cents"]) * -(-int(seconds) // 86_400)
     return total
 
 
-def month_budget(ads: list[dict[str, Any]], budget_cents: int, now: datetime) -> dict[str, Any]:
+def month_budget(ads: list[dict[str, Any]], budget_cents: int, now: datetime, google: tuple[int, int] = (0, 0)) -> dict[str, Any]:
+    """google: (spent, committed) of the Google campaigns Kiara created: one monthly budget for every channel."""
     key = now.strftime("%Y-%m")
     spent = sum(ad["month_spend_cents"] for ad in ads if ad.get("month_key") == key)
-    return ads_playbook.pacing(budget_cents, spent, committed_cents(ads, now), now.date())
+    return ads_playbook.pacing(budget_cents, spent + google[0], committed_cents(ads, now) + google[1], now.date())
 
 
-def over_budget(ads: list[dict[str, Any]], budget_cents: int, daily_cents: int, days: int, now: datetime) -> str:
+def over_budget(ads: list[dict[str, Any]], budget_cents: int, daily_cents: int, days: int, now: datetime,
+                google: tuple[int, int] = (0, 0)) -> str:
     """Why a new ad does not fit in the month's budget ("" when it fits or there is no budget)."""
     if budget_cents <= 0:
         return ""
-    month = month_budget(ads, budget_cents, now)
+    month = month_budget(ads, budget_cents, now, google)
     days_this_month = min(days, month["days_left"])
     new = daily_cents * days_this_month
     left = max(0, budget_cents - month["spent_cents"] - month["committed_cents"])
@@ -950,6 +1020,8 @@ def ad_row(row: dict[str, Any]) -> dict[str, Any]:
             "sales_value_cents": int(row.get("sales_value_cents") or 0), "frequency": float(row.get("frequency") or 0),
             "month_spend_cents": int(row.get("month_spend_cents") or 0), "month_key": row.get("month_key") or "",
             "pilot_changed_at": _iso(row["pilot_changed_at"]) if row.get("pilot_changed_at") else None,
+            "auto_launch": bool(row.get("auto_launch")),
+            "marketing_campaign_id": str(row["marketing_campaign_id"]) if row.get("marketing_campaign_id") else None,
             "paused_reason": row["paused_reason"], "error": row["error"], "starts_at": _iso(row["starts_at"]) if row["starts_at"] else None,
             "ends_at": _iso(row["ends_at"]) if row["ends_at"] else None, "synced_at": _iso(row["synced_at"]) if row["synced_at"] else None}
 

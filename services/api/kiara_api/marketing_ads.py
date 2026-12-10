@@ -220,6 +220,10 @@ class GoogleAdsClient:
         self.call("POST", f"customers/{cid}/campaigns:mutate", {"operations": [
             {"update": {"resourceName": f"customers/{cid}/campaigns/{digits(campaign_id)}", "status": status}, "updateMask": "status"}]})
 
+    def mutate(self, customer_id: str, operations: list[dict[str, Any]]) -> dict[str, Any]:
+        """Several creations in one request: Google applies all of them or none."""
+        return self.call("POST", f"customers/{digits(customer_id)}/googleAds:mutate", {"mutateOperations": operations})
+
     def set_budget(self, customer_id: str, budget_id: str, micros: int) -> None:
         cid = digits(customer_id)
         self.call("POST", f"customers/{cid}/campaignBudgets:mutate", {"operations": [
@@ -461,6 +465,13 @@ class AdsService:
                     (org, client_id, item["campaign_id"], item["name"], item["status"], item["channel"], item["budget_id"],
                      item["daily_budget_micros"], first, item["cost_micros"], item["impressions"], item["clicks"], item["conversions"]))
             await queue_ads_sync(connection, org, client_id, self._now() + SYNC_EVERY)
+            # Kiara's own campaigns follow what Google says (paused by the owner in Google, ended on their date).
+            await connection.execute(
+                """UPDATE marketing_google_launches l SET status=CASE WHEN l.ends_on < %s THEN 'finished'
+                     WHEN c.status='PAUSED' THEN 'paused' WHEN c.status='ENABLED' THEN 'active' ELSE l.status END, updated_at=now()
+                   FROM marketing_ads_campaigns c WHERE l.organization_id=%s AND l.client_id=%s AND l.status IN ('active','paused')
+                     AND c.organization_id=l.organization_id AND c.client_id=l.client_id AND c.campaign_id=l.google_campaign_id""",
+                (self._now().astimezone(BRASILIA).date(), org, client_id))
         return await self.campaigns(organization_id, client_id)
 
     async def campaigns(self, organization_id: str, client_id: UUID) -> dict[str, Any]:
@@ -482,6 +493,43 @@ class AdsService:
                            "impressions": sum(item["impressions"] for item in items),
                            "conversions": round(sum(item["conversions"] for item in items), 2),
                            "daily_budget_cents": sum(item["daily_budget_cents"] for item in items if item["status"] == "ENABLED")}}
+
+    async def ready(self, organization_id: str, client_id: UUID) -> bool:
+        """Google Ads connected and this company's ad account chosen."""
+        try:
+            await self._customer(organization_id, client_id)
+        except ApiError:
+            return False
+        credentials = await self._credentials(organization_id) or {}
+        return bool(credentials.get("refresh_token"))
+
+    async def launch_search(self, organization_id: str, client_id: UUID, *, marketing_campaign_id: UUID | None, google: dict[str, Any],
+                            name: str, daily_cents: int, start: date, end: date, final_url: str, latitude: float | None,
+                            longitude: float | None, radius_km: float) -> dict[str, Any]:
+        """Create one Google search campaign from the campaign team's plan (approved by the owner). It ends by itself on `end`."""
+        from .marketing_traffic import google_campaign_id, google_search_operations
+
+        customer = await self._customer(organization_id, client_id)
+        client = await self._client(organization_id)
+        operations = google_search_operations(customer, google, name=name, daily_cents=daily_cents, start=start, end=end,
+                                              final_url=final_url, latitude=latitude, longitude=longitude, radius_km=radius_km)
+        campaign_id, problem = "", ""
+        try:
+            campaign_id = google_campaign_id(await asyncio.to_thread(client.mutate, customer, operations))
+            if not campaign_id:
+                problem = "O Google não confirmou a criação da campanha."
+        except AdsError as error:
+            problem = str(error)
+        org = _uuid("organization", organization_id)
+        async with self._postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                """INSERT INTO marketing_google_launches(organization_id,client_id,marketing_campaign_id,google_campaign_id,name,
+                     daily_budget_cents,starts_on,ends_on,status,error,keywords) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (org, client_id, marketing_campaign_id, campaign_id, name[:300], daily_cents, start, end,
+                 "failed" if problem else "active", problem[:1000], len(google["keywords"])))).fetchone()
+            if not problem:
+                await queue_ads_sync(connection, org, client_id, self._now() + timedelta(minutes=10))
+        return {"id": str(row["id"]), "google_campaign_id": campaign_id, "error": problem}
 
     async def change_status(self, organization_id: str, client_id: UUID, campaign_id: str, status: str) -> dict[str, Any]:
         customer = await self._customer(organization_id, client_id)

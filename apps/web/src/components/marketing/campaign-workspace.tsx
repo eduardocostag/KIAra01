@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Check, ChevronDown, LoaderCircle, Megaphone, RotateCcw, Sparkles } from "lucide-react"
+import { Camera, Check, ChevronDown, LoaderCircle, Megaphone, RotateCcw, Search, Sparkles } from "lucide-react"
 import { KiaraOrb } from "@/components/brand/kiara-orb"
 import { PageHeader } from "@/components/app-shell/page-header"
 import { Button } from "@/components/ui/button"
@@ -10,13 +10,21 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import type { MarketingData } from "@/lib/marketing"
+import { formatMoney, parseMoney, type MarketingData } from "@/lib/marketing"
 
 type Piece = { id: string; title: string; kind: string; due_date: string | null; status: string; caption: string; idea: string; media: { url: string }[] }
 type Campaign = {
   id: string; brief: string; status: "working" | "ready" | "approved" | "failed"; error: string; next: string; progress: [number, number]
   log: { role: string; text: string }[]; strategy: { name: string; angle: string; audience: string; message: string; offer: string } | null
-  ads: { variants: { headline: string; text: string }[]; audience: string } | null; review: string[]; pieces: Piece[]; scheduled?: number
+  ads: { variants?: { headline: string; text: string }[]; audience: string } | null; review: string[]; pieces: Piece[]; scheduled?: number
+  traffic: Traffic | null
+}
+type Traffic = {
+  budget_cents: number; total_cents: number; notes: string[]; audience: string; rule: string
+  meta: { total_cents: number; ads: { n: number; title: string; kind: string; day: number; days: number; daily_cents: number; why: string }[] } | null
+  google: { daily_cents: number; days: number; total_cents: number; keywords?: string[]; negatives?: string[]; headlines?: string[]
+    descriptions?: string[]; final_url: string } | null
+  launch: { meta: number; google: { error: string } | null } | null
 }
 type Summary = { id: string; brief: string; status: string; name: string; created_at: string }
 
@@ -33,7 +41,9 @@ const TEAM = [
   { step: "strategy", role: "Estrategista", doing: "pensando no ângulo e nas peças" },
   { step: "copy", role: "Redatora", doing: "escrevendo as legendas" },
   { step: "art", role: "Designer", doing: "criando as artes" },
-  { step: "ads", role: "Gestor de tráfego", doing: "escrevendo o anúncio" },
+  { step: "ads", role: "Gestor de tráfego", doing: "escolhendo o que impulsionar" },
+  { step: "media", role: "Planejadora de mídia", doing: "dividindo a verba" },
+  { step: "google", role: "Especialista Google Ads", doing: "montando palavras-chave e anúncios" },
   { step: "review", role: "Revisora", doing: "conferindo tudo" },
 ]
 const KIND: Record<string, string> = { post: "Post", stories: "Stories", reels: "Reels" }
@@ -47,6 +57,7 @@ export function CampaignWorkspace() {
   const [brief, setBrief] = useState("")
   const [days, setDays] = useState("14")
   const [pieces, setPieces] = useState("6")
+  const [budget, setBudget] = useState("")
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [history, setHistory] = useState<Summary[]>([])
   const [loading, setLoading] = useState(true)
@@ -98,7 +109,7 @@ export function CampaignWorkspace() {
     if (!clientId || brief.trim().length < 3) return
     setBusy("create"); setError("")
     try {
-      const made = await call<Campaign>(`/clients/${clientId}/campaigns`, { method: "POST", body: JSON.stringify({ brief, days: Number(days), pieces: Number(pieces) }) })
+      const made = await call<Campaign>(`/clients/${clientId}/campaigns`, { method: "POST", body: JSON.stringify({ brief, days: Number(days), pieces: Number(pieces), ads_budget_cents: parseMoney(budget) ?? 0 }) })
       setCampaign(made)
       void work(made).then(() => loadHistory(clientId))
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Não foi possível começar."); setBusy("") }
@@ -125,7 +136,7 @@ export function CampaignWorkspace() {
   const working = campaign?.status === "working"
   return <div className="mx-auto w-full max-w-5xl space-y-5">
     <PageHeader eyebrow="KIARA Marketing" title="Campanha completa"
-      description="Escreva o que você quer. A equipe da Kiara entrega estratégia, legendas, artes, anúncio e revisão para você aprovar uma vez só." />
+      description="Escreva o que você quer. A equipe da Kiara entrega posts, artes e anúncios no Instagram, Facebook e Google para você aprovar uma vez só." />
     {error ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
     {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-muted/20" /> : !clientId ? <p className="rounded-2xl border p-4 text-sm text-muted-foreground">
       Primeiro configure sua marca em <Link className="underline" href="/app/marketing">Posts</Link>.</p> : !campaign ? <>
@@ -136,6 +147,11 @@ export function CampaignWorkspace() {
         <div className="flex flex-wrap gap-2">
           {EXAMPLES.map((text) => <button key={text} type="button" onClick={() => setBrief(text)}
             className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted">{text}</button>)}
+        </div>
+        <div className="max-w-xs space-y-1">
+          <Label htmlFor="budget">Verba para anúncios (opcional)</Label>
+          <Input id="budget" inputMode="decimal" placeholder="Ex.: R$ 600" value={budget} onChange={(event) => setBudget(event.target.value)} />
+          <p className="text-xs text-muted-foreground">A Kiara divide entre Instagram, Facebook e Google. Vazio: só posts.</p>
         </div>
         <details className="group text-sm">
           <summary className="flex cursor-pointer list-none items-center gap-1 text-muted-foreground"><ChevronDown className="size-4 transition group-open:rotate-180" />Opções</summary>
@@ -184,7 +200,8 @@ export function CampaignWorkspace() {
           </div>
         </article>)}
       </section> : null}
-      {campaign.ads?.variants.length ? <section className="rounded-2xl border bg-card/60 p-4 text-sm">
+      {campaign.traffic ? <TrafficPlan traffic={campaign.traffic} pieces={campaign.pieces} /> : null}
+      {!campaign.traffic && campaign.ads?.variants?.length ? <section className="rounded-2xl border bg-card/60 p-4 text-sm">
         <h2 className="mb-2 flex items-center gap-2 font-semibold"><Megaphone className="size-4" />Anúncio</h2>
         <div className="grid gap-3 sm:grid-cols-2">{campaign.ads.variants.map((variant, index) => <div key={index} className="rounded-xl border p-3">
           <p className="text-xs text-muted-foreground">Versão {index + 1}</p><p className="font-medium">{variant.headline}</p><p className="text-muted-foreground">{variant.text}</p>
@@ -193,12 +210,16 @@ export function CampaignWorkspace() {
         <p className="mt-2 text-xs text-muted-foreground">Para subir, use estes textos em <Link className="underline" href="/app/marketing/anuncios">Anúncios</Link>.</p>
       </section> : null}
       {campaign.status === "ready" ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
-        <p className="text-sm">Tudo pronto. Ao aprovar, as peças entram no calendário nos dias marcados.</p>
-        <Button onClick={() => void approve()} disabled={!!busy}>{busy === "approve" ? <LoaderCircle className="animate-spin" /> : <Check />}Aprovar e agendar tudo</Button>
+        <p className="text-sm">{campaign.traffic?.total_cents ? `Tudo pronto. Ao aprovar, as peças entram no calendário e os anúncios sobem, até ${formatMoney(campaign.traffic.total_cents)} no total.`
+          : "Tudo pronto. Ao aprovar, as peças entram no calendário nos dias marcados."}</p>
+        <Button onClick={() => void approve()} disabled={!!busy}>{busy === "approve" ? <LoaderCircle className="animate-spin" /> : <Check />}
+          {campaign.traffic?.total_cents ? "Aprovar posts e anúncios" : "Aprovar e agendar tudo"}</Button>
       </section> : null}
       {campaign.status === "approved" ? <p className="rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-4 text-sm">
         Campanha aprovada.{campaign.scheduled ? ` ${campaign.scheduled} ${campaign.scheduled === 1 ? "peça agendada" : "peças agendadas"} para publicar.` : " As peças estão em Posts, aprovadas."}{" "}
-        <Link className="underline" href="/app/marketing">Ver em Posts</Link></p> : null}
+        {launchText(campaign.traffic)}{" "}
+        <Link className="underline" href="/app/marketing">Ver em Posts</Link>
+        {campaign.traffic?.launch ? <> · <Link className="underline" href="/app/marketing/anuncios">Ver em Anúncios</Link></> : null}</p> : null}
     </>}
   </div>
 }
@@ -226,4 +247,55 @@ function Team({ campaign, stalled, onRetry }: { campaign: Campaign; stalled: boo
 
 function Item({ label, value }: { label: string; value: string }) {
   return value ? <div><dt className="text-xs text-muted-foreground">{label}</dt><dd>{value}</dd></div> : null
+}
+
+function launchText(traffic: Traffic | null): string {
+  const launch = traffic?.launch
+  if (!launch) return ""
+  const parts = []
+  if (launch.meta) parts.push(`${launch.meta === 1 ? "O anúncio" : `Os ${launch.meta} anúncios`} do Instagram e Facebook ${launch.meta === 1 ? "sobe" : "sobem"} quando o post sair.`)
+  if (launch.google) parts.push(launch.google.error ? `O Google não aceitou a campanha: ${launch.google.error}` : "A campanha no Google foi criada.")
+  return parts.join(" ")
+}
+
+/** The traffic side of the campaign: where the money goes and what the ads say, before the approval. */
+function TrafficPlan({ traffic, pieces }: { traffic: Traffic; pieces: Piece[] }) {
+  const google = traffic.google
+  const host = google?.final_url ? google.final_url.replace(/^https?:\/\//, "").split("/")[0] : ""
+  return <section className="space-y-3 rounded-2xl border bg-card/60 p-4 text-sm">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="flex items-center gap-2 text-base font-semibold"><Megaphone className="size-4" />Anúncios</h2>
+      {traffic.total_cents ? <p className="text-muted-foreground">Até <span className="font-medium text-foreground">{formatMoney(traffic.total_cents)}</span> de {formatMoney(traffic.budget_cents)}</p> : null}
+    </div>
+    {traffic.notes.length ? <ul className="space-y-1 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-xs">{traffic.notes.map((note) => <li key={note}>{note}</li>)}</ul> : null}
+    <div className="grid gap-3 lg:grid-cols-2">
+      {traffic.meta ? <div className="min-w-0 space-y-2 rounded-xl border p-3">
+        <p className="flex items-center gap-2 font-medium"><Camera className="size-4" />Instagram e Facebook <span className="ml-auto text-xs font-normal text-muted-foreground">{formatMoney(traffic.meta.total_cents)}</span></p>
+        <ul className="space-y-2">{traffic.meta.ads.map((ad) => { const piece = pieces.find((item) => item.title === ad.title); return <li key={ad.n} className="flex gap-3">
+          {piece?.media[0] ? (
+            // eslint-disable-next-line @next/next/no-img-element -- arts live on the storage CDN
+            <img src={piece.media[0].url} alt="" className="size-12 shrink-0 rounded-lg object-cover" />) : <div className="size-12 shrink-0 rounded-lg bg-muted/40" />}
+          <div className="min-w-0"><p className="truncate font-medium">Impulsionar “{ad.title}”</p>
+            <p className="text-xs text-muted-foreground">{formatMoney(ad.daily_cents)}/dia por {ad.days} dias, a partir do dia em que o post sair</p>
+            {ad.why ? <p className="text-xs text-muted-foreground">{ad.why}</p> : null}</div>
+        </li> })}</ul>
+        {traffic.audience ? <p className="text-xs text-muted-foreground">Público: {traffic.audience}</p> : null}
+      </div> : null}
+      {google ? <div className="min-w-0 space-y-2 rounded-xl border p-3">
+        <p className="flex items-center gap-2 font-medium"><Search className="size-4" />Google <span className="ml-auto text-xs font-normal text-muted-foreground">{formatMoney(google.total_cents)}</span></p>
+        <p className="text-xs text-muted-foreground">{formatMoney(google.daily_cents)}/dia por {google.days} dias, para quem procura perto de você</p>
+        {google.headlines?.length ? <div className="rounded-lg border bg-background/60 p-3">
+          <p className="text-[11px] text-muted-foreground">Patrocinado · {host}</p>
+          <p className="truncate text-[15px] text-sky-600 dark:text-sky-300">{google.headlines.slice(0, 3).join(" | ")}</p>
+          <p className="line-clamp-2 text-xs text-muted-foreground">{google.descriptions?.slice(0, 2).join(" ")}</p>
+        </div> : null}
+        {google.keywords?.length ? <div className="flex flex-wrap gap-1">{google.keywords.slice(0, 12).map((word) =>
+          <span key={word} className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">{word}</span>)}</div> : null}
+        {google.headlines && google.headlines.length > 3 ? <details className="text-xs"><summary className="cursor-pointer text-primary">Todos os títulos e descrições</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">{[...google.headlines, ...(google.descriptions ?? [])].map((text) => <li key={text}>{text}</li>)}</ul>
+          {google.negatives?.length ? <p className="mt-1 text-muted-foreground">Não aparece para: {google.negatives.join(", ")}</p> : null}</details> : null}
+      </div> : null}
+    </div>
+    {traffic.rule ? <p className="text-xs text-muted-foreground">Depois de no ar, o piloto de Anúncios acompanha os números. {traffic.rule}</p> : null}
+  </section>
 }

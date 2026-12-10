@@ -540,7 +540,7 @@ def create_app(
                                              ads_results=ads_service.month_results, learned=insights_service.learned,
                                              social_results=social_results)
         app.include_router(create_autopilot_router(autopilot_service, usage=usage_service))
-        app.include_router(create_campaign_router(CampaignService(autopilot_service)))
+        app.include_router(create_campaign_router(CampaignService(autopilot_service, meta_ads=meta_ads_service, google=ads_service)))
         minute_ticks["marketing"] = publishing_service.tick
         minute_ticks["marketing_autopilot"] = autopilot_service.tick
         minute_ticks["marketing_ads"] = ads_service.tick

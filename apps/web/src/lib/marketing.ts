@@ -265,12 +265,19 @@ export type MetaAd = {
   conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number
   goal: MetaAdGoal; results: number; cost_per_result_cents: number | null
   sales_value_cents?: number; frequency?: number; month_spend_cents?: number
+  /** Approved inside a Campanha completa: goes live by itself when its post is published. */
+  auto_launch?: boolean
   paused_reason: string; error: string; starts_at: string | null; ends_at: string | null; synced_at: string | null
 }
 export type MetaAdsSettings = {
   radius_km: number | null; daily_budget_cents: number | null; days: number | null; max_cost_per_conversation_cents: number | null
   address: string | null; latitude: number | null; longitude: number | null; goal: MetaAdGoal | null; website: string | null
   monthly_budget_cents?: number | null; pilot?: boolean
+}
+/** A Google search campaign Kiara created from a Campanha completa. */
+export type GoogleLaunch = {
+  id: string; name: string; status: "active" | "paused" | "finished" | "failed"; error: string; daily_budget_cents: number
+  starts_on: string; ends_on: string; keywords: number; spend_cents: number; clicks: number; impressions: number; conversions: number
 }
 export type AdsMonth = { budget_cents: number; spent_cents: number; committed_cents: number; left_cents: number | null; days_left: number; pace: string }
 export type AdsEvent = { kind: string; title: string; detail: string; by_kiara: boolean; at: string }
@@ -283,7 +290,12 @@ export type MetaAdsPanel = {
   totals: { spend_cents: number; conversations: number; cost_per_conversation_cents: number | null; leads: number; sales: number; clicks?: number; reach?: number
     sales_value_cents?: number; return_ratio?: number | null }
   ads: MetaAd[]
-  month?: AdsMonth; events?: AdsEvent[]; learnings?: AdsAdvice[]; plan?: AdsAdvice[]
+  month?: AdsMonth; events?: AdsEvent[]; learnings?: AdsAdvice[]; plan?: AdsAdvice[]; google?: GoogleLaunch[]
+}
+/** Status shown for an ad: a campaign ad waiting for its post reads differently from a suggestion. */
+export function metaAdStatus(ad: MetaAd): { label: string; tone: string } {
+  return ad.auto_launch && ad.status === "suggested"
+    ? { label: "Sobe quando o post sair", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" } : META_AD_STATUS[ad.status]
 }
 export const META_AD_STATUS: Record<MetaAdStatus, { label: string; tone: string }> = {
   suggested: { label: "Sugestão", tone: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
