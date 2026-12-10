@@ -7,12 +7,15 @@ from __future__ import annotations
 
 # (module, screen path, what it does). Paths are the ones in the app menu.
 GUIDE: tuple[tuple[str, str, str], ...] = (
+    ("Leads", "/app/leads", "Visão geral: resultados, chance de fechar cada negociação, previsão de vendas do mês e "
+     "relatório de ganhos e perdas com o motivo de cada venda perdida."),
     ("Leads", "/app/hunter", "Buscar leads: nicho e várias cidades numa busca, sem repetir empresas; confere telefone, "
      "WhatsApp, responsável e audita o site (celular, Google, velocidade, HTTPS)."),
     ("Leads", "/app/fila", "Fila de hoje: quem abordar, acompanhar ou retomar primeiro."),
     ("Leads", "/app/pipeline", "Contatos (CRM): funil com etapas, notas, próxima ação, proposta e site demonstração com "
      "aviso quando o lead abre."),
     ("Leads", "/app/automation", "Rotinas: resumo diário, follow-ups e retomadas preparados para aprovar."),
+    ("Leads", "/app/aprovacoes", "Central de aprovações: tudo que a Kiara preparou e espera um toque para enviar."),
     ("Leads", "/app/presencial", "Presencial: foto do cartão, crachá ou fachada vira lead no CRM com a primeira mensagem."),
     ("WhatsApp", "/app/whatsapp", "Conexão do WhatsApp oficial (Meta): conectar em um clique quando disponível, ou passo a passo."),
     ("WhatsApp", "/app/inbox", "Caixa de entrada: WhatsApp, Direct do Instagram e Messenger do Facebook juntos, em abas por canal; filtros sem resposta, adiadas e resolvidas; busca nas mensagens; janela de 24 h da Meta; a mesma pessoa em canais diferentes fica num contato só (Detalhes → É a mesma pessoa?). Para ligar o Direct e o Messenger: aba Instagram ou Facebook → Ligar Instagram e Facebook."),
@@ -24,10 +27,11 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
     ("WhatsApp", "/app/whatsapp/campanhas", "Campanhas: uma mensagem aprovada pela Meta para um grupo de contatos (por etapa do funil), "
                                           "com relatório de entregues, lidas e respostas; quem responde cai na conversa."),
     ("Marketing", "/app/marketing", "Posts: calendário, piloto automático de conteúdo, artes, publicação e relatórios."),
-    ("Marketing", "/app/marketing/campanha", "Campanha completa: uma frase vira estratégia, legendas, artes, anúncio e "
-     "revisão, aprovados de uma vez."),
-    ("Marketing", "/app/marketing/anuncios", "Anúncios: tráfego pago no Instagram e Facebook que leva ao WhatsApp; "
-     "a Kiara sugere, acompanha e pausa o que ficou caro."),
+    ("Marketing", "/app/marketing/campanha", "Campanha completa: uma frase e a verba viram estratégia, legendas, artes e "
+     "anúncios no Instagram, Facebook e Google Ads, com plano de mídia e revisão, aprovados de uma vez."),
+    ("Marketing", "/app/marketing/anuncios", "Anúncios: tráfego pago com objetivo (conversas no WhatsApp, Direct, visitas "
+     "ao site ou alcance), verba do mês, leads dos anúncios, o que a Kiara fez e aprendeu; com o piloto ligado ela move "
+     "a verba entre anúncios e troca o criativo cansado, sem passar da verba aprovada."),
     ("Marketing", "/app/marketing/integracoes", "Integrações: Instagram e Facebook, TikTok e Google Ads."),
     ("Configurações", "/app/settings", "Configurações → Minha empresa: nicho, serviços e preços, conhecimento da empresa "
      "e O que a Kiara pode fazer (agendar, anotar pedido, abrir chamado)."),
