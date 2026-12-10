@@ -142,8 +142,7 @@ export function CampaignWorkspace() {
       Primeiro configure sua marca em <Link className="underline" href="/app/marketing">Posts</Link>.</p> : !campaign ? <>
       <section className="space-y-3 rounded-2xl border bg-card/60 p-4">
         <Label htmlFor="brief">O que você quer divulgar?</Label>
-        <Textarea id="brief" value={brief} onChange={(event) => setBrief(event.target.value)} maxLength={1500} rows={3}
-          placeholder="Ex.: campanha de Natal com 20% de desconto na limpeza, de 10 a 24 de dezembro" />
+        <Textarea id="brief" value={brief} onChange={(event) => setBrief(event.target.value)} maxLength={1500} rows={3} />
         <div className="flex flex-wrap gap-2">
           {EXAMPLES.map((text) => <button key={text} type="button" onClick={() => setBrief(text)}
             className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted">{text}</button>)}
