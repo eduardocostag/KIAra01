@@ -39,8 +39,8 @@ export const previewEntries: PipelineEntry[] = [
 
 // Preview timestamps: "Ontem"/weekday labels map to past days, clock times to today.
 const fixtureAt = (time: string, index: number) => hoursAgo(time === "Ontem" ? 26 - index * 0.1 : /^\d/.test(time) ? 1 - index * 0.05 : 98 - index * 0.1)
-const conversation = (id: string, name: string, phone: string, temperature: string, automationEnabled: boolean, unread: number, messages: [("lead" | "operator"), string, string][]): InboxConversationDTO => ({
-  id, consumerId: `lead-${id}`, channel: "whatsapp", name, handle: phone, excerpt: messages.at(-1)?.[1] ?? "Sem mensagens", time: messages.at(-1)?.[2] ?? "—",
+const conversation = (id: string, name: string, phone: string, temperature: string, automationEnabled: boolean, unread: number, messages: [("lead" | "operator"), string, string][], channel = "whatsapp"): InboxConversationDTO => ({
+  id, consumerId: `lead-${id}`, channel, name, handle: phone, excerpt: messages.at(-1)?.[1] ?? "Sem mensagens", time: messages.at(-1)?.[2] ?? "—",
   lastAt: messages.length ? fixtureAt(messages.at(-1)![2], messages.length - 1) : hoursAgo(200),
   unread, status: "open", score: temperature === "hot" ? 84 : 52, temperature, intent: "Qualificação comercial", confidence: "78% de confiança", owner: "Equipe",
   qualifiedAt: null, facts: ["Pediu valores do plano mensal", "Atende em Porto Alegre"], gaps: [], nextAction: "Enviar proposta com o plano mensal.",
@@ -58,9 +58,9 @@ export const previewConversations: InboxConversationDTO[] = [
     ["lead", "E qual o prazo para ficar pronto?", "09:21"],
     ["operator", "[figurinha]", "09:22"],
   ]),
-  conversation("c2", "Odonto Centro POA", "+55 51 99999-0002", "warm", false, 0, [
+  conversation("c2", "Odonto Centro POA", "@odontocentropoa", "warm", false, 0, [
     ["lead", "Bom dia, gostaria de falar com um atendente.", "Ontem"],
     ["operator", "Claro! Já vou te atender pessoalmente.", "Ontem"],
-  ]),
-  conversation("c3", "Dra. Marina Lopes", "+55 51 99999-0003", "unknown", true, 0, [["lead", "Obrigada pelas informações!", "Seg"]]),
+  ], "instagram"),
+  conversation("c3", "Dra. Marina Lopes", "Messenger", "unknown", true, 0, [["lead", "Obrigada pelas informações!", "Seg"]], "facebook"),
 ]

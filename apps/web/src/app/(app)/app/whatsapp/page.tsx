@@ -3,7 +3,7 @@ import { getInboxDTO } from "@/lib/api/inbox"
 import { kiaraApi } from "@/lib/api/server-client"
 import { requireWorkspace } from "@/lib/auth"
 
-export const metadata = { title: "WhatsApp" }
+export const metadata = { title: "Caixa de entrada" }
 
 export default async function WhatsAppPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const [{ c }, inbox, { isSystemAdmin }, official] = await Promise.all([

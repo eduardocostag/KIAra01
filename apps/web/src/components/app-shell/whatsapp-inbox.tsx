@@ -15,6 +15,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { channelLabels, deliveryLabels, sendOutcome, temperatureLabels, type InboxConversationDTO } from "@/lib/api/inbox-contract"
 import { dayLabel, differentDay, listTime, mediaOf, type MediaKind } from "@/lib/inbox-format"
 import { cn } from "@/lib/utils"
+import { ChannelMark } from "@/components/app-shell/channel-mark"
+import { CHANNEL_TABS, channelGroup, replyWindow, windowText, type ChannelTab } from "@/lib/inbox-channels"
 import { matchesView, snoozeOptions, triageState, type TriageView } from "@/lib/inbox-triage"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
@@ -94,6 +96,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
   const [selected, setSelected] = useState(initialId || [...conversations].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))[0]?.id || "")
   const [query, setQuery] = useState("")
   const [view, setView] = useState<TriageView>("all")
+  const [tab, setTab] = useState<ChannelTab>("all")
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -108,16 +111,21 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
   // Newest conversation first, by the time of its last message (not the time it was synced).
   const ordered = [...conversations].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0))
   const states = new Map(ordered.map((item) => [item.id, triageState(item)]))
+  const perChannel = { whatsapp: 0, instagram: 0, facebook: 0, other: 0 }
+  for (const item of ordered) perChannel[channelGroup(item.channel)] += 1
+  const inTab = tab === "all" ? ordered : ordered.filter((item) => channelGroup(item.channel) === tab)
   const counts = { waiting: 0, snoozed: 0, resolved: 0 }
-  for (const state of states.values()) if (state !== "open") counts[state] += 1
+  for (const item of inTab) { const state = states.get(item.id); if (state && state !== "open") counts[state] += 1 }
   // The search also looks inside the messages; with a search, every conversation counts (resolved or snoozed too).
-  const visible = ordered.filter((item) => needle
+  const visible = inTab.filter((item) => needle
     ? `${item.name} ${item.handle} ${item.messages.map((message) => message.text).join(" ")}`.toLowerCase().includes(needle)
     : matchesView(states.get(item.id) ?? "open", view))
   const active = conversations.find((item) => item.id === selected) ?? visible[0]
   const activeId = active?.id
   const activeUnread = active?.unread ?? 0
   const draft = active ? drafts[active.id] ?? "" : ""
+  const reply = active ? replyWindow(active, official) : { applies: false as const }
+  const closed = reply.applies && !reply.open
 
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === "visible") router.refresh() }, 12000); return () => clearInterval(timer) }, [router])
 
@@ -206,8 +214,15 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
       <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-sidebar-foreground/50" aria-hidden="true" />
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" className="h-9 w-full rounded-lg bg-sidebar-foreground/5 pl-8 pr-2 text-sm outline-none placeholder:text-sidebar-foreground/45 focus-visible:ring-2 focus-visible:ring-sidebar-ring" />
     </div>
+    <div className="grid grid-cols-4 gap-0.5 rounded-lg bg-sidebar-foreground/5 p-0.5 text-xs" role="tablist" aria-label="Canais">
+      {([{ id: "all", label: "Todas" }, ...CHANNEL_TABS] as const).map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}
+        title={item.id === "all" ? "Todas as conversas" : `${item.label}: ${perChannel[item.id]}`}
+        className={cn("flex min-w-0 items-center justify-center gap-1 rounded-md px-1 py-1.5", tab === item.id ? "bg-sidebar-foreground/15 font-medium" : "text-sidebar-foreground/60 hover:text-sidebar-foreground")}>
+        {item.id === "all" ? "Todas" : <><ChannelMark channel={item.id} className="size-3.5" /><span className="truncate">{perChannel[item.id]}</span><span className="sr-only">{item.label}</span></>}
+      </button>)}
+    </div>
     {needle ? null : <div className="flex flex-wrap gap-1 px-1" role="group" aria-label="Organizar conversas">
-      {([["all", "Todas", 0], ["waiting", "Sem resposta", counts.waiting], ["snoozed", "Adiadas", counts.snoozed], ["resolved", "Resolvidas", counts.resolved]] as const).map(([key, label, count]) =>
+      {([["all", "Em aberto", 0], ["waiting", "Sem resposta", counts.waiting], ["snoozed", "Adiadas", counts.snoozed], ["resolved", "Resolvidas", counts.resolved]] as const).map(([key, label, count]) =>
         key !== "all" && key !== "waiting" && !count ? null : <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
           className={cn("rounded-full px-2.5 py-1 text-xs", view === key ? "bg-sidebar-foreground/15 font-medium" : "text-sidebar-foreground/60 hover:bg-sidebar-foreground/5")}>
           {label}{count ? <span className={cn("ml-1", key === "waiting" && "text-emerald-400")}>{count}</span> : null}
@@ -216,21 +231,21 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
     {visible.length ? <ul className="space-y-0.5" aria-label="Conversas">{visible.map((item) => <li key={item.id}>
       <button type="button" aria-current={item.id === active?.id ? "true" : undefined} onClick={() => { setSelected(item.id); setError(""); setNotice(""); close() }}
         className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-sidebar-foreground/5", item.id === active?.id && "bg-sidebar-foreground/10")}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-foreground/10 text-[11px] font-semibold">{initials(item.name)}</span>
+        <span className="relative grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-foreground/10 text-[11px] font-semibold">{initials(item.name)}<ChannelMark channel={item.channel} className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-sidebar" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2"><span className="truncate text-sm font-medium">{item.name}</span><span className={cn("ml-auto shrink-0 text-[11px]", item.unread > 0 ? "font-medium text-emerald-400" : "text-sidebar-foreground/50")}>{listTime(item.lastAt) || item.time}</span></span>
           <span className="flex items-center gap-2"><Excerpt text={item.excerpt} mine={item.messages.at(-1)?.from === "operator"} />{item.unread > 0 ? <span className="ml-auto grid min-w-5 shrink-0 place-items-center rounded-full bg-emerald-500 px-1.5 text-[10px] font-semibold text-white">{item.unread}</span> : null}</span>
         </span>
       </button>
-    </li>)}</ul> : <p className="px-2 text-xs text-sidebar-foreground/50">{!conversations.length ? "As conversas do WhatsApp aparecem aqui." : needle ? "Nenhuma conversa com essa busca." : view === "waiting" ? "Nenhum cliente esperando resposta." : "Nenhuma conversa aqui."}</p>}
+    </li>)}</ul> : <p className="px-2 text-xs text-sidebar-foreground/50">{!conversations.length ? "As conversas do WhatsApp, Instagram e Facebook aparecem aqui." : tab !== "all" && !inTab.length ? `Nenhuma conversa do ${CHANNEL_TABS.find((item) => item.id === tab)?.label} ainda.` : needle ? "Nenhuma conversa com essa busca." : view === "waiting" ? "Nenhum cliente esperando resposta." : "Nenhuma conversa aqui."}</p>}
   </div>
 
   return <ImmersiveShell
-    label="Conversas do WhatsApp"
+    label="Caixa de entrada"
     sidebar={sidebar}
     footer={<WhatsAppFooter isAdmin={isAdmin} connected={official || canSend} onConnection={() => setConnectionOpen(true)} />}
     topBar={active ? <>
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">{initials(active.name)}</span>
+      <span className="relative grid size-8 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">{initials(active.name)}<ChannelMark channel={active.channel} className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-background" /></span>
       <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{active.name}</p><p className="truncate text-xs text-muted-foreground">{channelLabels[active.channel] ?? active.channel} · {active.handle}</p></div>
       <Button type="button" size="sm" variant="outline" disabled={busy || !canSend} onClick={() => void action("automation")}>{active.automationEnabled ? <Hand /> : <Bot />}<span className="hidden sm:inline">{active.automationEnabled ? "Assumir conversa" : "Retomar IA"}</span></Button>
       {states.get(active.id) === "resolved" || states.get(active.id) === "snoozed"
@@ -244,7 +259,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
         </>}
       <Button type="button" variant="ghost" size="icon" aria-label="Constelação de conversas" title="Constelação de conversas" onClick={() => setSkyOpen(true)}><Sparkles /></Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Detalhes do contato" onClick={() => setDetailsOpen(true)}><Info /></Button>
-    </> : <><span className="font-medium">WhatsApp</span><Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button></>}
+    </> : <><span className="font-medium">Caixa de entrada</span><Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button></>}
   >
     {loadError ? <p role="alert" className="m-4 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{loadError}</p> : null}
     {health ? <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 p-3 text-sm"><div className="min-w-0 flex-1"><p className="font-medium text-destructive">{health.title}</p><p className="text-muted-foreground">{health.text}</p></div>{health.state === "quality" ? null : <Button type="button" size="sm" onClick={() => setConnectionOpen(true)}><Cable />Conectar de novo</Button>}</div> : null}
@@ -278,18 +293,19 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
         </div>
       </div>
       <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+        {reply.applies ? <p role={closed ? "alert" : undefined} className={cn("mb-2 text-center text-xs", closed ? "text-amber-400" : "text-muted-foreground")}>{windowText(reply, active.channel)}</p> : null}
         <p className="mb-2 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">{active.automationEnabled ? <><Bot className="size-3.5" aria-hidden="true" />A IA está respondendo esta conversa</> : <><Hand className="size-3.5" aria-hidden="true" />Atendimento humano · IA pausada</>}</p>
         <div className="rounded-3xl border bg-card px-3 pb-2 pt-3 shadow-sm focus-within:border-primary/40">
           <label htmlFor="wa-reply" className="sr-only">Resposta para {active.name}</label>
-          <textarea id="wa-reply" rows={1} maxLength={4000} value={draft} disabled={!canSend || busy || uncertain[active.id]}
-            placeholder={canSend ? "Escreva uma resposta" : "Seu perfil permite apenas leitura"}
+          <textarea id="wa-reply" rows={1} maxLength={4000} value={draft} disabled={!canSend || busy || uncertain[active.id] || closed}
+            placeholder={!canSend ? "Seu perfil permite apenas leitura" : closed ? "Aguardando o cliente escrever de novo" : "Escreva uma resposta"}
             onChange={(event) => setDrafts((current) => ({ ...current, [active.id]: event.target.value }))}
             onInput={(event) => { const element = event.currentTarget; element.style.height = "auto"; element.style.height = `${Math.min(element.scrollHeight, 180)}px` }}
             onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void action("messages") } }}
             className="max-h-44 min-h-7 w-full resize-none bg-transparent px-1 text-[15px] leading-6 outline-none placeholder:text-muted-foreground disabled:opacity-60" />
           <div className="mt-1 flex items-center">
             <span className="px-1 text-[11px] text-muted-foreground">Ao responder, você assume a conversa.</span>
-            <Button type="button" size="icon" className="ml-auto size-9 rounded-full" aria-label="Enviar resposta" disabled={busy || !canSend || uncertain[active.id] || !draft.trim()} onClick={() => void action("messages")}>{busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}</Button>
+            <Button type="button" size="icon" className="ml-auto size-9 rounded-full" aria-label="Enviar resposta" disabled={busy || !canSend || uncertain[active.id] || closed || !draft.trim()} onClick={() => void action("messages")}>{busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}</Button>
           </div>
         </div>
         {error ? <p role="alert" className="mt-2 text-center text-sm text-destructive">{error}</p> : notice ? <p role="status" className="mt-2 text-center text-xs text-muted-foreground">{notice}</p> : null}
