@@ -309,7 +309,11 @@ class Deals:
         async with self._postgres._transaction(context.organization_id) as connection:
             sheet = await CloserService.sheet_of(connection, org, entry_id)
             proposal = await CloserService.proposal_of(connection, org, entry_id)
-        return {"sheet": sheet or None, "proposal": _proposal_view(proposal)}
+        from .sales_forecast import SalesForecast
+        forecast = await SalesForecast(self._postgres).deal(context, entry)
+        return {"sheet": sheet or None, "proposal": _proposal_view(proposal),
+                "chance": {key: forecast[key] for key in ("chance", "reasons", "value_cents", "value_source", "expected_cents")}
+                          if forecast else None}
 
     async def link(self, context: RequestContext, body: ProposalLinkInput) -> dict[str, Any]:
         """The seller's own proposal (from the proposal window) saved behind a tracked link."""

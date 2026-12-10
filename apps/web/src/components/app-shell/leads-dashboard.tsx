@@ -4,6 +4,7 @@ import { OrbitScene } from "@/components/brand/orbit-scene"
 import { SourceMark } from "@/components/brand/source-mark"
 import { RefreshWorkspace } from "@/components/app-shell/refresh-workspace"
 import { ResultsPanel } from "@/components/app-shell/results-panel"
+import { ForecastPanel } from "@/components/closer/forecast-panel"
 import { Button } from "@/components/ui/button"
 import { leadDisplayName, pipelineStages, sourceLabels, type PipelineEntry } from "@/lib/api/pipeline"
 
@@ -54,6 +55,6 @@ export function LeadsDashboard({ pipeline }: { pipeline: { entries: PipelineEntr
         return <tr key={entry.id}><td><Link href={`/app/leads/${encodeURIComponent(entry.consumer.id)}`} className="kiara-dashboard-lead-link"><span className="kiara-dashboard-lead-name">{leadDisplayName(entry.consumer)}</span></Link></td><td><span className="kiara-dashboard-source"><span className={`kiara-dashboard-source-icon kiara-dashboard-source-${kind}`}><SourceMark kind={kind} /></span>{sourceLabel}</span></td><td><time dateTime={entry.updated_at}>{relativeTime(entry.updated_at, now)}</time></td><td><span className="kiara-dashboard-status">{pipelineStages.find((stage) => stage.id === entry.stage)?.label ?? entry.stage}</span></td></tr>
       })}</tbody></table></div> : <div className="kiara-dashboard-empty"><Radar className="size-5 text-primary" /><p>Seus primeiros leads aparecerão aqui depois de uma pesquisa.</p><Link href="/app/hunter" className="font-semibold text-primary hover:underline">Encontrar leads <ArrowRight className="inline size-3.5" /></Link></div>}
     </section>
-    <div className="kiara-dashboard-results"><ResultsPanel /></div>
+    <div className="kiara-dashboard-results space-y-4"><ResultsPanel /><ForecastPanel /></div>
   </div>
 }

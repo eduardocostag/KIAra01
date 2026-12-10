@@ -49,6 +49,10 @@ TOOLS: tuple[Tool, ...] = (
     # ---- read
     Tool("listar_leads", "GET", "/v1/pipeline", "Consultei os leads", "leads do funil com etapa, contato, próxima ação", module="leads"),
     Tool("resultados", "GET", "/v1/sales/results", "Consultei os resultados", "números de vendas e funil", module="leads"),
+    Tool("previsao_vendas", "GET", "/v1/deals/report", "Consultei a previsão de vendas",
+         "previsão do mês, negócios com chance de fechar, ganhos, perdas e motivos de perda (days=30)", module="leads"),
+    Tool("ver_negociacao", "GET", "/v1/deals/{entry_id}", "Abri a negociação",
+         "ficha da negociação de um lead, chance de fechar e se abriu a proposta", module="leads"),
     Tool("listar_conversas", "GET", "/v1/inbox/threads", "Consultei as conversas", "conversas do WhatsApp e Instagram", module="whatsapp"),
     Tool("ler_conversa", "GET", "/v1/inbox/threads/{thread_id}", "Li a conversa", "mensagens de uma conversa", module="whatsapp"),
     Tool("listar_registros", "GET", "/v1/service-requests", "Consultei agendamentos e pedidos",

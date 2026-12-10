@@ -13,7 +13,7 @@ function when(iso: string): string {
 }
 
 /** What Kiara Closer knows about this negotiation, and whether the lead opened the proposal. Hidden when empty. */
-export function DealCard({ entryId, refresh = 0 }: { entryId: string; refresh?: number }) {
+export function DealCard({ entryId, stage, refresh = 0 }: { entryId: string; stage?: string; refresh?: number }) {
   const [deal, setDeal] = useState<Deal | null>(null)
   useEffect(() => {
     let alive = true
@@ -22,10 +22,13 @@ export function DealCard({ entryId, refresh = 0 }: { entryId: string; refresh?: 
   }, [entryId, refresh])
   const sheet = deal?.sheet
   const proposal = deal?.proposal
-  if (!sheet && !proposal) return null
+  const odds = deal?.chance
+  if (!sheet && !proposal && !(odds && ["qualified", "opportunity"].includes(stage ?? ""))) return null
   const known = sheet ? LABELS.filter(([key]) => sheet[key]) : []
   return <section aria-label="Negociação" className="space-y-2 rounded-lg border p-3 text-sm">
-    <p className="flex items-center gap-2 font-medium"><Handshake className="size-4 text-primary" aria-hidden="true" />Negociação</p>
+    <p className="flex items-center gap-2 font-medium"><Handshake className="size-4 text-primary" aria-hidden="true" />Negociação
+      {odds && odds.chance > 0 && odds.chance < 100 ? <span className="ml-auto rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-primary" title={odds.reasons.join(" · ")}>{odds.chance}% de chance</span> : null}</p>
+    {odds && odds.reasons.length > 0 && odds.chance > 0 && odds.chance < 100 ? <p className="text-xs text-muted-foreground">{odds.reasons.join(" · ")}</p> : null}
     {sheet?.summary ? <p className="text-muted-foreground">{sheet.summary}</p> : null}
     {known.length ? <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       {known.map(([key, label]) => <div key={key} className="contents"><dt className="text-muted-foreground">{label}</dt><dd>{sheet![key]}</dd></div>)}

@@ -498,6 +498,8 @@ def create_app(
         app.include_router(create_service_requests_router(ServiceRequestRepository(growth_db)))  # bookings, orders, tickets
         from .demo_site import DemoSites, create_demo_site_router
         app.include_router(create_demo_site_router(DemoSites(growth_db, usage=usage_service)))  # site demonstração for leads
+        from .sales_forecast import SalesForecast, create_forecast_router
+        app.include_router(create_forecast_router(SalesForecast(growth_db)))  # before /v1/deals/{id}: chance, forecast, win/loss
         from .closer import Deals, create_closer_router
         app.include_router(create_closer_router(Deals(growth_db)))  # Kiara Closer: deal sheet and tracked proposals
         from .agent import create_agent_router

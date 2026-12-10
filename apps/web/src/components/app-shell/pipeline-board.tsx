@@ -220,7 +220,7 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
       }
     }} /> : null}
 
-    <DealCard entryId={entry.id} refresh={proposalOpen ? 0 : Number(proposalSent)} />
+    <DealCard entryId={entry.id} stage={entry.stage} refresh={proposalOpen ? 0 : Number(proposalSent)} />
 
     {qualification ? <div className="rounded-lg bg-muted/40 p-3 text-sm">
       <p className="flex items-center justify-between font-medium"><span>{temperatureLabels[qualification.temperature] ?? "Não classificado"}</span><span className="tabular-nums text-muted-foreground">{qualification.score}/100</span></p>
