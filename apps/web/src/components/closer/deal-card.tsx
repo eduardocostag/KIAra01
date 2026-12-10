@@ -32,6 +32,7 @@ export function DealCard({ entryId, refresh = 0 }: { entryId: string; refresh?: 
     </dl> : null}
     {sheet?.objections?.length ? <p><span className="text-muted-foreground">Objeções: </span>{sheet.objections.join("; ")}</p> : null}
     {sheet?.missing?.length ? <p className="text-muted-foreground">Falta saber: {sheet.missing.join(", ").toLowerCase()}</p> : null}
+    {sheet?.loss ? <p className="text-destructive">Perdido: {sheet.loss.label}{sheet.loss.detail ? ` (${sheet.loss.detail})` : ""}</p> : null}
     {sheet?.next_step ? <p><span className="text-muted-foreground">Próximo passo: </span>{sheet.next_step}</p> : null}
     {proposal ? <p className="flex items-center gap-1.5 text-muted-foreground"><Eye className="size-3.5" aria-hidden="true" />
       {proposal.last_viewed_at ? `Proposta aberta ${proposal.views}× · última vez ${when(proposal.last_viewed_at)}` : "Proposta enviada, ainda não aberta"}

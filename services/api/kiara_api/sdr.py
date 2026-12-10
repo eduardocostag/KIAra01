@@ -31,9 +31,13 @@ from .adapters.postgres import PostgresRepository, _uuid
 from .closer import (
     CloserService,
     closer_prompt,
+    discount_over,
     followup_for_view,
+    loss_entry,
+    negotiation_rules,
     proposal_state,
     proposal_url,
+    record_loss,
     sheet_lines,
 )
 from .http.context import RequestContext
@@ -250,6 +254,8 @@ def analysis_prompt(company: str, name: str, conversation: str, memory: list[str
         '"handoff" (true se o lead está pronto para um humano fechar, pediu uma pessoa, reclamou ou caiu numa situação em '
         'que a empresa pediu para chamar uma pessoa), "handoff_reason", "handoff_kind" (close se o motivo é estar '
         'pronto para comprar ou negociar valores; person, complaint ou rule nos outros casos), '
+        '"loss_reason" (só com stage lost: preco|prazo|concorrente|sem_resposta|sem_necessidade|outro), '
+        '"loss_detail" (o motivo em poucas palavras), '
         '"optout" (true só se pediu claramente para não receber mais mensagens), "confidence" (0-1), "remember" (lista de '
         "até 5 fatos NOVOS e duradouros sobre a pessoa ou a empresa dela, que valem para conversas futuras: quem é, o que "
         "faz, o que procura, preferências (horário, forma de contato, plano de interesse), objeções, combinados. Não repita "
@@ -437,11 +443,17 @@ class SdrService:
             stage = "lost"
         if stage in STAGE_ORDER or stage == "lost":
             # The funnel only moves forward on its own; won/lost set by people are never overwritten.
-            await connection.execute(
+            moved = await connection.execute(
                 """UPDATE pipeline_entries SET stage=%s,next_action=%s,version=version+1,updated_at=now()
                    WHERE organization_id=%s AND consumer_id=%s AND stage NOT IN ('won','lost')
                      AND (%s='lost' OR CASE stage WHEN 'new' THEN 0 WHEN 'contacted' THEN 1 WHEN 'qualified' THEN 2 WHEN 'opportunity' THEN 3 ELSE 9 END < %s)""",
                 (stage, next_action, org, thread["consumer_id"], stage, STAGE_ORDER.get(stage, 0)))
+            if stage == "lost" and moved.rowcount:  # why the sale was lost: the loss report learns from it
+                loss = loss_entry("sem_necessidade" if data.get("optout") is True else data.get("loss_reason") or "outro",
+                                  data.get("loss_detail"))
+                entry = await CloserService.entry_for(connection, org, thread["consumer_id"])
+                if loss and entry:
+                    await record_loss(connection, org, entry["id"], loss)
         return data
 
     async def _pending_question(self, connection, org, thread, question: str) -> None:
@@ -477,7 +489,17 @@ class SdrService:
         text = re.sub(r"[*_#`]", "", str(draft.get("reply") or "")).strip()[:1500]
         if not text:
             return True
-        held = hold_reason(text, str(config.get("ai_context") or "")) if auto else ""
+        known = str(config.get("ai_context") or "") + "\n" + str(config.get("closer_notes") or "")
+        allowed = int(config.get("closer_discount_max") or 0) if config.get("closer_discount_alone") else 0
+        held = (hold_reason(text, str(config.get("ai_context") or "")) or discount_over(text, allowed, known)) if auto else ""
+        approval = str(draft.get("approval") or "").strip()[:300]
+        if approval:  # a discount or condition only the team can give: the owner decides, Kiara said she would check
+            await self._request(connection, org, kind="notice", node=f"sdr:approval:{thread['id']}", approved=False,
+                                title=f"{name} pediu: {approval}"[:200],
+                                payload={"text": (f"{name} pediu na negociação: {approval}. A Kiara disse que ia verificar. "
+                                                  "Responda na conversa do WhatsApp; para ela já poder dar da próxima vez, ajuste "
+                                                  "o desconto máximo em WhatsApp → Follow-ups → Kiara Closer.")[:2000]})
+            summary["approvals"] = summary.get("approvals", 0) + 1
         if draft.get("proposal") is True:
             try:
                 proposal = await self.closer.ensure_proposal(connection, org, entry["id"], self.ask)
@@ -679,7 +701,8 @@ class SdrService:
                         draft = parse_json(await self.ask(closer_prompt(
                             config.get("ai_context", ""), thread["display_name"], transcript(messages, thread["display_name"]),
                             notes=str(config.get("closer_notes") or ""), sheet=sheet, proposal=proposal_state(proposal),
-                            followup=goal, extra=lessons + acts)))
+                            followup=goal, extra=lessons + acts,
+                            rules=negotiation_rules(int(config.get("closer_discount_max") or 0), bool(config.get("closer_discount_alone"))))))
                     except (ValueError, json.JSONDecodeError):
                         continue
                     if draft.get("handoff") is True:

@@ -397,6 +397,10 @@ class PostgresRepository:
                 f"UPDATE pipeline_entries SET {', '.join(assignments)} WHERE organization_id=%s AND id=%s RETURNING id,stage,next_action,version,updated_at,consumer_id",
                 values,
             )).fetchone()
+            if changes.get("loss_reason"):
+                from ..closer import loss_entry, record_loss
+                if loss := loss_entry(changes["loss_reason"], changes.get("loss_detail") or "", source="person"):
+                    await record_loss(connection, organization_uuid, entry_uuid, loss)
             consumer = await (await connection.execute(
                 "SELECT display_name,instagram_username,attributes FROM consumers WHERE organization_id=%s AND id=%s",
                 (organization_uuid, row["consumer_id"]),

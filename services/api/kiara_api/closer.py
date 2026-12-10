@@ -16,7 +16,7 @@ import os
 import re
 import secrets
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
@@ -36,6 +36,9 @@ NOT_FOUND = "Esta proposta não existe ou foi removida."
 WRITERS = {"owner", "admin", "operator"}
 FOLLOWUP_AFTER_VIEW = timedelta(hours=3)   # opened the proposal and went quiet: Kiara comes back after this
 SHEET_KEYS = ("need", "budget", "decision_maker", "deadline")
+LOSS_REASONS = {"preco": "Preço", "prazo": "Prazo", "concorrente": "Escolheu outra empresa", "sem_resposta": "Parou de responder",
+                "sem_necessidade": "Não precisa agora", "outro": "Outro motivo"}
+_PERCENT = re.compile(r"(\d{1,3}(?:[.,]\d+)?)\s*%")
 SHEET_LABELS = {"need": "Necessidade", "budget": "Orçamento", "decision_maker": "Quem decide", "deadline": "Prazo"}
 
 
@@ -83,7 +86,45 @@ def shape_sheet(data: dict[str, Any], current: dict[str, Any] | None = None) -> 
     sheet["missing"] = [SHEET_LABELS[key] for key in SHEET_KEYS if not sheet[key]]
     sheet["summary"] = _clip(data.get("summary"), 400) or _clip(current.get("summary"), 400)
     sheet["next_step"] = _clip(data.get("next_step"), 160) or _clip(current.get("next_step"), 160)
+    if isinstance(current.get("loss"), dict):
+        sheet["loss"] = current["loss"]
     return sheet
+
+
+def loss_entry(reason: Any, detail: Any = "", source: str = "kiara") -> dict[str, Any] | None:
+    key = str(reason or "").strip().lower()
+    if key not in LOSS_REASONS:
+        return None
+    return {"reason": key, "label": LOSS_REASONS[key], "detail": _clip(detail, 200), "source": source,
+            "at": datetime.now(UTC).isoformat()}
+
+
+async def record_loss(connection, org, entry_id, loss: dict[str, Any]) -> None:
+    await connection.execute(
+        """INSERT INTO deal_sheets(organization_id,pipeline_entry_id,sheet) VALUES(%s,%s,%s)
+           ON CONFLICT (organization_id,pipeline_entry_id) DO UPDATE
+             SET sheet=deal_sheets.sheet || EXCLUDED.sheet,updated_at=now()""", (org, entry_id, Jsonb({"loss": loss})))
+
+
+def negotiation_rules(discount_max: int, alone: bool) -> str:
+    if discount_max <= 0:
+        return ("Desconto: você não pode oferecer desconto. Se o cliente pedir, diga que vai verificar com a equipe e "
+                'preencha "approval" com o pedido dele.')
+    if alone:
+        return (f"Desconto: só se o cliente pedir ou achar caro, você pode oferecer até {discount_max}% (nunca de cara, "
+                f"nunca acima disso). Pedido acima de {discount_max}% ou outra condição fora do escrito: diga que vai "
+                'verificar com a equipe e preencha "approval" com o pedido.')
+    return ("Desconto: não ofereça você mesma. Se o cliente pedir desconto ou condição fora do escrito, diga que vai "
+            f'verificar com a equipe e preencha "approval" com o pedido (a equipe pode dar até {discount_max}%).')
+
+
+def discount_over(text: str, allowed: int, known: str) -> str:
+    """A percentage in the message above the limit (and not written by the company): the message waits for the owner."""
+    for match in _PERCENT.findall(text or ""):
+        value = float(match.replace(",", "."))
+        if value > allowed and match not in (known or ""):
+            return f"oferece {match}% e o limite é {allowed}%"
+    return ""
 
 
 def sheet_lines(sheet: dict[str, Any]) -> str:
@@ -98,7 +139,7 @@ def sheet_lines(sheet: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- the Closer's message
 
 def closer_prompt(company: str, name: str, conversation: str, *, notes: str, sheet: dict[str, Any], proposal: str,
-                  followup: str = "", extra: str = "") -> list[dict[str, str]]:
+                  followup: str = "", extra: str = "", rules: str = "") -> list[dict[str, str]]:
     goal = followup or "Responda a última mensagem do cliente levando a negociação para a decisão."
     system = (
         "Você é a closer da empresa descrita abaixo: conversa pelo WhatsApp com um lead que já está pronto para comprar e "
@@ -113,7 +154,9 @@ def closer_prompt(company: str, name: str, conversation: str, *, notes: str, she
         "\"só hoje\") a menos que esteja escrito. Se o cliente decidir comprar, agradeça, diga que a equipe já vai "
         "confirmar e marque \"decided\": true.\n"
         "Como escrever: português do Brasil, 1 a 3 frases curtas, tom de uma pessoa real no WhatsApp, sem markdown.\n"
-        'Responda SOMENTE um JSON: {"reply": "texto", "proposal": true|false, "decided": true|false, '
+        + (rules + "\n" if rules else "")
+        + 'Responda SOMENTE um JSON: {"reply": "texto", "proposal": true|false, "decided": true|false, '
+        '"approval": "pedido do cliente que precisa da equipe (desconto, condição), ou vazio", '
         '"pending": "pergunta que você não soube responder, ou vazio", "handoff": true|false, "reason": "motivo"}. '
         "handoff=true (reply vazio) só se o cliente pedir uma pessoa, reclamar ou pedir algo fora do que está escrito.\n"
         f"Sobre a empresa: {company[:7000]}"

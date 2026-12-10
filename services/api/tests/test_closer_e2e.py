@@ -80,3 +80,53 @@ def test_without_the_closer_a_ready_lead_goes_to_a_person(worker):  # noqa: F811
     summary = run(sdr.tick(org))
     assert summary["handoffs"] == 1 and rows(postgres, org, "SELECT count(*) AS n FROM proposals")[0]["n"] == 0
     assert datetime.now(UTC) - timedelta(minutes=5) < datetime.now(UTC)
+
+
+def test_discount_above_the_limit_waits_and_the_owner_is_asked(worker):  # noqa: F811
+    sdr, _service, org, line, postgres, _drafted = worker
+    closer_on(org)
+    import psycopg
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        db.execute("UPDATE whatsapp_web_config SET config=config || %s::jsonb WHERE organization_id=%s",
+                   (json.dumps({"closer_discount_max": 10, "closer_discount_alone": True}), org))
+    rules: list[str] = []
+
+    async def ask(conversation):
+        system = conversation[0]["content"]
+        if system.startswith("Você é a analista"):
+            return json.dumps(ANALYSIS)
+        if system.startswith("Você é a closer da empresa"):
+            rules.append(system)
+            return json.dumps({"reply": "Posso fazer 20% de desconto pra você!", "approval": "desconto de 20%", "handoff": False})
+        return json.dumps({})
+
+    sdr.ask = ask
+    line.say("5551999990092", "faz 20% de desconto que eu fecho", "Caio")
+    run(sdr.tick(org))
+    assert "até 10%" in rules[0]
+    assert [item for item in line.sent if item["to"] == "5551999990092"] == []  # held for the owner, not sent
+    held = rows(postgres, org, "SELECT status,payload FROM action_requests WHERE node_id LIKE 'sdr:reply:%%'")[0]
+    assert held["status"] == "pending" and "limite é 10%" in held["payload"]["retida"]
+    asked = rows(postgres, org, "SELECT title FROM action_requests WHERE node_id LIKE 'sdr:approval:%%'")
+    assert asked and asked[0]["title"] == "Caio pediu: desconto de 20%"
+
+
+def test_lost_sale_keeps_the_reason(worker):  # noqa: F811
+    sdr, _service, org, line, postgres, _drafted = worker
+
+    async def ask(conversation):
+        if conversation[0]["content"].startswith("Você é a analista"):
+            return json.dumps({"stage": "lost", "loss_reason": "concorrente", "loss_detail": "fechou com outra clínica", "handoff": False})
+        return json.dumps({"reply": "", "handoff": False})
+
+    sdr.ask = ask
+    line.say("5551999990093", "já fechei com outra clínica, obrigado", "Duda")
+    run(sdr.tick(org))
+    sheet = rows(postgres, org, "SELECT sheet FROM deal_sheets")[0]["sheet"]
+    assert sheet["loss"]["reason"] == "concorrente" and sheet["loss"]["detail"] == "fechou com outra clínica"
+    entry = rows(postgres, org, "SELECT id,version FROM pipeline_entries")[0]
+
+    # a person marks another reason from the panel: the latest one wins
+    from kiara_api.adapters.postgres import PostgresRepository as Repo
+    run(Repo(URL).update_entry(org, str(entry["id"]), "loss-key-0000000001", entry["version"], {"stage": "lost", "loss_reason": "preco"}))
+    assert rows(postgres, org, "SELECT sheet FROM deal_sheets")[0]["sheet"]["loss"]["source"] == "person"

@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { PipelineFunnel } from "./pipeline-funnel"
 import { ProposalDialog } from "./proposal-dialog"
 import { DealCard } from "@/components/closer/deal-card"
+import { LOSS_REASONS, type LossReason } from "@/lib/closer"
 import { DemoSiteDialog } from "./demo-site-dialog"
 import { burst } from "@/components/fx/fx"
 import { temperatureLabels } from "@/lib/api/inbox-contract"
@@ -27,7 +28,7 @@ const stageDot: Record<PipelineStage, string> = {
   lost: "bg-rose-400",
 }
 
-type Changes = { stage?: PipelineStage; next_action?: string | null; notes?: string | null }
+type Changes = { stage?: PipelineStage; next_action?: string | null; notes?: string | null; loss_reason?: LossReason }
 
 function stageLabel(stage: PipelineStage) {
   return pipelineStages.find((item) => item.id === stage)?.label ?? stage
@@ -186,6 +187,7 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
   const [nextAction, setNextAction] = useState(entry.next_action ?? "")
   const [notes, setNotes] = useState(entry.consumer.notes ?? "")
   const [proposalOpen, setProposalOpen] = useState(false)
+  const [lossReason, setLossReason] = useState<LossReason | "">("")
   const [proposalSent, setProposalSent] = useState(false)
   const [demoOpen, setDemoOpen] = useState(false)
   const name = leadDisplayName(entry.consumer)
@@ -225,13 +227,20 @@ function ContactPanel({ entry, saving, notice, onSave }: { entry: PipelineEntry;
       {qualification.recommendation ? <p className="mt-1 text-muted-foreground">{qualification.recommendation}</p> : null}
     </div> : null}
 
-    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (changed) void onSave({ stage, next_action: nextAction.trim() || null, notes: notes.trim() || null }) }}>
+    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (changed) void onSave({ stage, next_action: nextAction.trim() || null, notes: notes.trim() || null, ...(stage === "lost" && stage !== entry.stage && lossReason ? { loss_reason: lossReason } : {}) }) }}>
       <div className="space-y-1.5">
         <label htmlFor="contact-stage" className="text-sm font-medium">Etapa</label>
         <select id="contact-stage" value={stage} onChange={(event) => setStage(event.target.value as PipelineStage)} className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {pipelineStages.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </div>
+      {stage === "lost" && entry.stage !== "lost" ? <div className="space-y-1.5">
+        <label htmlFor="contact-loss" className="text-sm font-medium">Por que perdeu?</label>
+        <select id="contact-loss" value={lossReason} onChange={(event) => setLossReason(event.target.value as LossReason)} className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <option value="">Escolha o motivo</option>
+          {Object.entries(LOSS_REASONS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </div> : null}
       <div className="space-y-1.5">
         <label htmlFor="contact-next-action" className="text-sm font-medium">Próxima ação</label>
         <Input id="contact-next-action" value={nextAction} maxLength={300} onChange={(event) => setNextAction(event.target.value)} className="h-10" placeholder="Ex.: Enviar proposta amanhã" />

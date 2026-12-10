@@ -175,6 +175,10 @@ export function WhatsAppWebWorkspace({ entries }: { entries: PipelineEntry[] }) 
           {config.closer_enabled ? <Field id="wa-closer-notes" label="O que ajuda a fechar" hint="Garantia, casos de clientes, respostas para objeções e condições que ela pode oferecer. Ela nunca vai além disso.">
             <Textarea id="wa-closer-notes" maxLength={3000} value={config.closer_notes ?? ""} onChange={(event) => update({ closer_notes: event.target.value })} className="min-h-24" placeholder="Ex.: garantia de 30 dias; parcelamos em até 3x no cartão; se acharem caro, mostrar o resultado da clínica X." />
           </Field> : null}
+          {config.closer_enabled ? <div className="grid items-end gap-4 sm:grid-cols-[160px_1fr]">
+            <Field id="wa-closer-discount" label="Desconto máximo (%)"><Input id="wa-closer-discount" type="number" min={0} max={50} value={config.closer_discount_max ?? 0} onChange={(event) => update({ closer_discount_max: Math.max(0, Math.min(50, Number(event.target.value) || 0)) })} /></Field>
+            <Toggle checked={config.closer_discount_alone ?? false} onChange={(value) => update({ closer_discount_alone: value })} label="Pode dar esse desconto sem me perguntar" />
+          </div> : null}
         </Section>
 
         <Section icon={Users} title="Contatos" description={`${enabledCount} habilitado(s). A Kiara só fala com eles.`}>

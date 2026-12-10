@@ -74,6 +74,8 @@ class WhatsAppConfig(BaseModel):
     # a person; closer_notes = what helps close (guarantee, cases, answers to objections, allowed conditions).
     closer_enabled: bool = False
     closer_notes: str = Field(default="", max_length=3000)
+    closer_discount_max: int = Field(default=0, ge=0, le=50)  # % Kiara may give; 0 = none, she asks the owner
+    closer_discount_alone: bool = False  # True: gives up to the limit herself; False: every discount asks the owner
     window_followups: bool = True
     reengage_template: ReengageTemplate | None = None
 

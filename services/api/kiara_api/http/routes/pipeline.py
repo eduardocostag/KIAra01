@@ -26,6 +26,9 @@ class PipelineUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=5000)
     # The salesperson found out the lead's phone is not on WhatsApp: the queue stops offering it.
     no_whatsapp: bool | None = None
+    # Why the sale was lost (with stage "lost"): feeds the Closer's loss report.
+    loss_reason: Literal["preco", "prazo", "concorrente", "sem_resposta", "sem_necessidade", "outro"] | None = None
+    loss_detail: str | None = Field(default=None, max_length=200)
 
 
 def create_pipeline_router(repository: PipelineRepository) -> APIRouter:

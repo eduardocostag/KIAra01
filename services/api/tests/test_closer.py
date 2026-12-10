@@ -52,3 +52,18 @@ def test_proposal_link_and_settings():
     assert len(token_hash("x")) == 64
     config = WhatsAppConfig()
     assert config.closer_enabled is False and config.closer_notes == ""
+
+
+def test_discount_limits():
+    from kiara_api.closer import discount_over, loss_entry, negotiation_rules
+    assert "não pode oferecer desconto" in negotiation_rules(0, True)
+    assert "até 10%" in negotiation_rules(10, True) and "não ofereça você mesma" in negotiation_rules(10, False)
+    assert discount_over("Consigo 15% para você!", 10, "") == "oferece 15% e o limite é 10%"
+    assert discount_over("Consigo 10% para você!", 10, "") == ""
+    assert discount_over("Parcelamos com 20% de entrada", 0, "20% de entrada") == ""  # written by the company
+    assert loss_entry("preco", "achou caro")["label"] == "Preço" and loss_entry("inventado") is None
+
+
+def test_the_sheet_keeps_the_loss_reason():
+    sheet = shape_sheet({"need": "x"}, {"loss": {"reason": "preco", "label": "Preço"}})
+    assert sheet["loss"]["reason"] == "preco"
