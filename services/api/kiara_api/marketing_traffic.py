@@ -17,6 +17,8 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
+from . import training
+
 MIN_META_DAILY_CENTS = 600      # below R$ 6/day Meta barely delivers
 MIN_GOOGLE_DAILY_CENTS = 1000   # below R$ 10/day a search campaign gets a handful of clicks
 GOOGLE_SHARE = 0.4              # someone searching on Google already wants it; Instagram/Facebook creates the desire
@@ -123,7 +125,8 @@ Posts que podem virar anúncio no Instagram e Facebook (o próprio post é impul
 Escolha até {MAX_META_ADS} posts que mais tendem a trazer cliente (oferta clara, prova, antes e depois, chamada forte) e diga por
 quê em uma frase. Descreva o público para segmentar (idade, interesses, região) e uma regra de quando pausar.
 Formato: {{"promote": [{{"n": 1, "why": "até 140"}}], "audience": "até 200", "rule": "até 140"}}"""
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": system + training.block("trafego", "criar campanha criativo público verba")},
+            {"role": "user", "content": user}]
 
 
 def google_prompt(client_lines: list[str], plan: dict[str, Any], rules: str, site: str) -> list[dict[str, str]]:
@@ -145,7 +148,8 @@ Monte a campanha de pesquisa:
 - 12 a 15 títulos diferentes, cada um com até 30 caracteres;
 - 4 descrições, cada uma com até 90 caracteres, terminando com uma chamada para ação.
 Formato: {{"keywords": ["..."], "negatives": ["..."], "headlines": ["..."], "descriptions": ["..."]}}"""
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": system + training.block("trafego", "google pesquisa palavras-chave criar campanha")},
+            {"role": "user", "content": user}]
 
 
 def ads_review_lines(google: dict[str, Any] | None) -> list[str]:

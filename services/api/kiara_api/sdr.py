@@ -44,6 +44,7 @@ from .http.context import RequestContext
 from .http.dependencies import system_administrator_context
 from .http.errors import ApiError
 from .memory import merge_contact_memory
+from .training import coach
 from .whatsapp_costs import record, render, window, window_followup_due
 
 BRASILIA = timezone(timedelta(hours=-3))
@@ -697,11 +698,12 @@ class SdrService:
                             "achou ou se ficou alguma dúvida, sem pressão." if kind == "closer" else
                             f"O cliente parou de responder durante a negociação. Follow-up {followup}: curto, retome o último "
                             "assunto e o próximo passo." if followup else "")
+                    talk = transcript(messages, thread["display_name"])
                     try:
                         draft = parse_json(await self.ask(closer_prompt(
-                            config.get("ai_context", ""), thread["display_name"], transcript(messages, thread["display_name"]),
+                            config.get("ai_context", ""), thread["display_name"], talk,
                             notes=str(config.get("closer_notes") or ""), sheet=sheet, proposal=proposal_state(proposal),
-                            followup=goal, extra=lessons + acts,
+                            followup=goal, extra=lessons + acts + coach("closer", talk),
                             rules=negotiation_rules(int(config.get("closer_discount_max") or 0), bool(config.get("closer_discount_alone"))))))
                     except (ValueError, json.JSONDecodeError):
                         continue
@@ -711,12 +713,14 @@ class SdrService:
                     else:
                         await self._close_turn(connection, org, thread, config, draft, entry, auto, kind, followup, economy, summary)
                     continue
+                talk = transcript(messages, thread["display_name"])
                 try:
                     draft = parse_json(await self.ask(reply_prompt(config.get("ai_context", ""), thread["display_name"],
-                                                                   transcript(messages, thread["display_name"]), followup,
+                                                                   talk, followup,
                                                                    ((thread["attributes"] or {}).get("sdr") or {}).get("memory"),
                                                                    contact_profile(thread["attributes"]),
-                                                                   contact_origin(thread["attributes"], messages), lessons + acts)))
+                                                                   contact_origin(thread["attributes"], messages),
+                                                                   lessons + acts + coach("sdr", talk))))
                 except (ValueError, json.JSONDecodeError):
                     continue
                 pending = str(draft.get("pending") or "").strip()[:300]
@@ -954,7 +958,8 @@ async def simulate_turn(ask: Ask, config: dict[str, Any], body: SimulationReques
 
     async def draft() -> dict[str, Any] | None:
         try:
-            return parse_json(await ask(reply_prompt(company, name, conversation, body.followup, body.memory, profile, body.origin)))
+            return parse_json(await ask(reply_prompt(company, name, conversation, body.followup, body.memory, profile, body.origin,
+                                                     coach("sdr", conversation))))
         except (ValueError, json.JSONDecodeError):
             return None
 
