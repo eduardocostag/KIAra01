@@ -47,10 +47,13 @@ async def refresh_qualification(connection, organization_uuid, thread_id, consum
         (Jsonb(assessment), assessment["optout"], organization_uuid, consumer_id),
     )
     await connection.execute(
-        """UPDATE pipeline_entries SET stage=CASE WHEN stage IN ('won','lost') THEN stage ELSE %s END,
-           next_action=CASE WHEN stage IN ('won','lost') THEN next_action ELSE %s END,
-           version=version+1,updated_at=now() WHERE organization_id=%s AND consumer_id=%s""",
-        (assessment["stage"], assessment["recommendation"], organization_uuid, consumer_id),
+        # Forward only: a quick guess from one message never moves a lead back (an opportunity stays one).
+        """UPDATE pipeline_entries SET stage=CASE WHEN stage IN ('won','lost') OR %(rank)s <= CASE stage WHEN 'new' THEN 0
+             WHEN 'contacted' THEN 1 WHEN 'qualified' THEN 2 WHEN 'opportunity' THEN 3 ELSE 9 END THEN stage ELSE %(stage)s END,
+           next_action=CASE WHEN stage IN ('won','lost') THEN next_action ELSE %(action)s END,
+           version=version+1,updated_at=now() WHERE organization_id=%(org)s AND consumer_id=%(consumer)s""",
+        {"rank": {"new": 0, "contacted": 1, "qualified": 2, "opportunity": 3}.get(assessment["stage"], 9 if assessment["stage"] == "lost" else 0),
+         "stage": assessment["stage"], "action": assessment["recommendation"], "org": organization_uuid, "consumer": consumer_id},
     )
     if assessment["optout"] or assessment["handoff"]:
         await connection.execute(
