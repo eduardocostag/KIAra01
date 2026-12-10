@@ -125,7 +125,7 @@ Posts que podem virar anúncio no Instagram e Facebook (o próprio post é impul
 Escolha até {MAX_META_ADS} posts que mais tendem a trazer cliente (oferta clara, prova, antes e depois, chamada forte) e diga por
 quê em uma frase. Descreva o público para segmentar (idade, interesses, região) e uma regra de quando pausar.
 Formato: {{"promote": [{{"n": 1, "why": "até 140"}}], "audience": "até 200", "rule": "até 140"}}"""
-    return [{"role": "system", "content": system + training.block("trafego", "criar campanha criativo público verba")},
+    return [{"role": "system", "content": system + training.block("trafego", "criar campanha criativo público verba impulsionar objetivo conversas no whatsapp")},
             {"role": "user", "content": user}]
 
 

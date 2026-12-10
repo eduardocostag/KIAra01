@@ -229,6 +229,16 @@ def coach(role: str, transcript: str, *, niche: str = "") -> str:
         return ""
 
 
+def teach(role: str, moment: str, client: dict | None = None, *, budget: int = 4500) -> str:
+    """The training block for a piece of work that is not a conversation (a calendar, a caption, a campaign, a report):
+    `moment` names the task in the words of the notes' triggers; the company's segment picks the niche notes."""
+    segment = str((client or {}).get("segment") or "")
+    try:
+        return block(role, f"{moment} {segment}", niche=segment, budget=budget)
+    except OSError:  # a missing notes folder never stops the work
+        return ""
+
+
 # ---------------------------------------------------------------- the exam
 
 ROLE_TEXT = {

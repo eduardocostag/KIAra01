@@ -26,13 +26,16 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
     ("WhatsApp", "/app/whatsapp/custos", "Custos da Meta e economia do mês."),
     ("WhatsApp", "/app/whatsapp/campanhas", "Campanhas: uma mensagem aprovada pela Meta para um grupo de contatos (por etapa do funil), "
                                           "com relatório de entregues, lidas e respostas; quem responde cai na conversa."),
-    ("Marketing", "/app/marketing", "Posts: calendário, piloto automático de conteúdo, artes, publicação e relatórios."),
+    ("Marketing", "/app/marketing", "Posts: piloto automático (Ajustar: posts por semana, horário, revisar antes de sair; "
+     "Contas: onde publicar); calendário com Mês com IA e datas comemorativas; em cada post "
+     "Escrever com IA (legenda) e a arte; publicação sozinha no horário, ou aviso no celular para postar em um toque, ou "
+     "Agendar o mês no Meta Business Suite; O que funcionou mostra o que deu resultado e vira anúncio para o WhatsApp."),
     ("Marketing", "/app/marketing/campanha", "Campanha completa: uma frase e a verba viram estratégia, legendas, artes e "
      "anúncios no Instagram, Facebook e Google Ads, com plano de mídia e revisão, aprovados de uma vez."),
     ("Marketing", "/app/marketing/anuncios", "Anúncios: tráfego pago com objetivo (conversas no WhatsApp, Direct, visitas "
      "ao site ou alcance), verba do mês, leads dos anúncios, o que a Kiara fez e aprendeu; com o piloto ligado ela move "
      "a verba entre anúncios e troca o criativo cansado, sem passar da verba aprovada."),
-    ("Marketing", "/app/marketing/integracoes", "Integrações: Instagram e Facebook, TikTok e Google Ads."),
+    ("Marketing", "/app/marketing/integracoes", "Integrações: Instagram e Facebook (publicar e anunciar), TikTok (publicar vídeos) e Google Ads."),
     ("Configurações", "/app/settings", "Configurações → Minha empresa: nicho, serviços e preços, conhecimento da empresa "
      "e O que a Kiara pode fazer (agendar, anotar pedido, abrir chamado)."),
 )

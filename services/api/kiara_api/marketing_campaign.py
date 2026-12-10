@@ -28,6 +28,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import marketing_traffic as traffic
+from . import training
 from .adapters.postgres import _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
@@ -78,6 +79,7 @@ terminando com a chamada final. Use os formatos post (feed), stories e reels (v�
 Formato: {{"name": "...", "angle": "...", "audience": "...", "message": "...", "offer": "...",
 "pieces": [{{"day": 1, "kind": "post|stories|reels", "title": "até 80 caracteres", "idea": "o que mostrar e dizer, até 400"}}]}}
 "day" vai de 1 a {days}."""
+    system += training.teach("marketing", "campanha completa lançamento oferta aquecimento reels roteiro", client)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -97,6 +99,7 @@ Peças:
 Uma legenda por peça, na mesma ordem: gancho forte na primeira linha, texto curto e escaneável, chamada para ação clara,
 até 3 hashtags no fim. Stories: no máximo 2 frases. Reels: legenda curta (o roteiro já está na ideia).
 Formato: {{"captions": ["...", "..."]}}"""
+    system += training.teach("marketing", "legenda campanha gancho chamada para ação stories reels", client)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -115,6 +118,7 @@ Confira cada um: ortografia, tom da empresa, regras do nicho, o que nunca pode s
 chamada para ação. Títulos do Google têm até 30 caracteres e descrições até 90, sem ponto de exclamação no título.
 Corrija só os que precisam; devolva o texto inteiro corrigido (sem o rótulo).
 Formato: {{"fixes": [{{"n": 1, "caption": "...", "why": "até 80"}}]}} (lista vazia se estiver tudo certo)"""
+    system += training.teach("marketing", "revisar revisão antes de publicar", client, budget=3000)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

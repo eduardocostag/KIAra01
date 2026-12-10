@@ -14,6 +14,8 @@ from calendar import monthrange
 from datetime import date, timedelta
 from typing import Any
 
+from . import training
+
 KINDS = ("post", "reels", "stories", "campaign", "ads", "blog", "email", "report", "other")
 WEEKDAY_NAMES = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 # Which weekdays to publish on for each rhythm (0 = Monday): spread out, weekends only at higher rhythms.
@@ -132,6 +134,7 @@ Regras:
 
 Formato:
 {{"posts": [{{"title": "...", "kind": "post|reels|stories|campaign", "channel": "...", "caption": "...", "idea": "..."}}]}}"""
+    system += training.teach("marketing", "calendário editorial pilares datas comemorativas legenda reels", client)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

@@ -60,3 +60,20 @@ def _draft_and_broken(tmp_path):
     (tmp_path / "a" / "sem-cabecalho.md").write_text("# Só título\n", encoding="utf-8")
     (tmp_path / "a" / "boa.md").write_text("---\npapel: closer\nquando: caro\n---\n# Boa\n## Princípio\nx\n", encoding="utf-8")
     assert [note.title for note in training.load(tmp_path)] == ["Boa"]
+
+
+def test_every_marketing_task_gets_its_own_note():
+    from kiara_api import training as t
+    tasks = {
+        "plano de marketing posicionamento público pilares de conteúdo metas": "plano-de-marketing",
+        "legenda gancho chamada para ação reels": "legendas-que-vendem",
+        "calendário editorial pilares datas comemorativas legenda reels": "calendario-editorial",
+        "campanha completa lançamento oferta aquecimento reels roteiro": "campanha-completa",
+        "revisar revisão antes de publicar": "revisao-antes-de-publicar",
+        "relatório resultados métricas o que funcionou": "resultados-e-relatorio",
+    }
+    for moment, note in tasks.items():
+        paths = [item.path for item in t.pick("marketing", moment)]
+        assert paths[0].endswith("postura-do-marketing.md") and any(note in path for path in paths), moment
+        assert len(t.teach("marketing", moment)) <= 4700
+    assert any("anuncio-para-whatsapp" in item.path for item in t.pick("trafego", "impulsionar objetivo conversas no whatsapp"))

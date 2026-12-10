@@ -86,6 +86,8 @@
 ::view-transition-old(.fx-route) { animation: fx-route-out .14s ease-in both; }
 ::view-transition-new(.fx-route) { animation: fx-route-in .22s cubic-bezier(.2, .8, .2, 1) both; }
 /* Light on purpose: blur and 3D on the whole page made switching screens feel stuck. */
+/* Taps go to the live page while a transition runs (the overlay would swallow them). */
+::view-transition { pointer-events: none; }
 @keyframes fx-route-out { to { opacity: 0; transform: scale(.99); } }
 @keyframes fx-route-in { from { opacity: 0; transform: translateY(6px); } }
 

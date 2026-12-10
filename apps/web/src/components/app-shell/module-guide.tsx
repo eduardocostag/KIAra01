@@ -3,14 +3,14 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowLeft, ArrowRight, Blocks, Building2, Cable, CircleHelp, Clock3, FileBarChart, Headset, Inbox, ListChecks, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow, type LucideIcon } from "lucide-react"
+import { ArrowLeft, ArrowRight, Blocks, Building2, Cable, CircleHelp, Clock3, FileBarChart, Headset, Inbox, ListChecks, Megaphone, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { guideForPath } from "@/lib/module-guides"
 import { TourInvite } from "@/components/app-shell/welcome-tour"
 import { cn } from "@/lib/utils"
 
-const icons: Record<string, LucideIcon> = { Blocks, Building2, Cable, Clock3, FileBarChart, Headset, Inbox, ListChecks, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow }
+const icons: Record<string, LucideIcon> = { Blocks, Building2, Cable, Clock3, FileBarChart, Headset, Inbox, ListChecks, Megaphone, MessageCircle, MessagesSquare, Play, ScanLine, Search, SlidersHorizontal, Sparkles, UsersRound, Workflow }
 const OPEN_EVENT = "kiara:guide"
 /** Modules whose "Como funciona" is Kiara's live demonstration (guide id → tour page) and the first-visit invite. */
 const LIVE_TOURS: Record<string, string> = { leads: "/tour/leads", whatsapp: "/tour/whatsapp", automation: "/tour/whatsapp", marketing: "/tour/marketing" }

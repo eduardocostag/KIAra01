@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from . import training
 from .adapters.postgres import _iso, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
@@ -140,6 +141,7 @@ Escreva:
 Use só os números acima. Se algo atrasou, diga com naturalidade e mostre o plano.
 
 Formato: {{"summary": "...", "highlights": ["..."], "next_steps": ["..."]}}"""
+    system += training.teach("marketing", "relatório resultados métricas o que funcionou", client, budget=3000)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

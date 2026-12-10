@@ -4,7 +4,7 @@
   "module": "/app/marketing",
   "opening": {
     "headline": "veja a Kiara no seu marketing",
-    "sub": "Eu mesma vou te mostrar como planejo o mês, escrevo os posts e publico no Instagram e no Facebook da sua empresa."
+    "sub": "Eu mesma vou te mostrar como planejo o mês, escrevo os posts, publico e anuncio para a sua empresa."
   },
   "finish": {
     "label": "Começar meu marketing",
@@ -104,7 +104,7 @@
       "target": "[role=dialog] fieldset",
       "text": "Publicação",
       "action": "spot",
-      "say": "E no horário marcado, eu publico sozinha no Instagram e no Facebook da sua empresa."
+      "say": "E no horário marcado, eu publico sozinha no Instagram, no Facebook e no TikTok da sua empresa. Sem conectar, eu te aviso no celular e você posta em um toque."
     },
     {
       "id": "piloto",
@@ -122,7 +122,19 @@
       "chapter": "Resultados",
       "target": "[data-tour=insights]",
       "action": "spot",
-      "say": "Depois, eu meço o alcance de cada post e aprendo o que o seu público mais gosta. O mês seguinte já vem melhor."
+      "say": "Depois, eu meço o alcance de cada post e aprendo o que o seu público mais gosta. O mês seguinte já vem melhor, e o post que se destacou vira anúncio para o WhatsApp em um toque."
+    },
+    {
+      "id": "campanha",
+      "scene": "marketing",
+      "chapter": "Campanha completa",
+      "say": "Tem uma promoção ou um lançamento? Em Campanha completa, você me diz em uma frase o que quer divulgar e a verba. Eu monto a estratégia, as legendas, as artes, o roteiro do vídeo e os anúncios, e você aprova tudo de uma vez."
+    },
+    {
+      "id": "anuncios",
+      "scene": "marketing",
+      "chapter": "Anúncios",
+      "say": "E em Anúncios, você escolhe o objetivo, como conversas no WhatsApp, e a verba do mês. Com o piloto ligado, eu levo a verba para o que dá resultado e troco o criativo cansado, sem passar do valor que você aprovou. Quem chama pelo anúncio já cai no seu CRM."
     },
     {
       "id": "outro",

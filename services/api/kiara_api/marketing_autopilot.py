@@ -36,6 +36,7 @@ from .adapters.postgres import PostgresRepository, _uuid
 from .http.context import RequestContext
 from .http.dependencies import authenticated_context
 from .http.errors import ApiError
+from . import training
 from .marketing import DeliverableKind, _client_row, _deliverable_row, plan_cost
 from .marketing_calendar import commemorative_dates, month_bounds, parse_plan, plan_prompt, publishing_days
 from .marketing_publishing import queue_publish, upload_bytes
@@ -197,6 +198,7 @@ Escreva o plano neste formato:
  "ads_strategy": "como usar Google Ads e anúncios da Meta",
  "next_90_days": ["Mês 1: ...", "Mês 2: ...", "Mês 3: ..."]}}
 Use de 3 a 5 pilares e só os canais que fazem sentido para o negócio."""
+    system += training.teach("marketing", "plano de marketing posicionamento público pilares de conteúdo metas", client)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -255,6 +257,7 @@ Briefing: {body.idea.strip() or 'não informado'}
 Regras: gancho forte na primeira linha, texto curto e escaneável, uma chamada para ação clara, até 3 hashtags no fim.
 Sem preços ou promessas inventadas. Stories: no máximo 2 frases.
 Formato: {{"caption": "..."}}"""
+    system += training.teach("marketing", f"legenda gancho chamada para ação {body.kind}", client)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
