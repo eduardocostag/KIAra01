@@ -21,6 +21,8 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
      "e a Closer, que negocia com o lead pronto para comprar, manda a proposta com link e avisa quando ele abre."),
     ("WhatsApp", "/app/whatsapp/registros", "Agendamentos e pedidos: horários, pedidos e chamados que a Kiara registrou."),
     ("WhatsApp", "/app/whatsapp/custos", "Custos da Meta e economia do mês."),
+    ("WhatsApp", "/app/whatsapp/campanhas", "Campanhas: uma mensagem aprovada pela Meta para um grupo de contatos (por etapa do funil), "
+                                          "com relatório de entregues, lidas e respostas; quem responde cai na conversa."),
     ("Marketing", "/app/marketing", "Posts: calendário, piloto automático de conteúdo, artes, publicação e relatórios."),
     ("Marketing", "/app/marketing/campanha", "Campanha completa: uma frase vira estratégia, legendas, artes, anúncio e "
      "revisão, aprovados de uma vez."),

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { AlarmClock, ArrowLeft, ArrowUp, Bot, Cable, CalendarClock, CheckCheck, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
+import { AlarmClock, ArrowLeft, ArrowUp, Bot, Cable, CalendarClock, CheckCheck, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, Megaphone, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { ConversationConstellation } from "@/components/app-shell/conversation-constellation"
 import { WhatsAppConnectionPanel, WhatsAppWebConnectionPanel, syncWhatsAppConversations } from "@/components/app-shell/whatsapp-gateway-workspace"
@@ -64,6 +64,7 @@ function WhatsAppFooter({ onConnection, isAdmin = false, connected }: { onConnec
     <Link href="/app/atendimento" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Respostas automáticas</Link>
     <Link href="/app/whatsapp/registros" className={footerLink}><CalendarClock className="size-4" aria-hidden="true" />Agendamentos e pedidos</Link>
     <Link href="/app/whatsapp/automacao" className={footerLink}><Bot className="size-4" aria-hidden="true" />Follow-ups</Link>
+    <Link href="/app/whatsapp/campanhas" className={footerLink}><Megaphone className="size-4" aria-hidden="true" />Campanhas</Link>
     {isAdmin ? <Link href="/app/whatsapp/simulador" className={footerLink}><FlaskConical className="size-4" aria-hidden="true" />Simulador</Link> : null}
   </>
 }

@@ -33,6 +33,7 @@ from .channel_webhooks import create_channel_webhook_router
 from .chat import create_chat_router
 from .server_gateway import create_server_gateway_router
 from .whatsapp_server import WhatsAppServerService, create_whatsapp_server_router
+from .whatsapp_broadcast import BroadcastService, create_broadcast_router
 from .whatsapp_cloud import WhatsAppCloudService, create_whatsapp_cloud_router
 from .whatsapp_costs import WhatsAppCostService, create_whatsapp_costs_router
 from .sdr import SdrService, create_sdr_router
@@ -474,6 +475,10 @@ def create_app(
     app.include_router(create_whatsapp_web_router(WhatsAppWebRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     app.include_router(create_social_router(SocialRepository(PostgresRepository(config.database_url) if config.database_url else None)))
     minute_ticks = {"attendance": attendance.tick}  # KIARA Marketing joins below when the database is configured
+    if config.database_url:  # WhatsApp → Campanhas: an approved template to a group of contacts, sent in batches
+        broadcast_service = BroadcastService(PostgresRepository(config.database_url), cloud_vault)
+        app.include_router(create_broadcast_router(broadcast_service))
+        minute_ticks["whatsapp_broadcasts"] = broadcast_service.tick
     if whatsapp_health is not None:
         minute_ticks["whatsapp_health"] = whatsapp_health.tick
     app.include_router(create_automation_router(AutomationRepository(PostgresRepository(config.database_url) if config.database_url else None),

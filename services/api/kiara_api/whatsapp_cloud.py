@@ -43,6 +43,7 @@ from .integrations import IntegrationRepository
 from .server_gateway import _opener
 from .adapters.postgres import _uuid
 from .unified_inbox import ingest_message
+from .whatsapp_broadcast import apply_status_updates, status_updates
 from .whatsapp_costs import record, status_events
 
 PROVIDER = "whatsapp_cloud"
@@ -470,6 +471,7 @@ def create_whatsapp_cloud_router(service: WhatsAppCloudService) -> APIRouter:
             payload = json.loads(raw)
             messages = cloud_messages(payload, credentials["phone_number_id"])
             statuses = status_events(payload, credentials["phone_number_id"])
+            deliveries = status_updates(payload, credentials["phone_number_id"])
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
             raise ApiError(401, "webhook_invalid", "Evento inválido.") from None
         started = time.monotonic()
@@ -479,6 +481,8 @@ def create_whatsapp_cloud_router(service: WhatsAppCloudService) -> APIRouter:
                 org = _uuid("organization", organization_id)
                 for event in statuses:
                     await record(connection, org, "message", **event)
+            if deliveries:  # WhatsApp → Campanhas: delivered / read / failed per person
+                await apply_status_updates(connection, _uuid("organization", organization_id), deliveries)
             for message in messages:
                 reference = message.pop("media", None)
                 result = await ingest_message(connection, organization_id, **message)
