@@ -45,6 +45,7 @@ from .http.dependencies import system_administrator_context
 from .http.errors import ApiError
 from .memory import merge_contact_memory
 from .training import coach
+from .training import refresh as refresh_training
 from .whatsapp_costs import record, render, window, window_followup_due
 
 BRASILIA = timezone(timedelta(hours=-3))
@@ -567,6 +568,7 @@ class SdrService:
         return [str(row["organization_id"]) for row in rows]
 
     async def tick(self, organization_id: str) -> dict[str, Any]:
+        await refresh_training(self.postgres)  # notes from Obsidian and the approved suggestions join the shipped ones
         if self.postgres is None:
             raise ApiError(503, "database_not_configured", "Banco de dados não configurado.")
         started, org = time.monotonic(), _uuid("organization", organization_id)
@@ -1019,6 +1021,7 @@ def create_sdr_router(service: SdrService) -> APIRouter:
                        context: Annotated[RequestContext, Depends(system_administrator_context)]) -> dict[str, Any]:
         """Admin-only test bench: the admin plays the customer; nothing reaches WhatsApp or the database."""
         config: dict[str, Any] = {}
+        await refresh_training(service.postgres)
         if service.postgres is not None:
             org = _uuid("organization", context.organization_id)
             async with service.postgres._transaction(context.organization_id) as connection:

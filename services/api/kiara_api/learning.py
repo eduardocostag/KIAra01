@@ -326,6 +326,7 @@ def vault_notes(patterns: list[dict[str, Any]], workspaces: int, now: datetime |
 class LearningService:
     def __init__(self, postgres: PostgresRepository | None) -> None:
         self.postgres = postgres
+        self.training = None  # TrainingService (training_admin.py): Obsidian training notes and suggested notes
         self._cache: tuple[float, list[dict[str, Any]], list[dict[str, Any]]] | None = None
 
     async def touch(self, organization_id: str) -> None:
@@ -356,6 +357,7 @@ class LearningService:
             registry = await (await connection.execute(
                 "SELECT organization_id FROM learning_workspaces ORDER BY last_activity_at DESC LIMIT %s", (MAX_WORKSPACES,))).fetchall()
         per_workspace, taught = [], 0
+        losses: list[dict[str, int]] = []
         examples: list[dict[str, Any]] = []
         contributors = 0
         for row in registry:
@@ -377,6 +379,15 @@ class LearningService:
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("learning.lead_outcomes_failed", extra={"error_class": type(exc).__name__})
                         outcomes = []
+                    if self.training is not None:
+                        from .training_admin import LOSS_COUNTS
+
+                        try:
+                            async with connection.transaction():  # why deals were lost here: counts only
+                                losses.append({str(item["reason"]): int(item["total"]) for item in
+                                               await (await connection.execute(LOSS_COUNTS, (org,))).fetchall() if item["reason"]})
+                        except Exception:  # noqa: BLE001 - no Closer tables yet
+                            pass
                     found = lead_examples(outcomes)
                     examples.extend(found)
                     contributors += int(bool(found))
@@ -393,7 +404,13 @@ class LearningService:
                        VALUES(%(niche)s,%(city)s,%(searches)s,%(results)s,%(with_whatsapp)s,%(without_website)s,%(added)s,%(advanced)s,%(won)s,%(workspaces)s)""",
                     item)
         model = await self._train_lead_model(examples, contributors)
-        return {"workspaces": len(registry), "learned": len(per_workspace), "with_lessons": taught, "patterns": len(patterns),
+        suggested: dict[str, Any] = {}
+        if self.training is not None:
+            try:
+                suggested = await self.training.suggest(losses)  # a new training note from the most common loss reason
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("learning.training_suggest_failed", extra={"error_class": type(exc).__name__})
+        return {"training_suggested": suggested.get("suggested", 0),"workspaces": len(registry), "learned": len(per_workspace), "with_lessons": taught, "patterns": len(patterns),
                 "shared_patterns": sum(1 for item in patterns if item["workspaces"] >= MIN_WORKSPACES),
                 "lead_model": model}
 
@@ -438,7 +455,13 @@ class LearningService:
             await connection.execute("DELETE FROM kiara_guides")
             for item in items:
                 await connection.execute("INSERT INTO kiara_guides(path,title,body) VALUES(%(path)s,%(title)s,%(body)s)", item)
-        return {"received": len(files), "saved": len(items)}
+        trained = 0
+        if self.training is not None:
+            try:
+                trained = await self.training.save_vault(files)
+            except Exception as exc:  # noqa: BLE001 - the chat guides are saved even if the training table is missing
+                logger.warning("learning.training_vault_failed", extra={"error_class": type(exc).__name__})
+        return {"received": len(files), "saved": len(items), "training": trained}
 
     async def chat_block(self, query: str = "") -> str:
         """General patterns plus the team's guidance (skills chosen by the conversation), for every workspace's chat.

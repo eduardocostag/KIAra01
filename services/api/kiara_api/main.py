@@ -491,6 +491,12 @@ def create_app(
         app.include_router(create_knowledge_router(knowledge_repository))
         app.include_router(create_memory_router(memory_repository))
         app.include_router(create_learning_router(learning_service))
+        from .training_admin import TrainingService, create_training_router
+
+        training_service = TrainingService(growth_db)
+        if learning_service is not None:
+            learning_service.training = training_service  # Obsidian training notes; suggested notes from won and lost deals
+        app.include_router(create_training_router(training_service))
         app.include_router(create_outreach_router(OutreachAI(growth_db, usage=usage_service)))
         app.include_router(create_presencial_router(PresencialService(growth_db, usage=usage_service)))
         app.include_router(create_service_setup_router(ServiceSetupRepository(growth_db)))
