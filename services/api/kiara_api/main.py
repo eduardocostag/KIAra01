@@ -568,6 +568,8 @@ def create_app(
             app.include_router(create_integration_router(integration_repository))
             app.include_router(create_chatwoot_router(integration_repository))
             app.include_router(create_channel_webhook_router(integration_repository))
+            from .meta_messaging import MetaMessaging, create_meta_messaging_router
+            app.include_router(create_meta_messaging_router(MetaMessaging(PostgresRepository(config.database_url), integration_repository)))  # Direct + Messenger
             app.include_router(create_competition_router(
                 CompetitionRepository(PostgresRepository(config.database_url)),
             ))

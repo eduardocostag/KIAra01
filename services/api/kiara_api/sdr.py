@@ -270,6 +270,16 @@ def analysis_prompt(company: str, name: str, conversation: str, memory: list[str
     return [{"role": "system", "content": system}, {"role": "user", "content": f"Contato: {name or 'Cliente'}{known}\nConversa:\n{conversation}"}]
 
 
+CHANNEL_NAMES = {"instagram": "pelo Direct do Instagram", "facebook": "pelo Messenger do Facebook"}
+
+
+def on_channel(prompt: list[dict[str, str]], channel: str) -> list[dict[str, str]]:
+    """The same prompts on Direct/Messenger: Kiara knows where she is talking (and that the customer is not on WhatsApp)."""
+    if channel not in CHANNEL_NAMES:
+        return prompt
+    return [{**prompt[0], "content": prompt[0]["content"].replace("pelo WhatsApp", CHANNEL_NAMES[channel], 1)}, *prompt[1:]]
+
+
 def reply_prompt(company: str, name: str, conversation: str, followup: int = 0,
                  memory: list[str] | None = None, profile: list[str] | None = None,
                  origin: str = INBOUND, lessons: str = "") -> list[dict[str, str]]:
@@ -355,18 +365,19 @@ class SdrService:
         row = await (await connection.execute("SELECT config FROM whatsapp_web_config WHERE organization_id=%s", (org,))).fetchone()
         return dict(row["config"]) if row else {}
 
-    async def _threads(self, connection, org) -> list[dict[str, Any]]:
+    async def _threads(self, connection, org, channels: list[str] | None = None) -> list[dict[str, Any]]:
         return await (await connection.execute(
-            """SELECT t.id,t.consumer_id,t.provider_thread_id,t.metadata,t.automation_enabled,c.display_name,c.attributes,
+            """SELECT t.id,t.consumer_id,t.channel,t.provider_thread_id,t.metadata,t.automation_enabled,c.display_name,c.attributes,
                       (SELECT m.direction FROM messages m WHERE m.organization_id=t.organization_id AND m.thread_id=t.id
                         ORDER BY m.sent_at DESC,m.id DESC LIMIT 1) AS last_direction,
                       (SELECT max(m.sent_at) FROM messages m WHERE m.organization_id=t.organization_id AND m.thread_id=t.id
                         AND m.direction='inbound') AS last_inbound,
                       (SELECT max(m.sent_at) FROM messages m WHERE m.organization_id=t.organization_id AND m.thread_id=t.id) AS last_at
                FROM conversation_threads t JOIN consumers c ON c.organization_id=t.organization_id AND c.id=t.consumer_id
-               WHERE t.organization_id=%s AND t.channel='whatsapp' AND t.status<>'blocked' AND t.handoff=false
+               WHERE t.organization_id=%s AND (t.channel='whatsapp' OR (t.channel = ANY(%s) AND t.metadata->>'via'='meta_page'))
+                 AND t.status<>'blocked' AND t.handoff=false
                  AND c.consent_status NOT IN ('opted_out','revoked') AND t.last_message_at > now() - interval '14 days'
-               ORDER BY t.last_message_at DESC LIMIT 60""", (org,))).fetchall()
+               ORDER BY t.last_message_at DESC LIMIT 60""", (org, list(channels or [])))).fetchall()
 
     async def _messages(self, connection, org, thread_id) -> list[dict[str, Any]]:
         rows = await (await connection.execute(
@@ -584,7 +595,8 @@ class SdrService:
             config["ai_context"] = (str(config.get("ai_context") or "") + profile.pop("knowledge", "")).strip()
         await self._daily_summary(organization_id, org, profile, summary)
         cloud = await self._cloud(organization_id)
-        if not cloud:
+        others = [item for item in config.get("ai_channels") or [] if item in {"instagram", "facebook"}]
+        if not cloud and not others:
             # Automatic answers only through Meta's official API: on a QR Code number they risk a ban.
             summary["mode"] = "official_required"
             return summary
@@ -607,7 +619,7 @@ class SdrService:
         now = datetime.now(UTC)
         closer_on = bool(config.get("closer_enabled"))
         async with self.postgres._transaction(organization_id) as connection:
-            threads = await self._threads(connection, org)
+            threads = await self._threads(connection, org, others)
             lessons = style_lessons(await (await connection.execute(
                 """SELECT status,payload,note FROM action_requests WHERE organization_id=%s AND kind='whatsapp.reply'
                    AND left(node_id,4)='sdr:' AND (status='rejected' OR payload ? 'original_text')
@@ -624,6 +636,8 @@ class SdrService:
                 continue  # auto mode: only conversations where the AI is on
             if str(thread["id"]) in flow_threads:
                 continue  # a keyword flow is handling this conversation
+            if thread.get("channel", "whatsapp") == "whatsapp" and not cloud:
+                continue  # WhatsApp by QR Code: no automatic answers (ban risk); Direct/Messenger go on
             async with self.postgres._transaction(organization_id) as connection:
                 if (thread["last_direction"] == "inbound" and thread["last_inbound"] and thread["last_inbound"] > since
                         and await self._opt_out(connection, org, thread)):
@@ -676,6 +690,8 @@ class SdrService:
                         continue
                     elif open_window:
                         economy = ""
+                    elif thread.get("channel", "whatsapp") != "whatsapp":
+                        continue  # Direct/Messenger: after 24 h Meta accepts nothing until the person writes again
                     elif config.get("reengage_template") and not await self._template_since(connection, org, thread["id"], last_inbound):
                         economy = "template"  # window closed: one approved template per silence, never more
                     else:
@@ -702,11 +718,12 @@ class SdrService:
                             "assunto e o próximo passo." if followup else "")
                     talk = transcript(messages, thread["display_name"])
                     try:
-                        draft = parse_json(await self.ask(closer_prompt(
+                        draft = parse_json(await self.ask(on_channel(closer_prompt(
                             config.get("ai_context", ""), thread["display_name"], talk,
                             notes=str(config.get("closer_notes") or ""), sheet=sheet, proposal=proposal_state(proposal),
                             followup=goal, extra=lessons + acts + coach("closer", talk),
-                            rules=negotiation_rules(int(config.get("closer_discount_max") or 0), bool(config.get("closer_discount_alone"))))))
+                            rules=negotiation_rules(int(config.get("closer_discount_max") or 0), bool(config.get("closer_discount_alone")))),
+                            thread.get("channel", "whatsapp"))))
                     except (ValueError, json.JSONDecodeError):
                         continue
                     if draft.get("handoff") is True:
@@ -717,12 +734,13 @@ class SdrService:
                     continue
                 talk = transcript(messages, thread["display_name"])
                 try:
-                    draft = parse_json(await self.ask(reply_prompt(config.get("ai_context", ""), thread["display_name"],
+                    draft = parse_json(await self.ask(on_channel(reply_prompt(config.get("ai_context", ""), thread["display_name"],
                                                                    talk, followup,
                                                                    ((thread["attributes"] or {}).get("sdr") or {}).get("memory"),
                                                                    contact_profile(thread["attributes"]),
                                                                    contact_origin(thread["attributes"], messages),
-                                                                   lessons + acts + coach("sdr", talk))))
+                                                                   lessons + acts + coach("sdr", talk)),
+                                                        thread.get("channel", "whatsapp"))))
                 except (ValueError, json.JSONDecodeError):
                     continue
                 pending = str(draft.get("pending") or "").strip()[:300]
@@ -757,6 +775,17 @@ class SdrService:
                 summary["followups" if followup else "drafted"] += 1
         await self._send_approved(organization_id, org, config, summary, started)
         return summary
+
+    async def _meta_thread(self, organization_id: str, org, thread_id: str) -> bool:
+        try:
+            thread_uuid = _uuid("thread", thread_id)
+        except ApiError:
+            return False
+        async with self.postgres._transaction(organization_id) as connection:
+            row = await (await connection.execute(
+                "SELECT 1 FROM conversation_threads WHERE organization_id=%s AND id=%s AND metadata->>'via'='meta_page'",
+                (org, thread_uuid))).fetchone()
+        return bool(row)
 
     async def _cloud(self, organization_id: str) -> bool:
         """Whether this workspace's official WhatsApp (Meta Cloud API) is connected."""
@@ -848,7 +877,8 @@ class SdrService:
         # 24h attendance: outside contact hours only answers to people who wrote go out; follow-ups wait.
         if self.inbox is None or (outside and not config.get("answer_anytime")):
             return
-        if not await self._cloud(organization_id):
+        cloud = await self._cloud(organization_id)
+        if not cloud and not config.get("ai_channels"):
             return  # automatic sends only through Meta's official API; approvals wait
         from .unified_inbox import InboxReply
         async with self.postgres._transaction(organization_id) as connection:
@@ -871,6 +901,8 @@ class SdrService:
             if time.monotonic() - started > TICK_DEADLINE_SECONDS - 30:
                 break
             thread_id = str(row["node_id"] or "").rsplit(":", 1)[-1]
+            if not cloud and not await self._meta_thread(organization_id, org, thread_id):
+                continue  # a WhatsApp reply without the official API waits for a person to send it
             text = str((row["payload"] or {}).get("text") or "").strip()
             economy = str((row["payload"] or {}).get("economy") or "")
             outcome, note = "failed", ""

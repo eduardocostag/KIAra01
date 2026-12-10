@@ -162,6 +162,14 @@ export function WhatsAppWebWorkspace({ entries }: { entries: PipelineEntry[] }) 
           </div>
         </Section>
 
+        <Section icon={Sparkles} title="Canais onde a Kiara responde" description="O WhatsApp oficial sempre. Ligue também o Direct e o Messenger, se quiser.">
+          {(["instagram", "facebook"] as const).map((channel) => {
+            const on = (config.ai_channels ?? []).includes(channel)
+            return <Toggle key={channel} checked={on} label={channel === "instagram" ? "Direct do Instagram" : "Messenger do Facebook"}
+              onChange={(value) => update({ ai_channels: value ? [...(config.ai_channels ?? []).filter((item) => item !== channel), channel] : (config.ai_channels ?? []).filter((item) => item !== channel) })} />
+          })}
+        </Section>
+
         <Section icon={Bot} title="Follow-up" description="Quando o contato para de responder.">
           <Toggle checked={config.followup_enabled ?? false} onChange={(value) => update({ followup_enabled: value })} label="Fazer follow-up" />
           <div className="grid gap-4 sm:grid-cols-[120px_1fr]">

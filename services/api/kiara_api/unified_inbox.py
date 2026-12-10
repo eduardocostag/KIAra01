@@ -114,6 +114,12 @@ async def ingest_message(connection, organization_id: str, *, channel: str, iden
         # Automatic SDR: new conversations start with the AI on (an operator can take over any time).
         if config.get("sdr_mode") == "auto" and not handoff and not (existing and existing.get("consent_status") in {"opted_out", "revoked"}):
             automation_enabled = True
+    elif channel in {"instagram", "facebook"} and (metadata or {}).get("via") == "meta_page":
+        # Direct/Messenger: the AI starts on when the client turned Kiara on for this channel (automatic mode).
+        saved = await (await connection.execute("SELECT config FROM whatsapp_web_config WHERE organization_id=%s", (org,))).fetchone()
+        config = saved["config"] if saved else {}
+        automation_enabled = bool(config.get("sdr_mode") == "auto" and channel in (config.get("ai_channels") or [])
+                                  and not (existing and existing.get("consent_status") in {"opted_out", "revoked"}))
     await connection.execute(
         "INSERT INTO pipeline_entries(organization_id,consumer_id) VALUES(%s,%s) ON CONFLICT(organization_id,consumer_id) DO NOTHING",
         (org, consumer_id),
@@ -206,7 +212,9 @@ class UnifiedInboxRepository:
                 raise ApiError(404, "thread_not_found", "Conversa não encontrada.")
             if thread["status"] == "blocked" or thread["consent_status"] in {"opted_out", "revoked"}:
                 raise ApiError(409, "contact_blocked", "Este contato não pode receber mensagens.")
-            if thread["channel"] not in {"whatsapp", "instagram", "chatwoot"} or (thread["channel"] != "whatsapp" and self.integrations is None):
+            via_page = (thread.get("metadata") or {}).get("via") == "meta_page"  # Direct/Messenger through the Page
+            if thread["channel"] not in {"whatsapp", "instagram", "chatwoot", "facebook"} or (thread["channel"] != "whatsapp" and self.integrations is None) \
+                    or (thread["channel"] == "facebook" and not via_page):
                 raise ApiError(409, "channel_delivery_not_connected", "Configure a entrega deste canal antes de enviar pela caixa unificada.")
             if thread["channel"] == "whatsapp" and self.integrations is not None:
                 # With the official WhatsApp (Meta Cloud API) connected, replies go straight through Meta:
@@ -221,6 +229,12 @@ class UnifiedInboxRepository:
                         raise ApiError(409, "whatsapp_window_closed",
                                        "Já passaram 24 horas desde a última mensagem desse contato. Pela regra da Meta, agora só dá para "
                                        "escrever com um modelo aprovado: escolha um em WhatsApp → Custos da Meta.")
+            if thread["channel"] in {"instagram", "facebook"}:
+                from .whatsapp_costs import last_inbound, window
+                if not window(await last_inbound(connection, org, thread_uuid))["open"]:
+                    raise ApiError(409, "meta_window_closed",
+                                   "Já passaram 24 horas desde a última mensagem desse contato: pela regra da Meta, a resposta só "
+                                   "volta a ser possível quando ele escrever de novo.")
             if thread["channel"] == "whatsapp" and not cloud:
                 from .whatsapp_server import guard_reply, server_sending_available
                 if server_sending_available():
@@ -256,7 +270,8 @@ class UnifiedInboxRepository:
                 if receipt is None and status != "failed":
                     status = "queued"  # session offline: stays queued, nothing is lost or duplicated
             else:
-                credentials = cloud if thread["channel"] == "whatsapp" else await self.integrations.credentials_for(organization_id, thread["channel"])
+                provider = "meta_publishing" if via_page else thread["channel"]
+                credentials = cloud if thread["channel"] == "whatsapp" else await self.integrations.credentials_for(organization_id, provider)
                 if not credentials:
                     status = "failed"
                 elif thread["channel"] == "whatsapp":
@@ -272,6 +287,16 @@ class UnifiedInboxRepository:
                     from .chatwoot import _runtime_client
                     result = await _runtime_client(credentials).send_message(int(thread["provider_thread_id"]), payload.text)
                     receipt = str(result["id"])
+                elif via_page:
+                    from .marketing_publishing import MetaClient, PublishError
+                    from .meta_messaging import send_message
+                    metadata = thread.get("metadata") or {}
+                    try:
+                        receipt = await asyncio.to_thread(
+                            send_message, MetaClient(credentials["access_token"], credentials.get("app_secret", "")),
+                            str(metadata.get("page_id") or ""), str(metadata.get("recipient_id") or ""), payload.text)
+                    except PublishError:
+                        status = "failed"
                 else:
                     receipt = await asyncio.to_thread(self._instagram_send, credentials, thread, payload.text)
             if receipt:
@@ -324,11 +349,15 @@ class UnifiedInboxRepository:
         if enabled and thread["status"] == "blocked":
             raise ApiError(409, "contact_blocked", "Pedido de interrupção impede retomar automação.")
         if enabled:
-            if thread["channel"] != "whatsapp":
-                raise ApiError(409, "channel_automation_unavailable", "Automação deste canal ainda não foi conectada.")
             row = await (await connection.execute("SELECT config FROM whatsapp_web_config WHERE organization_id=%s", (org,))).fetchone()
             config = row["config"] if row else {}
-            if not config.get("enabled") or not config.get("auto_reply_enabled", True) or not any(c["phone"] == thread["provider_thread_id"] and c.get("enabled") for c in config.get("contacts", [])):
+            if thread["channel"] in {"instagram", "facebook"}:
+                if thread["channel"] not in (config.get("ai_channels") or []):
+                    raise ApiError(409, "channel_automation_unavailable",
+                                   "Ligue a Kiara para este canal em WhatsApp → Follow-ups → Canais onde a Kiara responde.")
+            elif thread["channel"] != "whatsapp":
+                raise ApiError(409, "channel_automation_unavailable", "Automação deste canal ainda não foi conectada.")
+            elif not config.get("enabled") or not config.get("auto_reply_enabled", True) or not any(c["phone"] == thread["provider_thread_id"] and c.get("enabled") for c in config.get("contacts", [])):
                 raise ApiError(409, "automation_not_configured", "Habilite esta operação e contato nas configurações do WhatsApp.")
         await connection.execute(
             "UPDATE conversation_threads SET automation_enabled=%s,handoff=%s,updated_at=now() WHERE organization_id=%s AND id=%s",

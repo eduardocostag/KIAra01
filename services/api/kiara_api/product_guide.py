@@ -15,9 +15,9 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
     ("Leads", "/app/automation", "Rotinas: resumo diário, follow-ups e retomadas preparados para aprovar."),
     ("Leads", "/app/presencial", "Presencial: foto do cartão, crachá ou fachada vira lead no CRM com a primeira mensagem."),
     ("WhatsApp", "/app/whatsapp", "Conexão do WhatsApp oficial (Meta): conectar em um clique quando disponível, ou passo a passo."),
-    ("WhatsApp", "/app/inbox", "Caixa de entrada: conversas, filtros sem resposta, adiadas e resolvidas, busca nas mensagens."),
+    ("WhatsApp", "/app/inbox", "Caixa de entrada: WhatsApp, Direct do Instagram e Messenger do Facebook juntos, em abas por canal; filtros sem resposta, adiadas e resolvidas; busca nas mensagens; janela de 24 h da Meta; a mesma pessoa em canais diferentes fica num contato só (Detalhes → É a mesma pessoa?). Para ligar o Direct e o Messenger: aba Instagram ou Facebook → Ligar Instagram e Facebook."),
     ("WhatsApp", "/app/atendimento", "Atendimento automático: fluxos com menu, coleta de dados, IA e transferência; simulador."),
-    ("WhatsApp", "/app/whatsapp/automacao", "Follow-ups e Kiara Closer: modo da Kiara (aprovar ou automático), follow-up "
+    ("WhatsApp", "/app/whatsapp/automacao", "Follow-ups e Kiara Closer: modo da Kiara (aprovar ou automático), canais onde ela responde (Direct, Messenger), follow-up "
      "e a Closer, que negocia com o lead pronto para comprar, manda a proposta com link e avisa quando ele abre."),
     ("WhatsApp", "/app/whatsapp/registros", "Agendamentos e pedidos: horários, pedidos e chamados que a Kiara registrou."),
     ("WhatsApp", "/app/whatsapp/custos", "Custos da Meta e economia do mês."),

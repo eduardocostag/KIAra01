@@ -72,6 +72,7 @@ const META_STEPS: { title: string; body: React.ReactNode }[] = [
 const CAPABILITY_TEXT: Record<MetaCapability, string> = {
   publish: "Postar no feed, Reels e Stories", insights: "Medir alcance e aprender com os posts",
   ads: "Anúncios que levam ao WhatsApp", leads: "Receber leads dos formulários da Meta",
+  messages: "Direct e Messenger na Caixa de entrada",
 }
 
 /** Meta, one step at a time: the owner never faces the whole how-to at once; after connecting, a checklist says what works. */
@@ -154,6 +155,7 @@ function MetaCard() {
       <Problem text={status.problem} />
       {status.capabilities ? <ul className="space-y-1.5">{(Object.keys(CAPABILITY_TEXT) as MetaCapability[]).map((key) => {
         const item = status.capabilities![key]
+        if (!item) return null  // saved before this capability existed
         return <li key={key} className="flex items-start gap-2 text-sm">
           {item.ok ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-hidden="true" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />}
           <span>{CAPABILITY_TEXT[key]}{item.ok ? "" : <span className="block text-xs text-muted-foreground">Falta a permissão {item.missing.join(", ")}.</span>}</span>

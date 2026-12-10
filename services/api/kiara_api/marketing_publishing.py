@@ -43,6 +43,7 @@ CAPABILITIES: dict[str, tuple[str, ...]] = {
     "insights": ("instagram_manage_insights", "pages_read_engagement"),
     "ads": ("ads_management", "ads_read", "pages_manage_ads"),
     "leads": ("leads_retrieval",),
+    "messages": ("pages_messaging", "instagram_manage_messages"),
 }
 
 

@@ -72,6 +72,8 @@ class WhatsAppConfig(BaseModel):
     # template (if any) used once to re-engage someone after the window closed.
     # Kiara Closer (closer.py): when a lead is ready to buy, Kiara negotiates to the decision instead of only calling
     # a person; closer_notes = what helps close (guarantee, cases, answers to objections, allowed conditions).
+    # One inbox: channels besides WhatsApp where Kiara answers by herself (Direct and Messenger, through the Page).
+    ai_channels: list[Literal["instagram", "facebook"]] = Field(default_factory=list, max_length=2)
     closer_enabled: bool = False
     closer_notes: str = Field(default="", max_length=3000)
     closer_discount_max: int = Field(default=0, ge=0, le=50)  # % Kiara may give; 0 = none, she asks the owner

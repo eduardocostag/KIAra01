@@ -55,7 +55,7 @@ export type MarketingPlan = {
   ads_budget: string; ads_strategy: string; next_90_days: string[]
 }
 export type SocialAccount = { page_id: string; page_name: string; ig_user_id: string; ig_username: string; ig_picture: string }
-export type MetaCapability = "publish" | "insights" | "ads" | "leads"
+export type MetaCapability = "publish" | "insights" | "ads" | "leads" | "messages"
 /** Per capability, the permissions the token still lacks; null when Meta did not say. */
 export type SocialStatus = {
   connected: boolean; vault: boolean; name?: string; connected_at?: string; accounts: SocialAccount[]; problem?: string

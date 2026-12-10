@@ -16,6 +16,7 @@ import { channelLabels, deliveryLabels, sendOutcome, temperatureLabels, type Inb
 import { dayLabel, differentDay, listTime, mediaOf, type MediaKind } from "@/lib/inbox-format"
 import { cn } from "@/lib/utils"
 import { ChannelMark } from "@/components/app-shell/channel-mark"
+import { MetaChannelsBanner, SamePerson } from "@/components/app-shell/meta-channels"
 import { CHANNEL_TABS, channelGroup, replyWindow, windowText, type ChannelTab } from "@/lib/inbox-channels"
 import { matchesView, snoozeOptions, triageState, type TriageView } from "@/lib/inbox-triage"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -221,6 +222,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
         {item.id === "all" ? "Todas" : <><ChannelMark channel={item.id} className="size-3.5" /><span className="truncate">{perChannel[item.id]}</span><span className="sr-only">{item.label}</span></>}
       </button>)}
     </div>
+    {tab === "instagram" || tab === "facebook" ? <MetaChannelsBanner canSend={canSend} /> : null}
     {needle ? null : <div className="flex flex-wrap gap-1 px-1" role="group" aria-label="Organizar conversas">
       {([["all", "Em aberto", 0], ["waiting", "Sem resposta", counts.waiting], ["snoozed", "Adiadas", counts.snoozed], ["resolved", "Resolvidas", counts.resolved]] as const).map(([key, label, count]) =>
         key !== "all" && key !== "waiting" && !count ? null : <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
@@ -318,6 +320,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
             <div><p className="text-xs text-muted-foreground">Nível comercial</p><p className="mt-1 text-lg font-semibold">{temperatureLabels[active.temperature] ?? "Não classificado"} <span className="text-sm font-normal text-muted-foreground">{active.score}/100</span></p><p className="text-xs text-muted-foreground">{active.confidence}</p></div>
             <div><p className="font-medium">Próxima ação</p><p className="mt-1 text-muted-foreground">{active.nextAction}</p></div>
             <div><p className="font-medium">Sinais observados</p>{active.facts.length ? <ul className="mt-1 list-inside list-disc space-y-1 text-muted-foreground">{active.facts.map((fact, index) => <li key={index}>{fact}</li>)}</ul> : <p className="mt-1 text-muted-foreground">Ainda não há sinais suficientes.</p>}</div>
+            <SamePerson active={active} conversations={conversations} onOpen={(id) => { setSelected(id); setDetailsOpen(false) }} />
             {active.consumerId ? <Button asChild variant="outline" className="w-full"><Link href={`/app/leads/${encodeURIComponent(active.consumerId)}`}>Abrir ficha do lead</Link></Button> : null}
           </div>
         </SheetContent>
