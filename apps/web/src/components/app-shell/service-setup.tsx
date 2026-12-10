@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { forgetEnabledActions } from "@/lib/use-enabled-actions"
 import { ACTIONS, EMPTY_SETUP, type ActionKind, type Goal, type Niche, type ServiceSetup } from "@/lib/service-setup"
 
 const GOAL_LABELS: Record<Exclude<Goal, "">, { title: string; hint: string }> = {
@@ -68,7 +69,7 @@ export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?
         body: JSON.stringify({ ...setup, services: setup.services.filter((item) => item.name.trim()) }) })
       const body = await response.json().catch(() => null)
       if (!response.ok) throw new Error(body?.error?.message || "Não foi possível salvar.")
-      setSetup({ ...EMPTY_SETUP, ...body.setup }); setDirty(false)
+      setSetup({ ...EMPTY_SETUP, ...body.setup }); setDirty(false); forgetEnabledActions()
       setMessage({ ok: true, text: "Salvo. A Kiara já atende com esta configuração." })
     } catch (reason) {
       setMessage({ ok: false, text: reason instanceof Error ? reason.message : "Não foi possível salvar." })
@@ -120,9 +121,9 @@ export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?
       </div>
     </Section>
 
-    <Section title="O que a Kiara pode fazer" description={setup.actions === null && niche?.actions?.length ? "Marcamos o que costuma servir para o seu nicho. Ligue ou desligue como preferir." : "Além de responder, a Kiara registra para você com número de protocolo e te avisa."}>
+    {setup.niche ? <Section title="O que a Kiara pode fazer" description={setup.actions === null && niche?.actions?.length ? "Marcamos o que costuma servir para o seu nicho. Ligue ou desligue como preferir." : "Além de responder, a Kiara registra para você com número de protocolo e te avisa."}>
       {ACTIONS.map((item) => <Toggle key={item.id} checked={actions.includes(item.id)} onChange={(on) => toggleAction(item.id, on)} label={item.label} hint={item.hint} />)}
-    </Section>
+    </Section> : null}
 
     <Section title="Funcionamento">
       <div className="grid gap-3 sm:grid-cols-2">

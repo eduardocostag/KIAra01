@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react"
 import { CalendarClock, Check, LifeBuoy, LoaderCircle, MessageCircle, ShoppingBag, X, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { ACTIONS, requestsLabel, type ActionKind } from "@/lib/service-setup"
+import { useEnabledActions } from "@/lib/use-enabled-actions"
 
 export type ServiceRequest = {
   id: string; protocol: string; kind: "schedule" | "order" | "ticket"; label: string; status: "open" | "done" | "cancelled"
@@ -15,8 +17,20 @@ const ICONS: Record<ServiceRequest["kind"], LucideIcon> = { schedule: CalendarCl
 const FIELDS: [string, string][] = [["service", "Serviço"], ["when", "Quando"], ["items", "Itens"], ["delivery", "Entrega"], ["address", "Endereço"], ["problem", "Problema"], ["notes", "Observações"]]
 const TABS: [ServiceRequest["status"], string][] = [["open", "Para fazer"], ["done", "Concluídos"], ["cancelled", "Cancelados"]]
 
+const listOf = (parts: string[]) => parts.length < 2 ? parts[0] ?? "" : `${parts.slice(0, -1).join(", ")} ou ${parts[parts.length - 1]}`
+const DOING: Record<ActionKind, string> = { schedule: "agendar", order: "anotar um pedido", ticket: "abrir um chamado" }
+
+/** Page title that follows what the client turned on ("Agendamentos", "Pedidos"…). */
+export function RequestsTitle({ preview }: { preview?: ActionKind[] }) {
+  const loaded = useEnabledActions()
+  const enabled = preview ?? loaded
+  return <>{enabled ? requestsLabel(enabled) : ""}</>
+}
+
 /** What Kiara registered in conversations (bookings, orders, tickets), for the team to confirm and close. */
-export function ServiceRequests({ preview }: { preview?: ServiceRequest[] }) {
+export function ServiceRequests({ preview, enabledPreview }: { preview?: ServiceRequest[]; enabledPreview?: ActionKind[] }) {
+  const loaded = useEnabledActions()
+  const enabled = enabledPreview ?? loaded
   const [status, setStatus] = useState<ServiceRequest["status"]>("open")
   const [items, setItems] = useState<ServiceRequest[]>(preview ?? [])
   const [loading, setLoading] = useState(!preview)
@@ -63,7 +77,9 @@ export function ServiceRequests({ preview }: { preview?: ServiceRequest[] }) {
     </div>
     {error ? <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{error}</p> : null}
     {loading ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Carregando…</p>
-      : !items.length ? <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{status === "open" ? "Nada para fazer agora. Quando a Kiara agendar, anotar um pedido ou abrir um chamado, aparece aqui e você recebe um aviso." : "Nada aqui."}</p>
+      : !items.length ? <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{status !== "open" ? "Nada aqui." : enabled?.length
+        ? `Nada para fazer agora. Quando a Kiara ${listOf(ACTIONS.filter((item) => enabled.includes(item.id)).map((item) => DOING[item.id]))}, aparece aqui e você recebe um aviso.`
+        : <>A Kiara ainda não registra nada para você. Escolha seu nicho e o que ela pode fazer em <Link href="/app/settings" className="text-primary underline-offset-2 hover:underline">Configurações › Atendimento</Link>.</>}</p>
       : <ul className="space-y-2">{items.map((item) => {
         const Icon = ICONS[item.kind]
         return <li key={item.id} className="rounded-xl border bg-card p-4">

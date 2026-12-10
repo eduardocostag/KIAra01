@@ -371,9 +371,10 @@ const triage: Build = () => {
   return { name: "Triagem por assunto (IA)", definition: { nodes: [start, route, tech, money, sell, other, otherHuman], edges } }
 }
 
-export const templates: { id: string; title: string; description: string; build: Build }[] = [
+/** `needs`: shown only to clients whose niche or Configurações turned that action on. */
+export const templates: { id: string; title: string; description: string; build: Build; needs?: "schedule" | "order" | "ticket" }[] = [
   { id: "support", title: "Suporte N1 e N2", description: "Menu, coleta do nome, IA resolve o N1 e transfere para o N2 quando precisa. Fora do horário, registra e avisa.", build: supportN1N2 },
-  { id: "clinic", title: "Clínica: agendamento", description: "Agendar, remarcar, valores e convênios. Coleta paciente, dia e período e passa para a recepção confirmar.", build: clinic },
+  { id: "clinic", title: "Clínica: agendamento", description: "Agendar, remarcar, valores e convênios. Coleta paciente, dia e período e passa para a recepção confirmar.", build: clinic, needs: "schedule" },
   { id: "general", title: "Atendimento geral com IA", description: "A IA atende com o conhecimento da empresa e chama a equipe quando não souber.", build: generalAi },
   { id: "triage", title: "Triagem por assunto (IA)", description: "Sem menu: a IA entende o assunto da primeira mensagem e manda para a fila certa.", build: triage },
 ]

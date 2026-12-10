@@ -52,7 +52,7 @@ import { AdminConsole } from "@/components/app-shell/admin-console"
 import { SdrSimulator } from "@/components/app-shell/sdr-simulator"
 import { PresencialCapture } from "@/components/app-shell/presencial-capture"
 import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
-import { ServiceRequests, type ServiceRequest } from "@/components/app-shell/service-requests"
+import { RequestsTitle, ServiceRequests, type ServiceRequest } from "@/components/app-shell/service-requests"
 import { DemoSitePage } from "@/components/demo/demo-site-page"
 import { KiaraCommand } from "@/components/app-shell/kiara-command"
 import { EMPTY_SETUP, type Niche } from "@/lib/service-setup"
@@ -128,12 +128,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   if (workspace === "demo-site") return <DemoSitePage site={{ business: "Clínica Sorriso", headline: "Seu sorriso cuidado com atenção e carinho", subheadline: "Odontologia para toda a família no centro de Porto Alegre", about: "A Clínica Sorriso atende Porto Alegre com consultas de rotina, prevenção e tratamentos estéticos. Aqui você é recebido com calma e sai sabendo exatamente o que fazer.", services: [{ name: "Avaliação", description: "Consulta completa para entender o que seu sorriso precisa." }, { name: "Limpeza", description: "Remoção de tártaro e orientação de cuidados em casa." }, { name: "Clareamento", description: "Dentes mais brancos com acompanhamento profissional." }, { name: "Restaurações", description: "Correção de cáries com material da cor do dente." }], highlights: ["Atendimento com hora marcada", "Nota 4,8 no Google", "No centro da cidade"], cta: "Agendar avaliação", whatsapp: "5551988887777", phone: "(51) 98888-7777", address: "Rua dos Andradas, 1200 - Centro, Porto Alegre", city: "Porto Alegre - RS", rating: 4.8, reviews: 230, theme: "saude", seller: "Agência Boa Ideia" }} />
   if (workspace === "registros") {
     const at = new Date().toISOString()
-    const items: ServiceRequest[] = view === "empty" ? [] : [
+    const items: ServiceRequest[] = view === "empty" || view === "none" ? [] : [
       { id: "r1", protocol: "A-48213", kind: "schedule", label: "Agendar horário", status: "open", thread_id: "c1", customer: "Joana Prado", summary: "", data: { service: "Limpeza", when: "quinta, 15h", name: "Joana Prado" }, created_at: at },
       { id: "r2", protocol: "P-20931", kind: "order", label: "Anotar pedido", status: "open", thread_id: "c2", customer: "Rui Campos", summary: "", data: { items: "2 pizzas grandes (calabresa e marguerita)", delivery: "entrega", address: "Rua das Flores, 120", name: "Rui Campos" }, created_at: at },
       { id: "r3", protocol: "C-77310", kind: "ticket", label: "Abrir chamado", status: "open", thread_id: "", customer: "Marta Silva", summary: "", data: { problem: "O aparelho parou de ligar dois dias depois do conserto", name: "Marta Silva" }, created_at: at },
     ]
-    return <WhatsAppSectionShell title="Agendamentos e pedidos" isAdmin><ServiceRequests preview={items} /></WhatsAppSectionShell>
+    return <WhatsAppSectionShell title={<RequestsTitle preview={view === "none" ? [] : ["schedule", "order", "ticket"]} />} isAdmin><ServiceRequests preview={items} enabledPreview={view === "none" ? [] : ["schedule", "order", "ticket"]} /></WhatsAppSectionShell>
   }
   if (workspace === "rotinas") {
     const now = new Date().toISOString()

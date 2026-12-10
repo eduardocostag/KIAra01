@@ -11,6 +11,7 @@ from test_attendance import edge, node
 def test_niche_gives_the_default_and_the_clients_choice_wins():
     assert enabled_actions(ServiceSetup(niche="odontologia")) == ["schedule"]
     assert enabled_actions(ServiceSetup(niche="varejo")) == ["order"]
+    assert enabled_actions(ServiceSetup()) == []  # nothing configured yet: no bookings or orders anywhere
     assert enabled_actions(ServiceSetup(niche="outro")) == []  # unknown market: nothing until the client chooses
     assert enabled_actions(ServiceSetup(niche="odontologia", actions=[])) == []  # the client turned everything off
     assert enabled_actions(ServiceSetup(niche="varejo", actions=["ticket", "order"])) == ["order", "ticket"]

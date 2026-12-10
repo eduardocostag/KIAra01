@@ -22,7 +22,7 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
     ("WhatsApp", "/app/atendimento", "Atendimento automático: fluxos com menu, coleta de dados, IA e transferência; simulador."),
     ("WhatsApp", "/app/whatsapp/automacao", "Follow-ups e Kiara Closer: modo da Kiara (aprovar ou automático), canais onde ela responde (Direct, Messenger), follow-up "
      "e a Closer, que negocia com o lead pronto para comprar, manda a proposta com link e avisa quando ele abre."),
-    ("WhatsApp", "/app/whatsapp/registros", "Agendamentos e pedidos: horários, pedidos e chamados que a Kiara registrou."),
+    ("WhatsApp", "/app/whatsapp/registros", "Agendamentos, pedidos ou chamados que a Kiara registrou. Só aparece no menu o que combina com o nicho do cliente e o que ele ligou em Configurações › Atendimento; sem nicho escolhido, não aparece."),
     ("WhatsApp", "/app/whatsapp/custos", "Custos da Meta e economia do mês."),
     ("WhatsApp", "/app/whatsapp/campanhas", "Campanhas: uma mensagem aprovada pela Meta para um grupo de contatos (por etapa do funil), "
                                           "com relatório de entregues, lidas e respostas; quem responde cai na conversa."),

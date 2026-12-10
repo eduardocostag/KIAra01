@@ -159,6 +159,12 @@ class ServiceRequestRepository:
                  "customer": row["customer_name"], "summary": summary(row["kind"], row["data"] or {}), "data": row["data"] or {},
                  "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"])} for row in rows]
 
+    async def enabled(self, organization_id: str) -> list[str]:
+        """What this workspace turned on (or its niche suggests). Empty before the niche is set: nothing to show."""
+        from .service_setup import read_setup
+        async with self._postgres._transaction(organization_id) as connection:
+            return enabled_actions(await read_setup(connection, _uuid("organization", organization_id)))
+
     async def update(self, organization_id: str, request_id: str, change: RequestChange) -> dict[str, Any]:
         async with self._postgres._transaction(organization_id) as connection:
             row = await (await connection.execute(
@@ -182,6 +188,10 @@ def create_service_requests_router(repository: ServiceRequestRepository) -> APIR
     @router.get("/v1/service-requests")
     async def list_requests(context: Member, status: Annotated[Literal["open", "done", "cancelled", "all"], Query()] = "open") -> dict[str, Any]:
         return {"items": await repository.list(context.organization_id, status)}
+
+    @router.get("/v1/service-requests/enabled")
+    async def enabled(context: Member) -> dict[str, Any]:
+        return {"enabled": await repository.enabled(context.organization_id)}
 
     @router.patch("/v1/service-requests/{request_id}")
     async def change(request_id: str, payload: RequestChange, context: Member) -> dict[str, Any]:

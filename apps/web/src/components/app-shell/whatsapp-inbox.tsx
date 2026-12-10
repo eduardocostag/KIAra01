@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { AlarmClock, ArrowLeft, ArrowUp, Bot, Cable, CalendarClock, CheckCheck, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LoaderCircle, MapPin, Megaphone, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
+import { AlarmClock, ArrowLeft, ArrowUp, Bot, Cable, CalendarClock, CheckCheck, FileText, FlaskConical, Hand, Image as ImageIcon, Info, LifeBuoy, LoaderCircle, MapPin, Megaphone, MessageCircle, MessageSquareDashed, Mic, PiggyBank, RefreshCw, Search, ShoppingBag, Sparkles, Sticker, Video, Workflow, type LucideIcon } from "lucide-react"
 import { ImmersiveShell } from "@/components/app-shell/immersive-shell"
 import { ConversationConstellation } from "@/components/app-shell/conversation-constellation"
 import { WhatsAppConnectionPanel, WhatsAppWebConnectionPanel, syncWhatsAppConversations } from "@/components/app-shell/whatsapp-gateway-workspace"
@@ -15,6 +15,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { channelLabels, deliveryLabels, sendOutcome, temperatureLabels, type InboxConversationDTO } from "@/lib/api/inbox-contract"
 import { dayLabel, differentDay, listTime, mediaOf, type MediaKind } from "@/lib/inbox-format"
 import { cn } from "@/lib/utils"
+import { requestsLabel } from "@/lib/service-setup"
+import { useEnabledActions } from "@/lib/use-enabled-actions"
 import { ChannelMark } from "@/components/app-shell/channel-mark"
 import { MetaChannelsBanner, SamePerson } from "@/components/app-shell/meta-channels"
 import { CHANNEL_TABS, channelGroup, replyWindow, windowText, type ChannelTab } from "@/lib/inbox-channels"
@@ -55,6 +57,9 @@ function MediaBubble({ kind, label }: { kind: MediaKind; label: string }) {
 }
 
 function WhatsAppFooter({ onConnection, isAdmin = false, connected }: { onConnection: () => void; isAdmin?: boolean; connected?: boolean }) {
+  // Bookings, orders and tickets only for the clients whose niche or setup uses them.
+  const enabled = useEnabledActions()
+  const RequestsIcon = enabled?.[0] === "order" ? ShoppingBag : enabled?.[0] === "ticket" ? LifeBuoy : CalendarClock
   return <>
     <button type="button" onClick={onConnection} className={cn("mb-2 flex min-h-10 w-full items-center gap-2 rounded-xl border px-3 text-left text-sm font-medium",
       connected === false ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25" : "border-sidebar-border text-sidebar-foreground/80 hover:bg-sidebar-foreground/5")}>
@@ -62,7 +67,7 @@ function WhatsAppFooter({ onConnection, isAdmin = false, connected }: { onConnec
       {connected ? "WhatsApp conectado" : connected === false ? "Conectar WhatsApp" : "Conexão"}
     </button>
     <Link href="/app/atendimento" className={footerLink}><Workflow className="size-4" aria-hidden="true" />Respostas automáticas</Link>
-    <Link href="/app/whatsapp/registros" className={footerLink}><CalendarClock className="size-4" aria-hidden="true" />Agendamentos e pedidos</Link>
+    {enabled?.length ? <Link href="/app/whatsapp/registros" className={footerLink}><RequestsIcon className="size-4" aria-hidden="true" />{requestsLabel(enabled)}</Link> : null}
     <Link href="/app/whatsapp/automacao" className={footerLink}><Bot className="size-4" aria-hidden="true" />Follow-ups</Link>
     <Link href="/app/whatsapp/campanhas" className={footerLink}><Megaphone className="size-4" aria-hidden="true" />Campanhas</Link>
     {isAdmin ? <Link href="/app/whatsapp/simulador" className={footerLink}><FlaskConical className="size-4" aria-hidden="true" />Simulador</Link> : null}
@@ -344,7 +349,7 @@ export function WhatsAppInbox({ conversations, canSend = false, initialId = "", 
 }
 
 /** Same sidebar shell for secondary WhatsApp pages (automation settings). */
-export function WhatsAppSectionShell({ title, children, isAdmin = false }: { title: string; children: ReactNode; isAdmin?: boolean }) {
+export function WhatsAppSectionShell({ title, children, isAdmin = false }: { title: ReactNode; children: ReactNode; isAdmin?: boolean }) {
   const [connectionOpen, setConnectionOpen] = useState(false)
   return <ImmersiveShell
     label="WhatsApp"

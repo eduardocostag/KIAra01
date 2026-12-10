@@ -16,3 +16,12 @@ export const ACTIONS: { id: ActionKind; label: string; hint: string }[] = [
 export type Niche = { id: string; label: string; goal: Exclude<Goal, "">; discover: string[]; handoff: string; care: string; examples: [string, string][]; payment_label: string; actions?: ActionKind[] }
 
 export const EMPTY_SETUP: ServiceSetup = { niche: "", niche_other: "", services: [], hide_prices: false, hours: "", address: "", payment: "", goal: "", goal_detail: "", discover: [], handoff: "", tone: "", emojis: true, never_say: "", extra: "", actions: null }
+
+const REQUEST_NAMES: Record<ActionKind, string> = { schedule: "Agendamentos", order: "Pedidos", ticket: "Chamados" }
+
+/** The menu/page name for what this client turned on: "Agendamentos", "Pedidos", "Agendamentos e chamados"… */
+export function requestsLabel(kinds: ActionKind[]): string {
+  const names = ACTIONS.filter((item) => kinds.includes(item.id)).map((item, index) => index ? REQUEST_NAMES[item.id].toLowerCase() : REQUEST_NAMES[item.id])
+  if (names.length < 2) return names[0] ?? "Registros"
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`
+}

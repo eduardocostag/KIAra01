@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createFlow, deleteFlow, getOverview, getSettings, listFlows, saveSettings, type Overview, type ServerFlow, type Settings } from "@/lib/attendance/api"
 import { emptyFlow, newId, templates } from "@/lib/attendance/catalog"
+import { useEnabledActions } from "@/lib/use-enabled-actions"
 import { cn } from "@/lib/utils"
 import { AttendanceNav } from "./attendance-nav"
 
@@ -40,6 +41,7 @@ function Flows() {
   const [flows, setFlows] = useState<ServerFlow[] | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState("")
+  const enabled = useEnabledActions()
 
   useEffect(() => {
     listFlows().then(setFlows).catch((reason: unknown) => { setFlows([]); setError(reason instanceof Error ? reason.message : "Não foi possível carregar os fluxos.") })
@@ -100,7 +102,7 @@ function Flows() {
     <section aria-labelledby="novo-fluxo">
       <h2 id="novo-fluxo" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Criar fluxo</h2>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {templates.map((template) => <li key={template.id}>
+        {templates.filter((template) => !template.needs || enabled?.includes(template.needs)).map((template) => <li key={template.id}>
           <button type="button" disabled={Boolean(busy)} onClick={() => void create(template.id)} className="flex h-full w-full flex-col rounded-2xl border bg-card/40 p-4 text-left transition hover:border-primary/50 hover:bg-card disabled:opacity-60">
             <span className="font-semibold">{template.title}</span>
             <span className="mt-1 text-sm text-muted-foreground">{template.description}</span>
