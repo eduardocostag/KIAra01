@@ -11,6 +11,7 @@ import { whatsappLink } from "@/lib/api/growth"
 import { leadDisplayName, type PipelineEntry } from "@/lib/api/pipeline"
 import { listServerFlows, runOnServer, saveServerFlow, type ServerFlow } from "@/lib/automation/server"
 import type { FlowNode, Workflow } from "@/lib/automation/catalog"
+import { NEW_LEADS_ID, newLeadsFlow, type LeadSearch } from "@/lib/automation/new-leads"
 import { cn } from "@/lib/utils"
 
 type Kind = "first_contact" | "follow_up" | "reactivation" | "review"
@@ -139,16 +140,7 @@ function RoutineCard({ routine, flow, index, onSaved }: { routine: typeof ROUTIN
   </li>
 }
 
-const NEW_LEADS_ID = "rotina-new-leads"
 const WEEKDAYS: [string, string][] = [["1", "segunda"], ["2", "terça"], ["3", "quarta"], ["4", "quinta"], ["5", "sexta"]]
-type LeadSearch = { query: string; location: string; limit: number; weekday: string; market: string; sources: string }
-
-function newLeadsFlow(search: LeadSearch): Workflow {
-  return { id: NEW_LEADS_ID, name: "Rotina: Leads novos", updatedAt: Date.now(), edges: [{ id: "e1", from: "start", to: "hunt" }], nodes: [
-    { id: "start", type: "trigger.schedule", x: 40, y: 40, config: { cadence: "weekly", weekday: search.weekday, time: "07:00" } },
-    { id: "hunt", type: "hunter.search", x: 340, y: 40, config: { query: search.query, location: search.location, limit: search.limit, market: search.market, sources: search.sources } },
-  ] }
-}
 
 /** Leads novos toda semana: Kiara searches the client's niche and city by herself; verified leads land in the CRM. */
 function NewLeadsRoutine({ flow, onSaved, preview }: { flow?: ServerFlow; onSaved: (flow: ServerFlow) => void; preview?: boolean }) {

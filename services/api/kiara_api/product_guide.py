@@ -43,6 +43,9 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
      "Google Agenda: a Kiara oferece só horários livres da agenda (dias, horário e duração escolhidos) e marca sozinha, "
      "ou só oferece e a equipe confirma. Conexões: WhatsApp, Google Agenda, Instagram e Facebook, TikTok e Google Ads em "
      "uma lista, cada um com um botão."),
+    ("Configurações", "/app/comecar", "Configure sua Kiara em 2 minutos (Ficha rápida, também no início e em Atendimento): 5 "
+     "passos (empresa e cidade; nicho e o que a Kiara faz no WhatsApp; serviços, preços, horário e jeito de falar; empresas "
+     "que quer como clientes; o que espera dela) e a Kiara configura atendimento, empresa e a busca semanal de leads."),
 )
 
 ABILITIES = (

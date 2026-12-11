@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { CheckCheck, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCheck, Settings2, ShieldCheck, Sparkles } from "lucide-react";
 import { OrbitScene } from "@/components/brand/orbit-scene";
 import { ModuleChoice } from "@/components/app-shell/module-choice";
 import { WelcomeTour } from "@/components/app-shell/welcome-tour";
@@ -39,6 +39,7 @@ export default async function ModuleSelectorPage() {
         })}
       </nav>
       <ModuleChoice modules={modules} />
+      {workspace ? <Suspense fallback={null}><StartCard /></Suspense> : null}
       {workspace ? <WelcomeTour userId={workspace.userId} modules={workspace.modules} /> : null}
     </div>
   );
@@ -51,4 +52,19 @@ async function PendingCount() {
     .catch(() => 0);
   if (!pending) return null;
   return <span aria-label={`${pending} pendente(s)`} className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">{pending > 99 ? "99+" : pending}</span>;
+}
+
+/** Until the client says what the business is, the home offers the 2-minute start form that configures everything. */
+async function StartCard() {
+  const setup = await kiaraApi("/v1/sales/service")
+    .then(async (response) => (response.ok ? (await response.json()).setup : null))
+    .catch(() => null);
+  if (!setup || setup.niche || (Array.isArray(setup.services) && setup.services.length) || String(setup.extra ?? "").trim()) return null;
+  return (
+    <Link href="/app/comecar" className="relative z-10 mt-5 flex w-full max-w-md items-center gap-3 rounded-2xl border border-primary/40 bg-primary/15 p-4 text-left text-white backdrop-blur-xl transition hover:border-primary/70 hover:bg-primary/25">
+      <Sparkles className="size-5 shrink-0 text-primary" aria-hidden="true" />
+      <span className="min-w-0 flex-1"><span className="block font-semibold">Configure sua Kiara em 2 minutos</span><span className="block text-sm text-white/70">Responda 5 perguntas e ela deixa tudo pronto.</span></span>
+      <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+    </Link>
+  );
 }

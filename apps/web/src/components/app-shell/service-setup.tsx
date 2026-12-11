@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useState } from "react"
 import { Check, CircleAlert, LoaderCircle, Plus, Sparkles, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -86,6 +87,7 @@ export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?
         <h2 className="text-lg font-semibold">Atendimento no WhatsApp</h2>
         <p className="text-sm text-muted-foreground">Nicho, serviços e preços. O que ficar em branco segue o padrão do seu nicho.</p>
       </div>
+      {preview ? null : <Link href="/app/comecar" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium hover:bg-muted/50"><Sparkles className="size-4 text-primary" aria-hidden="true" />Ficha rápida</Link>}
     </div>
 
     <Card className="gap-3 py-4">
