@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { forgetEnabledActions } from "@/lib/use-enabled-actions"
+import { GoogleAgendaSettings, type CalendarStatus } from "@/components/app-shell/google-agenda"
 import { ACTIONS, EMPTY_SETUP, type ActionKind, type Goal, type Niche, type ServiceSetup } from "@/lib/service-setup"
 
 const GOAL_LABELS: Record<Exclude<Goal, "">, { title: string; hint: string }> = {
@@ -21,7 +22,8 @@ const GOAL_LABELS: Record<Exclude<Goal, "">, { title: string; hint: string }> = 
 /** Configurar atendimento: the client says what the business is, sells and charges, and how Kiara attends.
  *  The niche suggests everything left blank; what the client writes always wins. */
 /** `isAdmin` is kept for the callers; the test bench (simulator) lives only in KIARA WhatsApp, for Kiara's administrators. */
-export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?: { setup: ServiceSetup; niches: Niche[] } }) {
+export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?: { setup: ServiceSetup; niches: Niche[]; calendar?: CalendarStatus } }) {
+  const calendarPreview = preview ? preview.calendar ?? { available: false, connected: false, email: "", connected_at: "" } : undefined
   const [setup, setSetup] = useState<ServiceSetup>({ ...EMPTY_SETUP, ...preview?.setup })
   const [niches, setNiches] = useState<Niche[]>(preview?.niches ?? [])
   const [loading, setLoading] = useState(!preview)
@@ -122,7 +124,10 @@ export function ServiceSetupWorkspace({ preview }: { isAdmin?: boolean; preview?
     </Section>
 
     {setup.niche ? <Section title="O que a Kiara pode fazer" description={setup.actions === null && niche?.actions?.length ? "Marcamos o que costuma servir para o seu nicho. Ligue ou desligue como preferir." : "Além de responder, a Kiara registra para você com número de protocolo e te avisa."}>
-      {ACTIONS.map((item) => <Toggle key={item.id} checked={actions.includes(item.id)} onChange={(on) => toggleAction(item.id, on)} label={item.label} hint={item.hint} />)}
+      {ACTIONS.map((item) => <div key={item.id} className="space-y-2">
+        <Toggle checked={actions.includes(item.id)} onChange={(on) => toggleAction(item.id, on)} label={item.label} hint={item.hint} />
+        {item.id === "schedule" && actions.includes("schedule") ? <GoogleAgendaSettings value={setup.agenda} onChange={(agenda) => update({ agenda })} preview={calendarPreview} /> : null}
+      </div>)}
     </Section> : null}
 
     <Section title="Funcionamento">

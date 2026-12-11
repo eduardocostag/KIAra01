@@ -32,7 +32,7 @@ async def system_admin_context(context: Annotated[RequestContext, Depends(authen
 
 
 Provider = Literal["google", "instagram", "instagram_session", "hermes", "mailerfind", "postiz", "chatwoot", "whatsapp_cloud",
-                   "meta_publishing", "google_ads", "meta_ai", "tiktok"]
+                   "meta_publishing", "google_ads", "meta_ai", "tiktok", "google_calendar"]
 ALLOWED_FIELDS = {
     "google": {"developer_token", "client_id", "client_secret", "refresh_token", "customer_id", "login_customer_id", "ga4_property_id"},
     "instagram": {"app_id", "app_secret", "access_token", "instagram_account_id", "page_id", "verify_token"},
@@ -55,6 +55,8 @@ ALLOWED_FIELDS = {
     # tokens TikTok gave it and the owner's choices (who can see the videos, own-brand disclosure).
     "tiktok": {"access_token", "refresh_token", "expires_at", "scope", "open_id", "display_name", "connected_at", "oauth_state",
                "privacy", "own_brand"},
+    # Agenda de verdade, written only by google_calendar.py: the company's Google Calendar through Kiara's Google app.
+    "google_calendar": {"refresh_token", "email", "connected_at", "oauth_state", "redirect_uri"},
 }
 MARKETING_PROVIDERS = {"meta_publishing", "google_ads", "meta_ai", "tiktok"}
 
@@ -128,7 +130,7 @@ class IntegrationRepository:
             row = await (await connection.execute(
                 """SELECT encrypted_credentials FROM integration_credentials
                    WHERE provider=%s AND status!='disabled'
-                     AND (organization_id=%s OR (is_global=true AND provider NOT IN ('chatwoot','postiz','meta_publishing','google_ads','meta_ai','tiktok')))
+                     AND (organization_id=%s OR (is_global=true AND provider NOT IN ('chatwoot','postiz','meta_publishing','google_ads','meta_ai','tiktok','google_calendar')))
                    ORDER BY (organization_id=%s) DESC, is_global DESC LIMIT 1""",
                 (provider, _uuid("organization", organization_id), _uuid("organization", organization_id)),
             )).fetchone()
@@ -176,7 +178,7 @@ def _validate_credentials(provider: Provider, credentials: dict[str, str]) -> No
                     {"access_token"} if provider == "meta_publishing" else
                     (set() if credentials.get("platform") else {"client_id", "client_secret"}) if provider == "google_ads" else
                     {"api_key"} if provider == "meta_ai" else
-                    set() if provider == "tiktok" else
+                    set() if provider in {"tiktok", "google_calendar"} else
                     {"endpoint_url", "api_key"})
         missing = required - set(credentials)
         if missing:

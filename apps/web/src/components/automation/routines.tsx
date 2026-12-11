@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
-import { Check, CheckCheck, Clock3, Flame, Handshake, LoaderCircle, MessageCircle, Pencil, Phone, RefreshCw, Repeat2, RotateCcw, Send, Snowflake, Sparkles, Star, Sun, Trophy, UsersRound, X, Zap, type LucideIcon } from "lucide-react"
+import { Check, CheckCheck, Clock3, Flame, MapPin, Radar, Handshake, LoaderCircle, MessageCircle, Pencil, Phone, RefreshCw, Repeat2, RotateCcw, Send, Snowflake, Sparkles, Star, Sun, Trophy, UsersRound, X, Zap, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { CountUp, burst } from "@/components/fx/fx"
@@ -137,6 +137,90 @@ function RoutineCard({ routine, flow, index, onSaved }: { routine: typeof ROUTIN
     {needsLink && askLink && !on ? <p className="text-[11px] text-muted-foreground">Google Perfil da Empresa → Pedir avaliações → copiar link</p> : null}
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
   </li>
+}
+
+const NEW_LEADS_ID = "rotina-new-leads"
+const WEEKDAYS: [string, string][] = [["1", "segunda"], ["2", "terça"], ["3", "quarta"], ["4", "quinta"], ["5", "sexta"]]
+type LeadSearch = { query: string; location: string; limit: number; weekday: string; market: string; sources: string }
+
+function newLeadsFlow(search: LeadSearch): Workflow {
+  return { id: NEW_LEADS_ID, name: "Rotina: Leads novos", updatedAt: Date.now(), edges: [{ id: "e1", from: "start", to: "hunt" }], nodes: [
+    { id: "start", type: "trigger.schedule", x: 40, y: 40, config: { cadence: "weekly", weekday: search.weekday, time: "07:00" } },
+    { id: "hunt", type: "hunter.search", x: 340, y: 40, config: { query: search.query, location: search.location, limit: search.limit, market: search.market, sources: search.sources } },
+  ] }
+}
+
+/** Leads novos toda semana: Kiara searches the client's niche and city by herself; verified leads land in the CRM. */
+function NewLeadsRoutine({ flow, onSaved, preview }: { flow?: ServerFlow; onSaved: (flow: ServerFlow) => void; preview?: boolean }) {
+  const ref = useRef<HTMLElement>(null)
+  const hunt = flow?.nodes.find((node) => node.type === "hunter.search")
+  const schedule = flow?.nodes.find((node) => node.type === "trigger.schedule")
+  const [search, setSearch] = useState<LeadSearch>({
+    query: String(hunt?.config.query ?? ""), location: String(hunt?.config.location ?? ""), limit: Number(hunt?.config.limit ?? 20),
+    weekday: String(schedule?.config.weekday ?? "1"), market: String(hunt?.config.market ?? "b2b"), sources: String(hunt?.config.sources ?? "google_maps,web"),
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const on = Boolean(flow?.enabled)
+  const color = "#22d3ee"
+
+  // A first time: start from the last search the client made by hand.
+  useEffect(() => {
+    if (hunt || preview) return
+    let alive = true
+    call<{ items: { query: string; location: string | null; market: string; sources: string[] }[] }>("/api/hunter/searches").then((data) => {
+      const last = data.items.find((item) => item.query && !item.query.startsWith("Perfis"))
+      if (alive && last) setSearch((current) => current.query ? current : { ...current, query: last.query, location: last.location ?? "", market: last.market,
+        sources: last.sources.filter((source) => ["google_maps", "web", "instagram", "facebook"].includes(source)).join(",") || current.sources })
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [hunt, preview])
+
+  async function save(enabled: boolean, next: Partial<LeadSearch> = {}) {
+    const value = { ...search, ...next }
+    if (enabled && value.query.trim().length < 2) { setError("Diga o que buscar, por exemplo: dentistas."); return }
+    setBusy(true); setError("")
+    try {
+      onSaved(await saveServerFlow(newLeadsFlow({ ...value, query: value.query.trim(), location: value.location.trim() }), enabled))
+      if (enabled && !on) burst(ref.current, color, 18)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível salvar.")
+    } finally { setBusy(false) }
+  }
+
+  const input = "h-10 w-full min-w-0 shrink-0 rounded-xl border bg-background/70 px-3 text-sm outline-none focus:border-cyan-400/60 sm:flex-1"
+  const select = "h-8 rounded-lg border-0 bg-background/70 px-1.5 text-xs font-medium text-foreground outline-none"
+  const changed = hunt && (search.query.trim() !== String(hunt.config.query ?? "") || search.location.trim() !== String(hunt.config.location ?? ""))
+  return <section ref={ref} aria-labelledby="leads-novos" className="relative overflow-hidden rounded-2xl border bg-card p-5"
+    style={{ borderColor: on ? `color-mix(in oklab, ${color} 45%, transparent)` : undefined,
+      background: `radial-gradient(600px circle at 100% 0%, color-mix(in oklab, ${color} ${on ? 16 : 8}%, transparent), transparent 60%)` }}>
+    <div className="flex items-center gap-3">
+      <IconBubble icon={Radar} color={on ? color : "#94a3b8"} size="lg" glow={on} />
+      <div className="min-w-0 flex-1">
+        <h2 id="leads-novos" className="text-lg font-semibold leading-tight">Leads novos toda semana</h2>
+        <p className="text-xs text-muted-foreground">{on ? `Toda ${WEEKDAYS.find(([day]) => day === search.weekday)?.[1] ?? "semana"} os leads verificados entram no CRM e você recebe um aviso` : "A Kiara busca sozinha e coloca no seu CRM"}</p>
+      </div>
+      <Toggle on={on} busy={busy} color={color} label={`${on ? "Desligar" : "Ligar"} Leads novos toda semana`} onChange={() => void save(!on)} />
+    </div>
+    <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); void save(true) }}>
+      <input value={search.query} onChange={(event) => setSearch({ ...search, query: event.target.value.slice(0, 120) })} aria-label="O que buscar" placeholder="O que buscar (ex.: dentistas)" className={input} />
+      <div className="relative flex min-w-0 sm:flex-1">
+        <MapPin className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden="true" />
+        <input value={search.location} onChange={(event) => setSearch({ ...search, location: event.target.value.slice(0, 120) })} aria-label="Cidade" placeholder="Cidade (ex.: Campinas, SP)" className={cn(input, "pl-9")} />
+      </div>
+      {!on || changed ? <Button type="submit" disabled={busy} className="h-10 bg-cyan-500 px-4 font-semibold text-cyan-950 hover:bg-cyan-400">{busy ? <LoaderCircle className="animate-spin" /> : null}{on ? "Salvar" : "Ligar"}</Button> : null}
+    </form>
+    {on ? <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Clock3 className="size-3.5" aria-hidden="true" />
+      <select aria-label="Dia da busca" value={search.weekday} disabled={busy} className={select}
+        onChange={(event) => { setSearch({ ...search, weekday: event.target.value }); void save(true, { weekday: event.target.value }) }}>{WEEKDAYS.map(([day, label]) => <option key={day} value={day}>{label}</option>)}</select>
+      <span aria-hidden="true">·</span>
+      <select aria-label="Quantos leads" value={search.limit} disabled={busy} className={select}
+        onChange={(event) => { setSearch({ ...search, limit: Number(event.target.value) }); void save(true, { limit: Number(event.target.value) }) }}>{[10, 20, 30].map((item) => <option key={item} value={item}>até {item} leads</option>)}</select>
+      <span className="ml-auto">conta no limite do plano</span>
+    </div> : null}
+    {error ? <p role="alert" className="mt-2 text-xs text-destructive">{error}</p> : null}
+  </section>
 }
 
 function ReadyMessage({ item, index, onDone }: { item: ActionRequest; index: number; onDone: (id: string) => void }) {
@@ -283,6 +367,9 @@ export function Routines({ entries, hasWhatsApp, preview }: { entries: PipelineE
       <Stat index={1} icon={Flame} color="#fb7185" value={hot} label="leads quentes" />
       <Stat index={2} icon={Zap} color="#a78bfa" value={active} label="rotinas ligadas" />
     </div>
+
+    {flows === null ? <div className="fx-skeleton h-40 rounded-2xl" /> : <NewLeadsRoutine flow={flows.find((flow) => flow.id === NEW_LEADS_ID)} preview={Boolean(preview)}
+      onSaved={(saved) => setFlows((current) => [...(current ?? []).filter((flow) => flow.id !== saved.id), saved])} />}
 
     <section className="space-y-3" aria-labelledby="automaticas">
       <h2 id="automaticas" className="text-lg font-semibold">Piloto automático</h2>

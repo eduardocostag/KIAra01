@@ -258,8 +258,9 @@ def parse_facebook_import(value: str) -> list[dict[str, Any]]:
 @dataclass(slots=True)
 class HunterRepository:
     database: PostgresRepository
+    push: Any = None  # web_push.PushService: tells the phone when the weekly search brought new leads
 
-    async def create(self, context: RequestContext, payload: SearchCreate) -> dict[str, Any]:
+    async def create(self, context: RequestContext, payload: SearchCreate, *, origin: str = "") -> dict[str, Any]:
         org, user = _uuid("organization", context.organization_id), _uuid("user", context.user_id)
         filters = research_options(payload.model_dump())
         async with self.database._transaction(context.organization_id) as connection:
@@ -278,6 +279,7 @@ class HunterRepository:
                     "sources": payload.sources, "research_mode": payload.research_mode,
                     "objective": payload.objective if payload.research_mode == "focused" else "",
                     "website_filter": filters["website_filter"], "contact_filter": filters["contact_filter"],
+                    **({"origin": origin} if origin else {}),
                 })),
             )
             await self._attach_options(connection, org, row)
@@ -526,16 +528,44 @@ class HunterRepository:
             saved = await (await connection.execute(
                 "SELECT * FROM hunter_results WHERE organization_id=%s AND search_id=%s ORDER BY created_at,id", (org, sid)
             )).fetchall()
-            # Hunter discoveries remain isolated until the user explicitly clicks
-            # "Adicionar lead" on a result. Search completion never writes CRM rows.
+            # Hunter discoveries remain isolated until the user explicitly clicks "Adicionar lead" on a result.
+            # The weekly routine ("Leads novos") is the client's standing choice: its verified, complete leads go
+            # into the CRM by themselves (user_selected=False keeps every evidence and consent check).
             summary = {"created": 0, "existing": 0, "skipped": 0}
+            routine = (row.get("search_options") or {}).get("origin") == "routine" and not error
+            if routine and saved:
+                summary = await self._weekly_routine_crm(connection, org, row, saved)
+            if routine:
+                text = (f"{summary['created']} leads novos no seu CRM: {row['query']}" + (f" em {row['location']}" if row["location"] else "")
+                        if summary["created"] else f"Nenhum lead novo esta semana para {row['query']}. Os achados ficam em Buscar.")
+                await connection.execute(
+                    """INSERT INTO action_requests(organization_id,source,node_id,kind,title,payload,status)
+                       VALUES(%s,'kiara',%s,'notice',%s,%s,'pending')""",
+                    (org, f"hunt:{sid}", "Leads novos da semana", json.dumps({"text": text, "search_id": str(sid)})))
             outcome = {"validation": validation or {}, "warnings": outcome_warnings, "sync_summary": summary}
             await connection.execute(
                 "INSERT INTO audit_events (organization_id,actor_user_id,action,resource_type,resource_id,correlation_id,metadata) VALUES (%s,%s,'hunter.search.finished','hunter_search',%s,%s,%s)",
                 (org, _uuid("user", context.user_id), sid, context.correlation_id, json.dumps(outcome)),
             )
             row["search_options"].update(outcome)
+        if routine and summary["created"] and self.push is not None:
+            try:
+                await self.push.notify(context.organization_id, "Leads novos chegaram", text[:180], "/app", tag=f"hunt-{sid}")
+            except Exception:  # noqa: BLE001 - the notice is already in the approval center
+                logger.info("hunter.routine_push_failed")
         return self._search(row, [self._result(item) for item in saved])
+
+    async def _weekly_routine_crm(self, connection: Any, org: UUID, row: dict[str, Any], saved: list[dict[str, Any]]) -> dict[str, int]:
+        """Only for the "Leads novos toda semana" routine (the client's standing choice): verified, complete results
+        go into the CRM, with every evidence and consent check (user_selected=False)."""
+        summary = {"created": 0, "existing": 0, "skipped": 0}
+        try:
+            async with connection.transaction():
+                found = self._search(row, [self._result(item) for item in saved])
+                summary = await sync_hunter_results(connection, org, found, found["results"])
+        except Exception:  # noqa: BLE001 - the results stay in Buscar; the person adds them by hand
+            logger.warning("hunter.routine_crm_failed", exc_info=True)
+        return summary
 
     @staticmethod
     async def _attach_options(connection: Any, org: UUID, row: dict[str, Any]) -> None:
@@ -2798,6 +2828,18 @@ def create_hunter_router(repository: HunterRepository, usage=None, learning=None
                              context: RequestContext = Depends(authenticated_context)) -> dict[str, Any]:  # noqa: B008
         del request
         return await run_leased_search(context, search_id)
+
+    async def drain_one(worker_id: str) -> dict[str, Any]:
+        """One queued search per minute tick: the weekly routine's searches (and any the browser left behind) finish
+        even with nobody on the site. Searches being processed hold a lease, so nothing runs twice."""
+        claimed = await repository.claim_next_global(worker_id)
+        if not claimed:
+            return {"processed": False}
+        context, search_id = claimed
+        result = await run_leased_search(context, search_id)
+        return {"processed": True, "status": result["status"]}
+
+    router.drain_one = drain_one  # type: ignore[attr-defined] - main.py runs it on the automation minute tick
 
     @router.get("/internal/drain")
     async def drain_queue(request: Request) -> dict[str, Any]:

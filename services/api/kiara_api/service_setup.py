@@ -113,6 +113,17 @@ class ServiceItem(BaseModel):
     price: str = Field(default="", max_length=60)
 
 
+class Agenda(BaseModel):
+    """When the Google Calendar is connected: the days, hours and length of an appointment Kiara offers, and whether she
+    books it herself (otherwise the team confirms)."""
+    model_config = ConfigDict(extra="forbid")
+    minutes: int = Field(default=60, ge=15, le=240)
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(default_factory=lambda: [1, 2, 3, 4, 5], max_length=7)
+    start: str = Field(default="08:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end: str = Field(default="18:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    confirm: bool = True
+
+
 class ServiceSetup(BaseModel):
     """Everything is optional: whatever is missing comes from the niche, or Kiara says she will check."""
     model_config = ConfigDict(extra="forbid")
@@ -133,6 +144,7 @@ class ServiceSetup(BaseModel):
     extra: str = Field(default="", max_length=4000)
     # What Kiara may register in the conversation (service_actions). None: not chosen yet, the niche decides.
     actions: list[Literal["schedule", "order", "ticket"]] | None = Field(default=None, max_length=3)
+    agenda: Agenda | None = None
 
 
 def stored_setup(raw: Any) -> ServiceSetup:

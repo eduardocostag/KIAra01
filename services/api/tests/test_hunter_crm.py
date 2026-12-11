@@ -23,6 +23,10 @@ def test_search_completion_does_not_auto_sync_results_to_crm() -> None:
     source = inspect.getsource(HunterRepository.finish)
     assert "sync_hunter_results(" not in source
     assert '"created": 0, "existing": 0, "skipped": 0' in source
+    # The only exception is the client's weekly routine, which syncs verified results through its own helper.
+    assert 'get("origin") == "routine"' in source and "routine and saved:" in source
+    helper = inspect.getsource(HunterRepository._weekly_routine_crm)
+    assert "sync_hunter_results(connection, org, found, found[\"results\"])" in helper and "user_selected=True" not in helper
 
 
 def test_consumer_display_name_uses_instagram_handle_and_cleans_index_suffixes():

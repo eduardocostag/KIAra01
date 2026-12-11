@@ -37,7 +37,8 @@ DECIDERS = {"owner", "admin"}
 
 # Blocks the server runs itself, and blocks that become an approval request.
 SERVER_KINDS = {"trigger.manual", "trigger.schedule", "trigger.lead", "ai.generate", "ai.classify",
-                "logic.condition", "logic.delay", "logic.notify", "crm.read", "crm.drafts", "web.http"}
+                "logic.condition", "logic.delay", "logic.notify", "crm.read", "crm.drafts", "web.http",
+                "hunter.search"}
 def review_url(value: Any) -> str:
     """The company's Google review link: https only, no spaces, short."""
     link = str(value or "").strip()
@@ -172,6 +173,7 @@ class RunEnv:
     request_approval: Callable[[dict[str, Any], str, str, dict[str, Any]], Awaitable[str]]
     notify: Callable[[str, str], Awaitable[None]]
     drafts: Callable[[dict[str, Any], str, int], Awaitable[str]] | None = None
+    hunt: Callable[[dict[str, Any]], Awaitable[str]] | None = None
 
 
 @dataclass
@@ -286,6 +288,10 @@ async def execute_node(node: dict[str, Any], value: str, env: RunEnv, *, resumed
             raise Blocked("Este bloco roda no servidor da Kiara.")
         draft_kind = str(config.get("kind") or "first_contact")
         return await env.drafts(node, draft_kind if draft_kind in DRAFT_KINDS else "first_contact", _number(config.get("limit"), 10, 1, 20)), None
+    if kind == "hunter.search":
+        if env.hunt is None:
+            raise Blocked("Este bloco roda no servidor da Kiara.")
+        return await env.hunt(config), None
     if kind == "web.http":
         url = fill(config.get("url"), value, lead).strip()
         if not url.lower().startswith("https://"):
@@ -678,8 +684,50 @@ class AutomationRepository:
         async def drafts(node: dict[str, Any], kind: str, limit: int) -> str:
             return await self._draft_messages(organization_id, org, flow_id, run_id, node, kind, limit)
 
+        async def hunt(config: dict[str, Any]) -> str:
+            try:
+                return await self._weekly_search(organization_id, org, flow_id, run_id, config)
+            except (RuntimeError, ApiError) as error:  # the client hears why the week had no search
+                message = (error.message if isinstance(error, ApiError) else str(error))[:300]
+                await notify("A busca de leads da semana não rodou", message)
+                raise RuntimeError(message) from None
+
         return RunEnv(ask=ask, leads=leads, latest_lead=latest_lead, http_get=http_get, request_approval=request_approval,
-                      notify=notify, drafts=drafts)
+                      notify=notify, drafts=drafts, hunt=hunt)
+
+    async def _weekly_search(self, organization_id: str, org: Any, flow_id: Any, run_id: Any, config: dict[str, Any]) -> str:
+        """"Leads novos toda semana": one search with the client's niche and city, started in the name of whoever turned
+        the routine on. The usual worker runs it; when it ends, the verified leads go into the CRM and the client is told."""
+        from .hunter import HunterRepository, SearchCreate
+        from .usage import consume
+
+        query, location = str(config.get("query") or "").strip()[:300], str(config.get("location") or "").strip()[:160]
+        if len(query) < 2:
+            raise RuntimeError("Diga o que buscar (ex.: dentistas) na rotina Leads novos.")
+        sources = [item for item in str(config.get("sources") or "google_maps,web").split(",") if item in {"web", "google_maps", "instagram", "facebook"}]
+        payload = SearchCreate(market="b2c" if config.get("market") == "b2c" else "b2b", query=query, location=location or None,
+                               sources=sources or ["google_maps", "web"], result_limit=_number(config.get("limit"), 20, 5, 50))
+        store = self._store()
+        async with store._transaction(organization_id) as connection:
+            busy = await (await connection.execute(
+                """SELECT 1 FROM hunter_searches WHERE organization_id=%s AND status IN ('pending_confirmation','running')
+                   AND created_at > now() - interval '6 hours' LIMIT 1""", (org,))).fetchone()
+            if busy:
+                raise RuntimeError("Já há uma busca em andamento; a rotina tenta de novo na próxima semana.")
+            member = await (await connection.execute(
+                """SELECT m.id,m.role,m.user_id FROM memberships m JOIN automation_flows f ON f.organization_id=m.organization_id
+                   WHERE m.organization_id=%s AND f.id=%s AND m.status='active'
+                   ORDER BY (m.user_id=f.created_by) DESC, (m.role='owner') DESC LIMIT 1""", (org, flow_id))).fetchone()
+            if not member or member["role"] not in {"owner", "admin", "operator"}:
+                raise RuntimeError("Quem ligou a rotina não tem mais acesso para buscar leads.")
+            await consume(connection, org, "leads", payload.result_limit)  # the plan counts it like a search started by hand
+        context = RequestContext(user_id=str(member["user_id"]), organization_id=organization_id, membership_id=str(member["id"]),
+                                 role=str(member["role"]), correlation_id=f"routine:{run_id}")
+        hunter = HunterRepository(store)
+        search = await hunter.create(context, payload, origin="routine")
+        await hunter.claim_confirmation(context, search["id"])
+        place = f" em {location}" if location else ""
+        return f"Busca da semana começou: {query}{place}. Os leads verificados entram no CRM e você recebe um aviso."
 
     DRAFT_QUERIES: ClassVar[dict[str, str]] = {
         # New leads that never received a message.

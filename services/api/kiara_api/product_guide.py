@@ -14,7 +14,9 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
     ("Leads", "/app/fila", "Fila de hoje: quem abordar, acompanhar ou retomar primeiro."),
     ("Leads", "/app/pipeline", "Contatos (CRM): funil com etapas, notas, próxima ação, proposta e site demonstração com "
      "aviso quando o lead abre."),
-    ("Leads", "/app/automation", "Rotinas: resumo diário, follow-ups e retomadas preparados para aprovar."),
+    ("Leads", "/app/automation", "Rotinas: Leads novos toda semana (a Kiara busca sozinha o nicho e a cidade escolhidos, no dia "
+     "marcado; os leads verificados entram no CRM e chega um aviso), além de primeira mensagem, follow-ups, retomadas e "
+     "pedido de avaliação preparados para aprovar."),
     ("Leads", "/app/aprovacoes", "Central de aprovações: tudo que a Kiara preparou e espera um toque para enviar."),
     ("Leads", "/app/presencial", "Presencial: foto do cartão, crachá ou fachada vira lead no CRM com a primeira mensagem."),
     ("WhatsApp", "/app/whatsapp", "Conexão do WhatsApp oficial (Meta): conectar em um clique quando disponível, ou passo a passo."),
@@ -37,7 +39,10 @@ GUIDE: tuple[tuple[str, str, str], ...] = (
      "a verba entre anúncios e troca o criativo cansado, sem passar da verba aprovada."),
     ("Marketing", "/app/marketing/integracoes", "Integrações: Instagram e Facebook (publicar e anunciar), TikTok (publicar vídeos) e Google Ads."),
     ("Configurações", "/app/settings", "Configurações → Minha empresa: nicho, serviços e preços, conhecimento da empresa "
-     "e O que a Kiara pode fazer (agendar, anotar pedido, abrir chamado)."),
+     "e O que a Kiara pode fazer (agendar, anotar pedido, abrir chamado). Em Atendimento, com Agendar ligado, Conectar "
+     "Google Agenda: a Kiara oferece só horários livres da agenda (dias, horário e duração escolhidos) e marca sozinha, "
+     "ou só oferece e a equipe confirma. Conexões: WhatsApp, Google Agenda, Instagram e Facebook, TikTok e Google Ads em "
+     "uma lista, cada um com um botão."),
 )
 
 ABILITIES = (

@@ -275,7 +275,10 @@ class AttendanceService:
         if found:
             raise ApiError(422, "flow_incomplete", " ".join(found[:3]))
         history = [line.model_dump() for line in body.history][-30:]
+        from .service_actions import schedule_agenda
+        agenda = await schedule_agenda(context.organization_id, actions) if self.postgres is not None else None
         env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact={"name": body.name, "phone": "+55 11 99999-0000"}, actions=actions,
+                         agenda=agenda,
                          history=history + ([{"direction": "inbound", "body": body.text}] if body.text else []))
         state = {**(body.state or {}), "flow_id": "simulacao"} if body.state else None
         if body.timeout:
@@ -535,7 +538,9 @@ class AttendanceService:
         effects: list[dict[str, Any]] = []
         handled_at = session["handled_at"]
         contact = {"name": thread["display_name"] or "", "phone": "+" + str(thread["provider_thread_id"] or "")}
-        env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact=contact, actions=actions,
+        from .service_actions import schedule_agenda
+        agenda = await schedule_agenda(organization_id, actions) if actions and pending else None
+        env = engine.Env(ask=self.ask, knowledge=knowledge, settings=settings, contact=contact, actions=actions, agenda=agenda,
                          history=[{"direction": row["direction"], "body": row["body"]} for row in history])
         opted_out = False
         try:
@@ -570,9 +575,10 @@ class AttendanceService:
         if not any(effect["type"] == "request" for effect in effects):
             return effects
         from .service_actions import record_request, with_protocol
-        result, protocol = [], None
+        result, protocol, registered = [], None, None
         for effect in effects:
             if effect["type"] == "request":
+                registered = effect
                 try:
                     async with self._db()._transaction(organization_id) as connection:
                         protocol = await record_request(connection, _uuid("organization", organization_id), thread_id=thread["id"],
@@ -582,7 +588,7 @@ class AttendanceService:
                     logger.warning("attendance.request_failed", exc_info=True)
                 continue
             if protocol and effect["type"] == "send" and not effect.get("menu"):
-                effect = {**effect, "text": with_protocol(effect["text"], protocol)}
+                effect = {**effect, "text": with_protocol(effect["text"], protocol, registered)}
                 protocol = None
             result.append(effect)
         return result

@@ -627,8 +627,8 @@ class SdrService:
             actions = await _client_actions(connection, org)
         acts = ""
         if actions:
-            from .service_actions import actions_prompt
-            acts = "\n" + actions_prompt(actions) + ' Com registro, inclua "request": {...} no mesmo JSON.'
+            from .service_actions import actions_prompt, schedule_agenda
+            acts = "\n" + actions_prompt(actions, await schedule_agenda(organization_id, actions)) + ' Com registro, inclua "request": {...} no mesmo JSON.'
         for thread in threads:
             if time.monotonic() - started > TICK_DEADLINE_SECONDS * 0.6:
                 break
@@ -761,7 +761,7 @@ class SdrService:
                     if request := normalize_request(draft.get("request"), actions):
                         text = with_protocol(text, await record_request(
                             connection, org, thread_id=thread["id"], consumer_id=thread["consumer_id"],
-                            customer=thread["display_name"] or "", request=request))
+                            customer=thread["display_name"] or "", request=request), request)
                 name = thread["display_name"] or "Cliente"
                 held = hold_reason(text, str(config.get("ai_context") or "")) if auto else ""
                 if held:

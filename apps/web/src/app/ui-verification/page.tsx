@@ -122,7 +122,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       ...["Estética e beleza", "Clínica e saúde", "Advocacia", "Contabilidade", "Academia e estúdio", "Oficina e autopeças", "Cursos e escolas", "Serviços para empresas", "Loja e varejo"].map((label, index) => ({ id: `n${index}`, label, goal: "quote" as const, payment_label: "Formas de pagamento", discover: [], handoff: "", care: "", examples: [] as [string, string][] })),
     ]
     const setup = view === "empty" ? EMPTY_SETUP : { ...EMPTY_SETUP, niche: "odontologia", services: [{ name: "Avaliação", price: "R$ 100" }, { name: "Clareamento", price: "a partir de R$ 900" }, { name: "Implante", price: "" }], hours: "Seg. a sex., 8h às 18h" }
-    return <WhatsAppSectionShell title="Seu negócio e preços" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches }} /></WhatsAppSectionShell>
+    const calendar = view === "agenda" ? { available: true, connected: true, email: "clinica.sorriso@gmail.com", connected_at: "2026-12-11T10:00:00Z" } : undefined
+    return <WhatsAppSectionShell title="Seu negócio e preços" isAdmin><ServiceSetupWorkspace isAdmin preview={{ setup, niches, calendar }} /></WhatsAppSectionShell>
   }
   if (workspace === "kiara-command") return <AppShell><div className="p-8 text-sm text-muted-foreground">Tela de exemplo</div><KiaraCommand /></AppShell>
   if (workspace === "demo-site") return <DemoSitePage site={{ business: "Clínica Sorriso", headline: "Seu sorriso cuidado com atenção e carinho", subheadline: "Odontologia para toda a família no centro de Porto Alegre", about: "A Clínica Sorriso atende Porto Alegre com consultas de rotina, prevenção e tratamentos estéticos. Aqui você é recebido com calma e sai sabendo exatamente o que fazer.", services: [{ name: "Avaliação", description: "Consulta completa para entender o que seu sorriso precisa." }, { name: "Limpeza", description: "Remoção de tártaro e orientação de cuidados em casa." }, { name: "Clareamento", description: "Dentes mais brancos com acompanhamento profissional." }, { name: "Restaurações", description: "Correção de cáries com material da cor do dente." }], highlights: ["Atendimento com hora marcada", "Nota 4,8 no Google", "No centro da cidade"], cta: "Agendar avaliação", whatsapp: "5551988887777", phone: "(51) 98888-7777", address: "Rua dos Andradas, 1200 - Centro, Porto Alegre", city: "Porto Alegre - RS", rating: 4.8, reviews: 230, theme: "saude", seller: "Agência Boa Ideia" }} />
@@ -137,6 +138,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   }
   if (workspace === "rotinas") {
     const now = new Date().toISOString()
+    const leadsFlow: ServerFlow = { id: "rotina-new-leads", name: "Leads novos", enabled: view !== "empty", version: 1, next_run_at: null, updatedAt: 0, edges: [],
+      nodes: [{ id: "start", type: "trigger.schedule", x: 0, y: 0, config: { weekday: "1", time: "07:00" } }, { id: "hunt", type: "hunter.search", x: 0, y: 0, config: { query: "dentistas", location: "Campinas, SP", limit: 20 } }] }
     const flow = (kind: string, time: string): ServerFlow => ({ id: `rotina-${kind}`, name: kind, enabled: true, version: 1, next_run_at: null, updatedAt: 0, edges: [],
       nodes: [{ id: "start", type: "trigger.schedule", x: 0, y: 0, config: { time } }, { id: "drafts", type: "crm.drafts", x: 0, y: 0, config: { limit: 10 } }] })
     const ask = (id: string, lead: string, motivo: string, text: string, to: string) => ({ id, kind: "whatsapp", title: lead, status: "pending" as const, note: null, version: 1, flow_name: null,
@@ -148,7 +151,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       ask("b", "Studio Bella", "Primeira mensagem", "Oi, tudo bem? Vi o Studio Bella no Google Maps com nota 4,9 e reparei que não aparece um site de vocês. Quer que eu te mostre como ficaria? Aqui é Eduardo.", "51998887766"),
       ask("c", "Contabilidade Alfa", "Retomar negociação", "Oi! Conseguiram olhar a proposta? Posso ajustar o que precisar.", "5132764240")]
     return <AppShell previewModule="/app/leads"><div className="mx-auto w-full max-w-5xl space-y-6"><header><h1 className="text-3xl font-medium tracking-tight">Rotinas</h1><p className="mt-1 text-sm text-muted-foreground">A Kiara prepara, você só aperta enviar.</p></header>
-      <Routines entries={entries} hasWhatsApp preview={{ flows: view === "empty" ? [] : [flow("follow-up", "09:00"), flow("first-contact", "11:00")], ready }} /></div></AppShell>
+      <Routines entries={entries} hasWhatsApp preview={{ flows: view === "empty" ? [] : [leadsFlow, flow("follow-up", "09:00"), flow("first-contact", "11:00")], ready }} /></div></AppShell>
   }
   if (workspace === "simulador") return <SdrSimulator />
   if (workspace === "wa-official") return <div className="mx-auto w-full max-w-lg p-6"><WhatsAppOfficialPanel /></div>

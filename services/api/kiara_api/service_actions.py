@@ -8,6 +8,7 @@ Records live in service_requests (migration 0056).
 """
 from __future__ import annotations
 
+import re
 import secrets
 from typing import Annotated, Any, Literal
 
@@ -39,7 +40,7 @@ ACTIONS: dict[str, dict[str, Any]] = {
                "prompt": "ticket (chamado de suporte): campos problem (o que aconteceu, com os detalhes que o cliente deu), name, "
                          "notes (opcional). Não prometa prazo de solução."},
 }
-FIELDS = {"service", "when", "name", "notes", "items", "delivery", "address", "problem"}
+FIELDS = {"service", "when", "name", "notes", "items", "delivery", "address", "problem", "slot"}
 
 # What each market usually needs. The client's own choice in Configurações always wins.
 NICHE_ACTIONS: dict[str, list[str]] = {
@@ -58,12 +59,45 @@ def enabled_actions(setup: Any) -> list[str]:
     return list(NICHE_ACTIONS.get(getattr(setup, "niche", "") or "", []))
 
 
-def actions_prompt(enabled: list[str]) -> str:
-    """Instructions for the AI, only about the actions this client turned on. Empty when none."""
+# Agenda de verdade: google_calendar.CalendarService, set by main.py when the database and the vault exist.
+_calendar: Any = None
+
+
+def use_calendar(service: Any) -> None:
+    global _calendar
+    _calendar = service
+
+
+async def schedule_agenda(organization_id: str, enabled: list[str]) -> dict[str, Any] | None:
+    """Free slots of the client's Google Calendar for the AI ({"slots": [...], "confirm": bool}); None without it."""
+    if "schedule" not in enabled or _calendar is None:
+        return None
+    try:
+        agenda = await _calendar.agenda(organization_id)
+    except Exception:  # noqa: BLE001 - without the calendar, scheduling works as before
+        return None
+    return agenda if agenda and agenda.get("slots") else None
+
+
+def _schedule_prompt(agenda: dict[str, Any]) -> str:
+    from .google_calendar import slot_label
+
+    options = "; ".join(f"[{code}] {slot_label(code)}" for code in agenda["slots"])
+    confirm = ('Depois de registrar, diga apenas que vai confirmar na agenda: a confirmação do horário vai automaticamente na mensagem.'
+               if agenda.get("confirm") else "A equipe confirma o horário: nunca diga que já está confirmado.")
+    return ('schedule (agendamento): campos service (o que quer fazer), when (o dia e horário escolhidos, por extenso), slot (o código '
+            'entre colchetes do horário escolhido, exatamente como está na lista), name (nome do cliente), notes (opcional). '
+            f"Horários livres na agenda: {options}. Ofereça 2 ou 3 desses e nunca invente outro. Se o cliente quiser um horário fora "
+            f"da lista, registre sem slot e diga que a equipe confirma. {confirm}")
+
+
+def actions_prompt(enabled: list[str], agenda: dict[str, Any] | None = None) -> str:
+    """Instructions for the AI, only about the actions this client turned on. Empty when none. With the Google
+    Calendar connected, scheduling offers only the free slots."""
     if not enabled:
         return ""
     lines = ["Ações que você pode registrar para a empresa (somente estas; qualquer outro pedido vai para a equipe):"]
-    lines += [f"- {ACTIONS[kind]['prompt']}" for kind in enabled]
+    lines += [f"- {_schedule_prompt(agenda) if kind == 'schedule' and agenda else ACTIONS[kind]['prompt']}" for kind in enabled]
     lines.append('Pergunte só o que faltar, um dado por vez. Quando tiver tudo, mostre um resumo curto e peça para o cliente '
                  'confirmar. Só depois que ele confirmar, inclua no JSON o campo "request": {"kind": "...", ...campos}, e na '
                  '"reply" diga que registrou e que a equipe retorna; o número de protocolo é acrescentado automaticamente. '
@@ -81,6 +115,9 @@ def normalize_request(raw: Any, enabled: list[str]) -> dict[str, Any] | None:
         return None
     if kind == "order" and data["delivery"].lower().startswith("entrega") and not data.get("address"):
         return None
+    slot = data.pop("slot", "")
+    if kind == "schedule" and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", slot.strip("[] ")):
+        data["slot"] = slot.strip("[] ")
     return {"kind": kind, "data": data}
 
 
@@ -112,12 +149,25 @@ async def _record(connection, org, *, thread_id, consumer_id, customer: str, req
     if recent:
         return None
     action = ACTIONS[kind]
+    status, title = "open", None
+    if kind == "schedule" and data.get("slot") and _calendar is not None:
+        try:
+            booked = await _calendar.book(str(org), data["slot"], title=f"{data.get('service', 'Atendimento')} · {customer or data.get('name', '')}",
+                                          details=f"Agendado pela Kiara no WhatsApp.\nCliente: {data.get('name', '')}\n{data.get('notes', '')}")
+        except Exception:  # noqa: BLE001 - the team confirms by hand
+            booked = None
+        if booked and booked.get("ok"):
+            data = {**data, "when": booked["label"], "agenda": "Confirmado na Google Agenda"}
+            status, title = "done", f"Agendado na sua agenda: {customer or 'cliente'}, {booked['label']}"
+            request["confirmation"] = f"Agendado: {booked['label']}. Te esperamos!"
+        elif booked is not None:
+            request["confirmation"] = "Esse horário acabou de ser ocupado. A equipe vai te confirmar outro horário por aqui."
     for _attempt in range(5):
         protocol = f"{action['letter']}-{secrets.randbelow(90000) + 10000}"
         row = await (await connection.execute(
-            """INSERT INTO service_requests(organization_id,protocol,kind,thread_id,consumer_id,customer_name,data)
-               VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (organization_id,protocol) DO NOTHING RETURNING id""",
-            (org, protocol, kind, thread_id, consumer_id, customer[:160], Jsonb(data)))).fetchone()
+            """INSERT INTO service_requests(organization_id,protocol,kind,status,thread_id,consumer_id,customer_name,data)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (organization_id,protocol) DO NOTHING RETURNING id""",
+            (org, protocol, kind, status, thread_id, consumer_id, customer[:160], Jsonb(data)))).fetchone()
         if row:
             break
     else:
@@ -125,13 +175,17 @@ async def _record(connection, org, *, thread_id, consumer_id, customer: str, req
     await connection.execute(
         """INSERT INTO action_requests(organization_id,source,node_id,kind,title,payload,status)
            VALUES(%s,'kiara',%s,'notice',%s,%s,'pending')""",
-        (org, f"req:{protocol}", f"{action['notice']} de {customer or 'cliente'} ({protocol})"[:200],
+        (org, f"req:{protocol}", (title or f"{action['notice']} de {customer or 'cliente'}")[:180] + f" ({protocol})",
          Jsonb({"text": summary(kind, data)[:1500], "protocol": protocol, "kind": kind})))
     return protocol
 
 
-def with_protocol(reply: str, protocol: str | None) -> str:
-    return f"{reply.rstrip()}\nProtocolo: {protocol}" if protocol and reply.strip() else reply
+def with_protocol(reply: str, protocol: str | None, request: dict[str, Any] | None = None) -> str:
+    """The reply plus, when something was registered, the calendar confirmation (if any) and the protocol."""
+    if not protocol or not reply.strip():
+        return reply
+    confirmation = str((request or {}).get("confirmation") or "")
+    return f"{reply.rstrip()}\n{confirmation + chr(10) if confirmation else ''}Protocolo: {protocol}"
 
 
 # ---------------------------------------------------------------- the team's list

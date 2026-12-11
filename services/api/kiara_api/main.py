@@ -479,6 +479,12 @@ def create_app(
         broadcast_service = BroadcastService(PostgresRepository(config.database_url), cloud_vault)
         app.include_router(create_broadcast_router(broadcast_service))
         minute_ticks["whatsapp_broadcasts"] = broadcast_service.tick
+        # Agenda de verdade: the client's Google Calendar (free slots in the conversation, Kiara books when allowed)
+        from .google_calendar import CalendarService, create_calendar_router
+        from .service_actions import use_calendar
+        calendar_service = CalendarService(PostgresRepository(config.database_url), cloud_vault)
+        use_calendar(calendar_service)
+        app.include_router(create_calendar_router(calendar_service))
     if whatsapp_health is not None:
         minute_ticks["whatsapp_health"] = whatsapp_health.tick
     app.include_router(create_automation_router(AutomationRepository(PostgresRepository(config.database_url) if config.database_url else None),
@@ -491,7 +497,8 @@ def create_app(
             IntegrationRepository(PostgresRepository(config.database_url), config.integration_encryption_key)
             if config.integration_encryption_key else None,
             platform_organizations=platform_organizations_from(PostgresRepository(config.database_url)))
-        app.include_router(create_hunter_router(HunterRepository(PostgresRepository(config.database_url)), usage=usage_service,
+        hunter_repository = HunterRepository(PostgresRepository(config.database_url))
+        app.include_router(hunter_router := create_hunter_router(hunter_repository, usage=usage_service,
                                                 learning=learning_service, instagram=instagram_discovery))
         app.include_router(create_knowledge_router(knowledge_repository))
         app.include_router(create_memory_router(memory_repository))
@@ -520,6 +527,8 @@ def create_app(
         marketing_brain = MarketingBrain(marketing_vault)  # Muse when the agency connected it, Kiara's chain otherwise
         marketing_repository = MarketingRepository(growth_db)
         push_service = PushService(growth_db)
+        if config.database_url:
+            hunter_repository.push = push_service  # the weekly search tells the phone when new leads arrived
         if whatsapp_health is not None:
             whatsapp_health._push = push_service  # connection problems also reach the client's phone
         app.include_router(create_push_router(push_service))
@@ -559,6 +568,8 @@ def create_app(
         minute_ticks["marketing_ads"] = ads_service.tick
         minute_ticks["marketing_insights"] = insights_service.tick
         minute_ticks["marketing_meta_ads"] = meta_ads_service.tick
+        if config.database_url:  # last on the minute: one queued lead search (the weekly routine runs with nobody online)
+            minute_ticks["hunter"] = lambda: hunter_router.drain_one("minute-tick")
         marketing_public = create_marketing_public_router(marketing_repository)
         add_public_report_routes(marketing_public, report_repository)
         app.include_router(marketing_public)

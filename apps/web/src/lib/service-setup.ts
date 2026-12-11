@@ -6,7 +6,11 @@ export type ServiceSetup = {
   handoff: string; tone: "" | "formal" | "friendly"; emojis: boolean; never_say: string; extra: string
   /** What Kiara may register in the conversation; null = not chosen yet (the niche decides). */
   actions: ActionKind[] | null
+  /** Google Calendar: days (0 = Sunday), hours and length Kiara offers; confirm = she books it herself. */
+  agenda: Agenda | null
 }
+export type Agenda = { minutes: number; days: number[]; start: string; end: string; confirm: boolean }
+export const DEFAULT_AGENDA: Agenda = { minutes: 60, days: [1, 2, 3, 4, 5], start: "08:00", end: "18:00", confirm: true }
 export type ActionKind = "schedule" | "order" | "ticket"
 export const ACTIONS: { id: ActionKind; label: string; hint: string }[] = [
   { id: "schedule", label: "Agendar horário", hint: "Anota o serviço, o dia e o horário que o cliente quer. Você confirma." },
@@ -15,7 +19,7 @@ export const ACTIONS: { id: ActionKind; label: string; hint: string }[] = [
 ]
 export type Niche = { id: string; label: string; goal: Exclude<Goal, "">; discover: string[]; handoff: string; care: string; examples: [string, string][]; payment_label: string; actions?: ActionKind[] }
 
-export const EMPTY_SETUP: ServiceSetup = { niche: "", niche_other: "", services: [], hide_prices: false, hours: "", address: "", payment: "", goal: "", goal_detail: "", discover: [], handoff: "", tone: "", emojis: true, never_say: "", extra: "", actions: null }
+export const EMPTY_SETUP: ServiceSetup = { niche: "", niche_other: "", services: [], hide_prices: false, hours: "", address: "", payment: "", goal: "", goal_detail: "", discover: [], handoff: "", tone: "", emojis: true, never_say: "", extra: "", actions: null, agenda: null }
 
 const REQUEST_NAMES: Record<ActionKind, string> = { schedule: "Agendamentos", order: "Pedidos", ticket: "Chamados" }
 

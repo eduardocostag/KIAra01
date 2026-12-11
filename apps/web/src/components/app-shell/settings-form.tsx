@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import type { User } from "@supabase/supabase-js"
-import { BookOpen, CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, MessageCircle, Save, ShieldCheck, Sun, Trash2, UserRound } from "lucide-react"
+import { BookOpen, CheckCircle2, Store, Database, KeyRound, LoaderCircle, LogOut, Mail, MessageCircle, Plug, Save, ShieldCheck, Sun, Trash2, UserRound } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,12 +16,14 @@ import { salesRequest, type SalesProfile } from "@/lib/api/sales"
 import { createClient } from "@/lib/supabase/browser"
 import { CompanyWorkspace } from "@/components/app-shell/company-workspace"
 import { ServiceSetupWorkspace } from "@/components/app-shell/service-setup"
+import { ConnectionsHub } from "@/components/app-shell/connections-hub"
 
-type Section = "company" | "knowledge" | "service" | "routine" | "account" | "data"
+type Section = "company" | "knowledge" | "service" | "connections" | "routine" | "account" | "data"
 const sections = {
   company: { label: "Minha empresa", icon: Store },
   knowledge: { label: "O que a Kiara sabe", icon: BookOpen },
   service: { label: "Atendimento", icon: MessageCircle },
+  connections: { label: "Conexões", icon: Plug },
   routine: { label: "Rotina", icon: Sun },
   account: { label: "Minha conta", icon: UserRound },
   data: { label: "Dados", icon: Database },
@@ -40,13 +42,13 @@ function authErrorMessage(error: unknown) {
 }
 
 /** `fullAccess`: system administrators (extra options in the service setup). */
-export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { fullAccess?: boolean; hasWhatsApp?: boolean }) {
+export function SettingsForm({ fullAccess = false, hasWhatsApp = false, hasMarketing = false, initialSection }: { fullAccess?: boolean; hasWhatsApp?: boolean; hasMarketing?: boolean; initialSection?: Section }) {
   const router = useRouter()
   const [supabase] = useState(createClient)
   const [user, setUser] = useState<User | null>(null)
   const [userLoaded, setUserLoaded] = useState(false)
   const [profile, setProfile] = useState<SalesProfile | null>(null)
-  const [section, setSection] = useState<Section>("company")
+  const [section, setSection] = useState<Section>(initialSection === "service" && !hasWhatsApp ? "company" : initialSection ?? "company")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string; title?: string } | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
@@ -180,6 +182,7 @@ export function SettingsForm({ fullAccess = false, hasWhatsApp = false }: { full
 
         <TabsContent value="knowledge"><CompanyWorkspace part="knowledge" /></TabsContent>
         {hasWhatsApp ? <TabsContent value="service"><ServiceSetupWorkspace isAdmin={fullAccess} /></TabsContent> : null}
+        <TabsContent value="connections"><ConnectionsHub hasWhatsApp={hasWhatsApp} hasMarketing={hasMarketing} /></TabsContent>
         <TabsContent value="routine"><CompanyWorkspace part="routine" /></TabsContent>
 
         <TabsContent value="account"><div className="space-y-4">
