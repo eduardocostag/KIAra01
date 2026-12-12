@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { CalendarCheck2, Camera, Clapperboard, LoaderCircle, Megaphone, MessageCircle, type LucideIcon } from "lucide-react"
+import { CalendarCheck2, Camera, Clapperboard, LoaderCircle, Megaphone, MessageCircle, MousePointerClick, type LucideIcon } from "lucide-react"
+import { useKiaraAds } from "@/components/marketing/chrome-ads-setup"
 import { Button } from "@/components/ui/button"
 import { connectGoogleCalendar, useCalendarStatus } from "@/components/app-shell/google-agenda"
 import { cn } from "@/lib/utils"
@@ -19,6 +20,7 @@ async function connectedAt(path: string, key = "connected"): Promise<boolean> {
 /** Conexões: every integration in one list, each with its status and one button. The heavy lifting stays in each module. */
 export function ConnectionsHub({ hasWhatsApp, hasMarketing }: { hasWhatsApp: boolean; hasMarketing: boolean }) {
   const [calendar] = useCalendarStatus()
+  const kiaraAds = useKiaraAds()
   const [state, setState] = useState<Record<string, boolean | null>>({ whatsapp: null, meta: null, tiktok: null, ads: null })
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
@@ -38,6 +40,8 @@ export function ConnectionsHub({ hasWhatsApp, hasMarketing }: { hasWhatsApp: boo
     ...(hasMarketing ? [
       { id: "meta", icon: Camera, name: "Instagram e Facebook", hint: "Postar, medir e anunciar no WhatsApp.", connected: state.meta, href: "/app/marketing/integracoes" },
       { id: "tiktok", icon: Clapperboard, name: "TikTok", hint: "A Kiara posta seus vídeos no horário.", connected: state.tiktok, href: "/app/marketing/integracoes" },
+      { id: "chrome-ads", icon: MousePointerClick, name: "Anúncios pelo Chrome", hint: "Os especialistas da Kiara montam Google Ads e Meta ao vivo, ao lado.",
+        connected: kiaraAds.ready ? kiaraAds.installed : null, href: "/app/marketing/anuncios/chrome" },
       { id: "ads", icon: Megaphone, name: "Google Ads", hint: "Campanhas e resultados no relatório.", connected: state.ads, href: "/app/marketing/integracoes" },
     ] : []),
   ]

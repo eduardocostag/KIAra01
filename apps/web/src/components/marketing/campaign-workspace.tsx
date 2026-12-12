@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { formatMoney, parseMoney, type MarketingData } from "@/lib/marketing"
+import { ChromeAdsGuide, useKiaraAds } from "@/components/marketing/chrome-ads-setup"
 
 type Piece = { id: string; title: string; kind: string; due_date: string | null; status: string; caption: string; idea: string; media: { url: string }[] }
 type Campaign = {
@@ -317,8 +318,9 @@ const RUN_STATUS: Record<BrowserRun["status"], string> = {
  * One at a time; the owner always clicks Publicar. */
 function ChromeAgents({ campaignId }: { campaignId: string }) {
   const [runs, setRuns] = useState<BrowserRun[]>([])
-  const [installed] = useState(() => typeof document !== "undefined" && !!document.documentElement.dataset.kiaraAds)
+  const { installed } = useKiaraAds()
   const [error, setError] = useState("")
+  const autoStarted = useRef(false)
   const load = useCallback(async () => {
     try { setRuns((await call<{ runs: BrowserRun[] }>(`/campaigns/${campaignId}/ads-browser`)).runs) } catch { /* keeps the last state */ }
   }, [campaignId])
@@ -338,8 +340,17 @@ function ChromeAgents({ campaignId }: { campaignId: string }) {
     window.addEventListener("message", listener)
     window.postMessage({ source: "kiara-app", type: "ads-browser-start", runId: run.id, startUrl: run.start_url, requestId }, window.location.origin)
   }
-  if (!runs.length) return null
   const next = runs.find((run) => run.status === "waiting" || run.status === "running")
+  useEffect(() => {
+    // Back from the install guide ("Pronto, verificar e começar"): the waiting montagem starts by itself.
+    if (autoStarted.current || !installed || !next || new URLSearchParams(window.location.search).get("comecar") !== "1") return
+    autoStarted.current = true
+    const url = new URL(window.location.href)
+    url.searchParams.delete("comecar")
+    window.history.replaceState(null, "", url.toString())
+    start(next)
+  })
+  if (!runs.length) return null
   const learned = runs.reduce((sum, run) => sum + run.learned_steps, 0)
   const total = runs.reduce((sum, run) => sum + run.learned_steps + run.ai_steps, 0)
   const agents = Object.assign({}, ...runs.map((run) => run.agents)) as BrowserRun["agents"]
@@ -361,11 +372,7 @@ function ChromeAgents({ campaignId }: { campaignId: string }) {
         <p className="text-xs text-muted-foreground">{run.tasks_done}/{run.tasks_total} campos · {RUN_STATUS[run.status]}{run.note && run.status !== "waiting" ? `. ${run.note}` : ""}</p></div>
       {installed && run.id === next?.id ? <Button size="sm" onClick={() => start(run)}>{run.status === "running" ? "Continuar" : "Montar"}</Button> : null}
     </li>)}</ul>
-    {next && !installed ? <div className="space-y-1 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-xs">
-      <p><a className="font-medium text-primary underline" href="/downloads/kiara-ads-extension.zip" download>Baixe a extensão Kiara Ads</a>,
-        extraia o ZIP, abra <b>chrome://extensions</b>, ligue o Modo do desenvolvedor e clique em Carregar sem compactação. Depois recarregue esta página.</p>
-      <p className="text-muted-foreground">Entre no Google Ads e no Facebook neste mesmo Chrome. A Kiara nunca publica nem mexe em pagamento: quem clica em Publicar é você.</p>
-    </div> : null}
+    {next && !installed ? <ChromeAdsGuide compact /> : null}
     {error ? <p className="text-xs text-destructive">{error}</p> : null}
   </section>
 }
