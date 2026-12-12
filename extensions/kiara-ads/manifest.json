@@ -1,26 +1,60 @@
 {
   "manifest_version": 3,
   "name": "Kiara Ads",
-  "description": "Os agentes da Kiara montam sua campanha no Google Ads no seu Chrome. Você confere e publica.",
-  "version": "1.0.0",
-  "permissions": ["tabs", "storage", "debugger"],
+  "description": "Os agentes da Kiara montam suas campanhas no Google Ads e no Gerenciador de Anúncios da Meta, no seu Chrome. Você confere e publica.",
+  "version": "1.1.0",
+  "permissions": [
+    "tabs",
+    "storage",
+    "debugger"
+  ],
   "host_permissions": [
     "https://ads.google.com/*",
+    "https://adsmanager.facebook.com/*",
+    "https://business.facebook.com/*",
+    "https://www.facebook.com/adsmanager/*",
+    "https://*.supabase.co/*",
     "https://kiaraleads.com.br/*",
     "https://www.kiaraleads.com.br/*",
     "https://kiaralead.vercel.app/*"
   ],
-  "background": { "service_worker": "service-worker.js" },
+  "background": {
+    "service_worker": "service-worker.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://ads.google.com/*"],
-      "js": ["ads-content.js"],
+      "matches": [
+        "https://ads.google.com/*",
+        "https://adsmanager.facebook.com/*",
+        "https://business.facebook.com/*",
+        "https://www.facebook.com/adsmanager/*"
+      ],
+      "js": [
+        "ads-content.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://kiaraleads.com.br/*", "https://www.kiaraleads.com.br/*", "https://kiaralead.vercel.app/*"],
-      "js": ["kiara-site.js"],
+      "matches": [
+        "https://kiaraleads.com.br/*",
+        "https://www.kiaraleads.com.br/*",
+        "https://kiaralead.vercel.app/*"
+      ],
+      "js": [
+        "kiara-site.js"
+      ],
       "run_at": "document_start"
     }
-  ]
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Kiara Ads",
+    "default_icon": {
+      "48": "icons/icon-48.png"
+    }
+  }
 }

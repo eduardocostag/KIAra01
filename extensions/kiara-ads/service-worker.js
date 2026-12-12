@@ -1,7 +1,9 @@
 // Kiara Ads: opens Google Ads for a run, calls Kiara's API for each agent step, and types/clicks with real input
 // (Chrome DevTools Protocol through chrome.debugger), the way a person would.
 const KIARA_ORIGINS = new Set(["https://kiaraleads.com.br", "https://www.kiaraleads.com.br", "https://kiaralead.vercel.app"])
-const START_URL = "https://ads.google.com/aw/campaigns/new"
+const START_URLS = new Set(["https://ads.google.com/aw/campaigns/new", "https://adsmanager.facebook.com/adsmanager/manage/campaigns"])
+const AD_PAGES = /^https:\/\/(ads\.google\.com|adsmanager\.facebook\.com|business\.facebook\.com|www\.facebook\.com\/adsmanager)\//
+const MEDIA = /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//
 const attached = new Set()
 
 async function runs() {
@@ -36,7 +38,9 @@ async function api(origin, path, method = "GET", body) {
       headers: { "Content-Type": "application/json" },
       body: method === "POST" ? JSON.stringify(body || {}) : undefined,
     })
-    answer = { status: response.status, data: await response.json().catch(() => ({})) }
+    // Without a session the site answers with its login page (a redirect, HTML): that counts as "not signed in".
+    const json = (response.headers.get("content-type") || "").includes("application/json")
+    answer = response.redirected || !json ? { status: 401, data: {} } : { status: response.status, data: await response.json().catch(() => ({})) }
   } catch {
     answer = { status: 0, data: {} }
   }
@@ -107,7 +111,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     switch (message?.type) {
       case "kiara-ads-start": {
         if (!KIARA_ORIGINS.has(message.origin) || !sender.tab?.url?.startsWith(message.origin)) throw new Error("Origem não autorizada.")
-        const tab = await chrome.tabs.create({ url: START_URL, active: true })
+        if (!START_URLS.has(message.startUrl)) throw new Error("Endereço de anúncios não reconhecido.")
+        const tab = await chrome.tabs.create({ url: message.startUrl, active: true })
         await saveRun(tab.id, { runId: message.runId, origin: message.origin, paused: false })
         return { ok: true }
       }
@@ -126,11 +131,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       case "kiara-ads-input": {
         if (!(await runs())[tabId]) throw new Error("Nenhuma montagem ativa nesta guia.")
-        if (!sender.tab?.url?.startsWith("https://ads.google.com/")) throw new Error("Só no Google Ads.")
+        if (!AD_PAGES.test(sender.tab?.url || "")) throw new Error("Só no Google Ads ou no Gerenciador de Anúncios.")
         if (message.kind === "click") await click(tabId, message.x, message.y)
         else if (message.kind === "type") await type(tabId, message.text)
         else if (message.kind === "press") await press(tabId, message.key)
         return { ok: true }
+      }
+      case "kiara-ads-media": {
+        // The approved campaign's art, read here (the ads page cannot read Kiara's storage) and handed over as base64.
+        if (!(await runs())[tabId] || !MEDIA.test(message.url || "")) throw new Error("Mídia não autorizada.")
+        const response = await fetch(message.url, { cache: "no-store" })
+        if (!response.ok) throw new Error("Não consegui baixar a arte da campanha.")
+        const blob = await response.blob()
+        if (blob.size > 30 * 1024 * 1024) throw new Error("A mídia passou de 30 MB.")
+        const bytes = new Uint8Array(await blob.arrayBuffer())
+        let binary = ""
+        for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+        return { data: btoa(binary), type: blob.type || "image/jpeg", name: message.url.split("/").pop().split("?")[0] || "arte.jpg" }
       }
       case "kiara-ads-end": {
         await detach(tabId)

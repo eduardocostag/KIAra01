@@ -9,7 +9,7 @@
     if (typeof request.runId !== "string" || !/^[0-9a-f-]{36}$/i.test(request.runId)) return
     const reply = error => window.postMessage({ source: "kiara-ads-extension", type: "ads-browser-started",
       requestId: request.requestId, error }, origin)
-    chrome.runtime.sendMessage({ type: "kiara-ads-start", runId: request.runId, origin })
+    chrome.runtime.sendMessage({ type: "kiara-ads-start", runId: request.runId, startUrl: request.startUrl, origin })
       .then(response => reply(response?.error || null))
       .catch(() => reply("A extensão Kiara Ads não respondeu. Confira se ela está ativa no Chrome."))
   })

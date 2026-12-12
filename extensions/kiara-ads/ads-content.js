@@ -1,4 +1,4 @@
-// Kiara Ads on ads.google.com: one pointer per agent, a small panel, and the step loop.
+// Kiara Ads on Google Ads and the Meta Ads Manager: one pointer per agent, a small panel, and the step loop.
 // The page is described as numbered elements; Kiara's API answers with one action for one agent.
 (() => {
   if (window.top !== window || window.__kiaraAds) return
@@ -126,9 +126,12 @@
   function snapshot() {
     const elements = []
     let index = 0
+    // Numbers from the last look are dropped first: a field of the previous wizard step must never answer for a new one.
+    for (const old of document.querySelectorAll("[data-kiara-i]")) delete old.dataset.kiaraI
     for (const element of document.querySelectorAll(INTERACTIVE)) {
       if (elements.length >= 160) break
-      if (!visible(element)) continue
+      const file = element.tagName === "INPUT" && element.type === "file"
+      if (!file && !visible(element)) continue
       if (element.parentElement?.closest("[role=option], [role=radio], [role=checkbox], button") && !["INPUT", "TEXTAREA"].includes(element.tagName)) continue
       element.dataset.kiaraI = String(index)
       const value = "value" in element && typeof element.value === "string" ? element.value : (element.isContentEditable ? element.innerText : "")
@@ -136,7 +139,9 @@
         (element.type === "checkbox" || element.type === "radio" ? String(element.checked) : null)
       elements.push({
         i: index, tag: element.tagName.toLowerCase().slice(0, 20), role: (element.getAttribute("role") || "").slice(0, 30),
-        type: (element.getAttribute("type") || "").slice(0, 20), label: labelOf(element), value: value.slice(0, 300),
+        type: (element.getAttribute("type") || "").slice(0, 20),
+        label: file ? `enviar arquivo (${element.getAttribute("accept") || "qualquer"})`.slice(0, 150) : labelOf(element),
+        value: file ? "" : value.slice(0, 300),
         ...(checked === null ? {} : { checked: checked === "true" }),
         disabled: element.disabled === true || element.getAttribute("aria-disabled") === "true",
       })
@@ -163,7 +168,8 @@
     if (!element) return { ...result, error: "elemento sumiu" }
     result.role = element.getAttribute("role") || ""
     result.tag = element.tagName.toLowerCase()
-    result.label = labelOf(element)
+    result.label = element.type === "file" ? `enviar arquivo (${element.getAttribute("accept") || "qualquer"})` : labelOf(element)
+    if (action.action === "upload") return upload(action, element, result)
     element.scrollIntoView({ block: "center", behavior: "smooth" })
     await sleep(450)
     const point = center(element)
@@ -202,6 +208,28 @@
     return result
   }
 
+  async function upload(action, input, result) {
+    // The hidden file input gets the campaign's art the way a drop would; the Criativo pointer goes to the media area.
+    const target = input.closest("[role=dialog], form, section") || input.parentElement || document.body
+    const point = center(target.getBoundingClientRect().width ? target : document.body)
+    await moveTo(action.agent, point.x, Math.max(80, Math.min(point.y, innerHeight - 80)))
+    try {
+      if (input.tagName !== "INPUT" || input.type !== "file") throw new Error("não é um campo de arquivo")
+      const media = await send({ type: "kiara-ads-media", url: action.text })
+      const bytes = Uint8Array.from(atob(media.data), char => char.charCodeAt(0))
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([bytes], media.name, { type: media.type }))
+      input.files = transfer.files
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+      await sleep(2500)
+      result.ok = true
+    } catch (error) {
+      result.error = String(error?.message || error).slice(0, 200)
+    }
+    return result
+  }
+
   async function handover(text) {
     running = false
     say(text, "Agora é com você")
@@ -234,12 +262,17 @@
         return
       }
       result = null
+      if (!action || typeof action.action !== "string") {
+        say("A Kiara respondeu de um jeito inesperado. Recarregue a página para tentar de novo.", "A Kiara parou por um instante")
+        running = false
+        return
+      }
       if (action.run) counts(action.run)
       if (action.agent && agents[action.agent] && action.say) say(`${agents[action.agent].name}: ${action.say.replace(/^[^:]+:\s*/, "")}`)
       if (action.action === "stop") { await handover("A montagem já terminou."); return }
       if (action.action === "review") { await handover(action.say || "Confira o resumo e clique em Publicar."); return }
       if (action.action === "goto") {
-        if (/^https:\/\/ads\.google\.com\//.test(action.url)) location.href = action.url
+        if (/^https:\/\/(ads\.google\.com|adsmanager\.facebook\.com)\//.test(action.url)) location.href = action.url
         running = false
         return
       }

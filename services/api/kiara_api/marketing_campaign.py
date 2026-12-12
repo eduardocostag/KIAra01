@@ -158,7 +158,7 @@ class CampaignService:
         """What the company can advertise on right now, and the settings of Anúncios (address, site, radius, monthly budget)."""
         from .marketing_meta_ads import site_link
 
-        found = {"meta": False, "google": False, "google_mode": "", "settings": {}, "site": ""}
+        found = {"meta": False, "meta_mode": "", "google": False, "google_mode": "", "settings": {}, "site": ""}
         if self._meta_ads is None:
             return found
         try:
@@ -171,6 +171,10 @@ class CampaignService:
         found["meta"] = bool(client["meta_ad_account_id"] and client["fb_page_id"] and client["ig_user_id"]
                              and settings.get("latitude") is not None and "instagram" in publish_targets
                              and await self._meta_ads._meta(organization_id) is not None)
+        found["meta_mode"] = "api" if found["meta"] else ""
+        if not found["meta"] and self._ads_browser is not None and str(settings.get("address") or "").strip():
+            # Without the Meta API, the agents fill each ad in the Meta Ads Manager in the owner's Chrome.
+            found["meta"], found["meta_mode"] = True, "browser"
         if self._google is not None and found["site"]:
             found["google"] = await self._google.ready(organization_id, client_id)
             found["google_mode"] = "api" if found["google"] else ""
@@ -360,6 +364,7 @@ class CampaignService:
                 channels = await self._channels(organization_id, row["client_id"], targets)
                 plan["site"] = channels["site"]
                 plan["google_mode"] = channels["google_mode"]
+                plan["meta_mode"] = channels["meta_mode"]
                 media = traffic.media_plan(int(plan["ads_budget_cents"]), plan["pieces"], plan["days"], (plan.get("ads") or {}).get("picks") or [],
                                            meta_ready=channels["meta"], google_ready=channels["google"])
                 plan["media"] = media
@@ -522,14 +527,16 @@ class CampaignService:
         """Approved: the Google campaign is created now; each Instagram/Facebook ad waits for its post and then goes live alone."""
         from .marketing_meta_ads import add_event, queue_meta_ads
 
-        media, result = plan["media"], {"meta": 0, "google": None}
+        media, result = plan["media"], {"meta": 0, "meta_browser": 0, "google": None}
         org = _uuid("organization", organization_id)
         client = await self._meta_ads._client(organization_id, client_id)
         settings = client["settings"]
         start = date.fromisoformat(plan["start"])
         name = f"Kiara · {plan.get('name') or 'Campanha'}"[:200]
         reasons = (plan.get("ads") or {}).get("reasons") or {}
-        if media.get("meta"):
+        if media.get("meta") and plan.get("meta_mode") == "browser" and self._ads_browser is not None:
+            result["meta_browser"] = await self._meta_in_chrome(organization_id, client_id, campaign_id, plan, settings, name, start)
+        elif media.get("meta"):
             async with self._postgres._transaction(organization_id) as connection:
                 first_due = None
                 for item in media["meta"]["ads"]:
@@ -589,6 +596,42 @@ class CampaignService:
                                     f"{last.strftime('%d/%m')}, {len(plan['google']['keywords'])} palavras-chave. Aprovado na campanha.",
                                     by_kiara=False)
         return result
+
+    async def _meta_in_chrome(self, organization_id: str, client_id: UUID, campaign_id: UUID, plan: dict[str, Any],
+                              settings: dict[str, Any], name: str, start: date) -> int:
+        """Each Meta ad of the campaign becomes a run of the agents in the owner's Chrome (Meta Ads Manager)."""
+        from .marketing_meta_ads import add_event
+
+        org = _uuid("organization", organization_id)
+        made = 0
+        async with self._postgres._transaction(organization_id) as connection:
+            for item in plan["media"]["meta"]["ads"]:
+                piece = plan["pieces"][item["n"]]
+                if not piece.get("id"):
+                    continue
+                row = await (await connection.execute(
+                    "SELECT caption, media FROM marketing_deliverables WHERE organization_id=%s AND id=%s",
+                    (org, UUID(piece["id"])))).fetchone()
+                media_url = next((str(entry.get("url")) for entry in (row or {}).get("media") or [] if isinstance(entry, dict)
+                                  and str(entry.get("url") or "").startswith("https://")), "")
+                if not row or not media_url:
+                    continue
+                first = start + timedelta(days=int(piece["day"]) - 1)
+                last = first + timedelta(days=int(item["days"]) - 1)
+                brief = {"name": f"{name} · {piece['title']}"[:200], "title": piece["title"][:40], "caption": (row["caption"] or "")[:2000],
+                         "media_url": media_url, "daily_cents": int(item["daily_cents"]), "start": first.strftime("%d/%m/%Y"),
+                         "end": last.strftime("%d/%m/%Y"), "location": str(settings.get("address") or ""),
+                         "radius_km": float(settings.get("radius_km") or 5), "goal": settings.get("goal") or "whatsapp",
+                         "final_url": plan.get("site", "")}
+                await self._ads_browser.create_meta_run(
+                    connection, org, client_id, campaign_id, deliverable_id=UUID(piece["id"]), brief=brief, days=int(item["days"]),
+                    ends_at=datetime.combine(last, time(23, 59), tzinfo=BRASILIA))
+                made += 1
+            if made:
+                await add_event(connection, org, client_id, None, "created",
+                                f"{made} {'anúncio' if made == 1 else 'anúncios'} da Meta prontos para montar no seu Chrome",
+                                "Os agentes da Kiara preenchem no Gerenciador de Anúncios e você só confere e publica.", by_kiara=False)
+        return made
 
 
 def create_campaign_router(service: CampaignService | None) -> APIRouter:
