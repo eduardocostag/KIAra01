@@ -4,7 +4,7 @@ import { Contact, LegalPage } from "@/components/marketing/legal-page"
 export const metadata: Metadata = { title: "Política de Privacidade", description: "Como a Kiara trata os dados das empresas que usam a plataforma e dos seus contatos." }
 
 export default function PrivacyPage() {
-  return <LegalPage title="Política de Privacidade" updated="7 de dezembro de 2026">
+  return <LegalPage title="Política de Privacidade" updated="12 de dezembro de 2026">
     <p>Esta política explica quais dados a Kiara (kiaraleads.com.br) trata, para quê, com quem compartilha e como você exerce os seus direitos, de acordo com a Lei Geral de Proteção de Dados (Lei 13.709/2018, LGPD).</p>
 
     <h2>1. Quem somos e o papel de cada um</h2>
@@ -40,7 +40,17 @@ export default function PrivacyPage() {
       <li>Você pode desconectar a qualquer momento em Marketing → Integrações; as chaves de acesso são apagadas na hora. Também é possível remover o acesso pelas configurações da própria rede social.</li>
     </ul>
 
-    <h2>5. Com quem compartilhamos</h2>
+    <h2>5. Extensão Kiara Ads (Google Chrome)</h2>
+    <ul>
+      <li>A extensão Kiara Ads é opcional. Ela preenche, no navegador do próprio assinante, as campanhas de anúncios que ele aprovou na Kiara, no Google Ads e no Gerenciador de Anúncios da Meta.</li>
+      <li>Ela funciona só nas páginas de anúncios (ads.google.com, adsmanager.facebook.com e business.facebook.com) e na própria Kiara. Não lê outras abas, histórico, senhas nem mensagens.</li>
+      <li>Para saber onde preencher, ela envia à Kiara apenas os rótulos e valores dos campos do formulário de anúncios aberto. O que é digitado vem da campanha aprovada. A extensão usa a sessão que o assinante já tem no navegador e a Kiara não recebe nem guarda login, senha ou cookies do Google ou do Facebook.</li>
+      <li>Ela nunca clica em Publicar nem abre telas de pagamento ou faturamento: quem publica é o assinante.</li>
+      <li>Para aprender a preencher sozinha, a Kiara guarda só o nome que o Google ou a Meta dão a cada campo (por exemplo, “Orçamento diário”), sem nenhum dado do assinante ou dos seus clientes.</li>
+      <li>Você pode pausar ou parar a qualquer momento pelo painel da extensão, e removê-la em chrome://extensions.</li>
+    </ul>
+
+    <h2>6. Com quem compartilhamos</h2>
     <p>Não vendemos dados. Compartilhamos apenas com fornecedores necessários para o serviço funcionar, sob contrato e com o mínimo necessário:</p>
     <ul>
       <li>hospedagem e banco de dados em nuvem;</li>
@@ -50,19 +60,19 @@ export default function PrivacyPage() {
     </ul>
     <p>Alguns desses fornecedores podem estar fora do Brasil; nesses casos seguimos as garantias de transferência internacional previstas na LGPD.</p>
 
-    <h2>6. Segurança e retenção</h2>
+    <h2>7. Segurança e retenção</h2>
     <p>Usamos conexão criptografada, chaves de acesso guardadas com criptografia, separação dos dados de cada empresa e acesso interno restrito. Guardamos os dados enquanto a conta estiver ativa; após o cancelamento, os dados do assinante são apagados ou anonimizados em até 90 dias, exceto o que a lei mandar manter.</p>
 
-    <h2>7. Seus direitos</h2>
+    <h2>8. Seus direitos</h2>
     <p>Você pode pedir confirmação do tratamento, acesso, correção, anonimização, portabilidade, eliminação, informação sobre compartilhamento e revogação do consentimento (art. 18 da LGPD). Se você é contato de um assinante, também pode falar diretamente com a empresa que tem os seus dados. Para exercer os seus direitos, use <Contact />.</p>
 
-    <h2>8. Cookies</h2>
+    <h2>9. Cookies</h2>
     <p>Usamos apenas cookies necessários para manter você conectado e a plataforma funcionando. Não usamos cookies de publicidade.</p>
 
-    <h2>9. Crianças</h2>
+    <h2>10. Crianças</h2>
     <p>A Kiara é um serviço para empresas e não se destina a menores de 18 anos.</p>
 
-    <h2>10. Mudanças</h2>
+    <h2>11. Mudanças</h2>
     <p>Podemos atualizar esta política. Mudanças importantes serão avisadas dentro da plataforma. Dúvidas: <Contact />.</p>
   </LegalPage>
 }
