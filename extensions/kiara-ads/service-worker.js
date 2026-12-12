@@ -83,9 +83,48 @@ async function press(tabId, name) {
   await cdp(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...key, text: undefined })
 }
 
+async function openBeside(kiaraTab, url) {
+  // Kiara on the left, the ads manager on the right: the owner watches each specialist's pointer working in real time.
+  const saved = (await chrome.storage.session.get("adsWindow")).adsWindow
+  if (saved) {
+    try {
+      await chrome.windows.update(saved, { focused: true })
+      return await chrome.tabs.create({ windowId: saved, url, active: true })
+    } catch { /* the owner closed it: open a new one */ }
+  }
+  const kiara = await chrome.windows.get(kiaraTab.windowId)
+  const left = kiara.left ?? 0, top = kiara.top ?? 0
+  const width = kiara.width ?? 1366, height = kiara.height ?? 800
+  const kiaraWidth = Math.max(420, Math.round(width * 0.36))
+  let window
+  try {
+    if (kiara.state !== "normal") await chrome.windows.update(kiara.id, { state: "normal" })
+    await chrome.windows.update(kiara.id, { left, top, width: kiaraWidth, height })
+    window = await chrome.windows.create({ url, left: left + kiaraWidth, top, width: width - kiaraWidth, height, focused: true, type: "normal" })
+  } catch {
+    // Odd screens (or a window off-screen) refuse the split: a new window anyway, the owner places it.
+    try { window = await chrome.windows.create({ url, focused: true, type: "normal" }) } catch { window = null }
+  }
+  if (!window) return chrome.tabs.create({ url, active: true })
+  await chrome.storage.session.set({ adsWindow: window.id })
+  return window.tabs[0]
+}
+
+chrome.windows.onRemoved.addListener(async windowId => {
+  if ((await chrome.storage.session.get("adsWindow")).adsWindow === windowId) await chrome.storage.session.remove("adsWindow")
+})
+
 async function type(tabId, text) {
-  // Word by word so the owner sees it being written, still fast enough for long keyword lists.
-  const parts = String(text).match(/\S+\s*|\s+/g) || []
+  // Short fields letter by letter, like a person typing; long texts (keywords, captions) word by word.
+  const value = String(text)
+  if (value.length <= 120 && !value.includes("\n")) {
+    for (const char of value) {
+      await cdp(tabId, "Input.insertText", { text: char })
+      await new Promise(resolve => setTimeout(resolve, 28 + Math.random() * 40))
+    }
+    return
+  }
+  const parts = value.match(/\S+\s*|\s+/g) || []
   for (const part of parts) {
     const lines = part.split("\n")
     for (let index = 0; index < lines.length; index += 1) {
@@ -112,7 +151,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "kiara-ads-start": {
         if (!KIARA_ORIGINS.has(message.origin) || !sender.tab?.url?.startsWith(message.origin)) throw new Error("Origem não autorizada.")
         if (!START_URLS.has(message.startUrl)) throw new Error("Endereço de anúncios não reconhecido.")
-        const tab = await chrome.tabs.create({ url: message.startUrl, active: true })
+        const tab = await openBeside(sender.tab, message.startUrl)
         await saveRun(tab.id, { runId: message.runId, origin: message.origin, paused: false })
         return { ok: true }
       }

@@ -306,7 +306,7 @@ function TrafficPlan({ traffic, pieces }: { traffic: Traffic; pieces: Piece[] })
 type BrowserRun = {
   id: string; status: "waiting" | "running" | "review" | "done" | "cancelled" | "failed"; note: string; tasks_done: number; tasks_total: number
   learned_steps: number; ai_steps: number; agents: Record<string, { name: string; color: string }>; platform: "google" | "meta"
-  label: string; start_url: string; name: string
+  label: string; start_url: string; name: string; now: { agent: string; task: string; ok: boolean } | null
 }
 const RUN_STATUS: Record<BrowserRun["status"], string> = {
   waiting: "esperando você", running: "os agentes estão preenchendo", review: "preenchido: confira e clique em Publicar",
@@ -324,7 +324,7 @@ function ChromeAgents({ campaignId }: { campaignId: string }) {
   }, [campaignId])
   useEffect(() => {
     const first = setTimeout(() => void load(), 0)
-    const timer = setInterval(() => void load(), 5000)
+    const timer = setInterval(() => void load(), 2000)
     return () => { clearTimeout(first); clearInterval(timer) }
   }, [load])
   function start(run: BrowserRun) {
@@ -343,13 +343,18 @@ function ChromeAgents({ campaignId }: { campaignId: string }) {
   const learned = runs.reduce((sum, run) => sum + run.learned_steps, 0)
   const total = runs.reduce((sum, run) => sum + run.learned_steps + run.ai_steps, 0)
   const agents = Object.assign({}, ...runs.map((run) => run.agents)) as BrowserRun["agents"]
+  const live = runs.find((run) => run.status === "running")
+  const busy = live?.now?.agent ? live.now.agent : ""
   return <section className="space-y-3 rounded-2xl border bg-card/60 p-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="size-4" />Anúncios pelo seu Chrome</h2>
       {total ? <span className="text-xs text-muted-foreground">{Math.round(100 * learned / total)}% a Kiara fez sozinha</span> : null}
     </div>
     <div className="flex flex-wrap gap-1.5">{Object.entries(agents).map(([key, agent]) =>
-      <span key={key} className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: agent.color }}>{agent.name}</span>)}</div>
+      <span key={key} className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold text-white transition", busy && busy !== key && "opacity-40",
+        busy === key && "scale-110 ring-2 ring-white/70")} style={{ background: agent.color }}>{agent.name}</span>)}</div>
+    {live ? <p className="flex items-center gap-2 text-xs"><KiaraOrb size="sm" active mood="acting" />
+      Ao vivo na janela ao lado: {busy && agents[busy] ? `${agents[busy].name} está trabalhando` : "a equipe está começando"}</p> : null}
     <ul className="divide-y">{runs.map((run) => <li key={run.id} className="flex items-center gap-3 py-2">
       {run.platform === "google" ? <Search className="size-4 shrink-0" /> : <Camera className="size-4 shrink-0" />}
       <div className="min-w-0 flex-1"><p className="truncate font-medium">{run.platform === "google" ? "Google" : "Meta"} · {run.name}</p>

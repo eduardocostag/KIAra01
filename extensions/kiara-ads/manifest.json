@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Kiara Ads",
   "description": "Os agentes da Kiara montam suas campanhas no Google Ads e no Gerenciador de Anúncios da Meta, no seu Chrome. Você confere e publica.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "permissions": [
     "tabs",
     "storage",

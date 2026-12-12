@@ -383,7 +383,9 @@ class AdsBrowserService:
                    ORDER BY (platform='google') DESC, created_at LIMIT 20""", (org, campaign_id))).fetchall()
         runs = [self.view_row(dict(row)) for row in rows]
         for run in runs:
-            run.pop("log", None)
+            last = (run.pop("log", None) or [{}])[-1]
+            # What the team is doing right now, for the Kiara screen next to the ads window.
+            run["now"] = {"agent": last.get("agent", ""), "task": last.get("task", ""), "ok": bool(last.get("ok"))} if last else None
         return runs
 
     async def finish(self, organization_id: str, run_id: UUID, body: FinishInput) -> dict[str, Any]:

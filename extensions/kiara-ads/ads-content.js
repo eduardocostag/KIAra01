@@ -94,6 +94,24 @@
     await sleep(750)
   }
 
+  function ripple(key, x, y) {
+    // A ring where the specialist clicked, in its color, so the owner sees each click happen.
+    const color = (agents[key] || {}).color || "#a855f7"
+    const ring = document.createElement("div")
+    ring.style.cssText = `position:absolute;left:${x - 14}px;top:${y - 14}px;width:28px;height:28px;border-radius:50%;` +
+      `border:3px solid ${color};opacity:.9;transform:scale(.4);transition:transform .45s ease-out,opacity .45s ease-out`
+    layer.appendChild(ring)
+    requestAnimationFrame(() => { ring.style.transform = "scale(1.6)"; ring.style.opacity = "0" })
+    setTimeout(() => ring.remove(), 500)
+  }
+
+  function typing(key, on) {
+    const pill = pointers[key]?.querySelector("span")
+    if (!pill) return
+    const name = (agents[key] || {}).name || key
+    pill.textContent = on ? `${name} digitando…` : name
+  }
+
   function team() {
     for (const key of Object.keys(agents)) pointer(key)
   }
@@ -176,6 +194,7 @@
     await moveTo(action.agent, point.x, point.y)
     try {
       if (action.action === "click") {
+        ripple(action.agent, point.x, point.y)
         await send({ type: "kiara-ads-input", kind: "click", x: point.x, y: point.y })
         result.ok = true
       } else if (action.action === "press") {
@@ -190,12 +209,14 @@
           result.ok = true
         } else result.error = "opção não encontrada"
       } else {
+        ripple(action.agent, point.x, point.y)
         await send({ type: "kiara-ads-input", kind: "click", x: point.x, y: point.y })
         await sleep(150)
         const field = document.activeElement && document.activeElement !== document.body ? document.activeElement : element
         if (typeof field.select === "function") field.select()
         else if (field.isContentEditable) document.getSelection()?.selectAllChildren(field)
-        await send({ type: "kiara-ads-input", kind: "type", text: action.text })
+        typing(action.agent, true)
+        try { await send({ type: "kiara-ads-input", kind: "type", text: action.text }) } finally { typing(action.agent, false) }
         await sleep(250)
         const now = ("value" in field ? field.value : field.innerText) || ""
         const first = String(action.text).split("\n")[0].slice(0, 12)
