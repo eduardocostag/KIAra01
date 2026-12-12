@@ -24,7 +24,7 @@ type Traffic = {
   meta: { total_cents: number; ads: { n: number; title: string; kind: string; day: number; days: number; daily_cents: number; why: string }[] } | null
   google: { daily_cents: number; days: number; total_cents: number; keywords?: string[]; negatives?: string[]; headlines?: string[]
     descriptions?: string[]; final_url: string } | null
-  launch: { meta: number; google: { error: string } | null } | null
+  launch: { meta: number; google: { error: string; browser_run?: string } | null } | null
 }
 type Summary = { id: string; brief: string; status: string; name: string; created_at: string }
 
@@ -219,6 +219,7 @@ export function CampaignWorkspace() {
         {launchText(campaign.traffic)}{" "}
         <Link className="underline" href="/app/marketing">Ver em Posts</Link>
         {campaign.traffic?.launch ? <> · <Link className="underline" href="/app/marketing/anuncios">Ver em Anúncios</Link></> : null}</p> : null}
+      {campaign.status === "approved" && campaign.traffic?.launch?.google?.browser_run ? <ChromeAgents campaignId={campaign.id} /> : null}
     </>}
   </div>
 }
@@ -253,7 +254,8 @@ function launchText(traffic: Traffic | null): string {
   if (!launch) return ""
   const parts = []
   if (launch.meta) parts.push(`${launch.meta === 1 ? "O anúncio" : `Os ${launch.meta} anúncios`} do Instagram e Facebook ${launch.meta === 1 ? "sobe" : "sobem"} quando o post sair.`)
-  if (launch.google) parts.push(launch.google.error ? `O Google não aceitou a campanha: ${launch.google.error}` : "A campanha no Google foi criada.")
+  if (launch.google) parts.push(launch.google.error ? `O Google não aceitou a campanha: ${launch.google.error}`
+    : launch.google.browser_run ? "O Google fica pronto quando os agentes montarem no seu Chrome." : "A campanha no Google foi criada.")
   return parts.join(" ")
 }
 
@@ -296,5 +298,58 @@ function TrafficPlan({ traffic, pieces }: { traffic: Traffic; pieces: Piece[] })
       </div> : null}
     </div>
     {traffic.rule ? <p className="text-xs text-muted-foreground">Depois de no ar, o piloto de Anúncios acompanha os números. {traffic.rule}</p> : null}
+  </section>
+}
+
+type BrowserRun = {
+  id: string; status: "waiting" | "running" | "review" | "done" | "cancelled" | "failed"; note: string; tasks_done: number; tasks_total: number
+  learned_steps: number; ai_steps: number; agents: Record<string, { name: string; color: string }>
+}
+const RUN_STATUS: Record<BrowserRun["status"], string> = {
+  waiting: "Esperando você abrir o Google Ads", running: "Os agentes estão preenchendo no seu Chrome", review: "Preenchido: confira e clique em Publicar",
+  done: "Publicada", cancelled: "Parada antes de publicar", failed: "Parou no meio",
+}
+
+/** Google without the API: Kiara's agents fill the campaign in the owner's Chrome (extension Kiara Ads); the owner publishes. */
+function ChromeAgents({ campaignId }: { campaignId: string }) {
+  const [run, setRun] = useState<BrowserRun | null>(null)
+  const [installed] = useState(() => typeof document !== "undefined" && !!document.documentElement.dataset.kiaraAds)
+  const [error, setError] = useState("")
+  const load = useCallback(async () => {
+    try { setRun((await call<{ run: BrowserRun | null }>(`/campaigns/${campaignId}/ads-browser`)).run) } catch { /* keeps the last state */ }
+  }, [campaignId])
+  useEffect(() => {
+    const first = setTimeout(() => void load(), 0)
+    const timer = setInterval(() => void load(), 5000)
+    return () => { clearTimeout(first); clearInterval(timer) }
+  }, [load])
+  function start() {
+    if (!run) return
+    setError("")
+    const requestId = crypto.randomUUID()
+    const listener = (event: MessageEvent) => {
+      if (event.source !== window || event.data?.source !== "kiara-ads-extension" || event.data.requestId !== requestId) return
+      window.removeEventListener("message", listener)
+      if (event.data.error) setError(event.data.error)
+    }
+    window.addEventListener("message", listener)
+    window.postMessage({ source: "kiara-app", type: "ads-browser-start", runId: run.id, requestId }, window.location.origin)
+  }
+  if (!run) return null
+  const total = run.learned_steps + run.ai_steps
+  const open = run.status === "waiting" || run.status === "running"
+  return <section className="space-y-3 rounded-2xl border bg-card/60 p-4 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex items-center gap-2 font-semibold"><Search className="size-4" />Google pelo seu Chrome</h2>
+      <span className="text-xs text-muted-foreground">{run.tasks_done}/{run.tasks_total} campos{total ? ` · ${Math.round(100 * run.learned_steps / total)}% a Kiara fez sozinha` : ""}</span>
+    </div>
+    <div className="flex flex-wrap gap-1.5">{Object.entries(run.agents).map(([key, agent]) =>
+      <span key={key} className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: agent.color }}>{agent.name}</span>)}</div>
+    <p>{RUN_STATUS[run.status]}{run.note ? `. ${run.note}` : ""}</p>
+    {open ? installed
+      ? <Button onClick={start}><Sparkles />Montar no Google Ads</Button>
+      : <p className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-xs">Instale a extensão <b>Kiara Ads</b> no Chrome e recarregue esta página.
+        Entre no Google Ads neste mesmo Chrome. A Kiara nunca publica nem mexe em pagamento: quem clica em Publicar é você.</p> : null}
+    {error ? <p className="text-xs text-destructive">{error}</p> : null}
   </section>
 }

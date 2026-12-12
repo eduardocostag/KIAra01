@@ -72,6 +72,7 @@ from .whatsapp_health import WhatsAppHealthService
 from .marketing_ads import AdsService, create_ads_router
 from .marketing_ai import MarketingBrain, create_marketing_ai_router
 from .marketing_autopilot import AutopilotService, create_autopilot_router
+from .ads_browser import AdsBrowserService, create_ads_browser_router
 from .marketing_campaign import CampaignService, create_campaign_router
 from .team import TeamService, create_team_router
 from .usage import UsageService, create_usage_router
@@ -562,7 +563,10 @@ def create_app(
                                              ads_results=ads_service.month_results, learned=insights_service.learned,
                                              social_results=social_results)
         app.include_router(create_autopilot_router(autopilot_service, usage=usage_service))
-        app.include_router(create_campaign_router(CampaignService(autopilot_service, meta_ads=meta_ads_service, google=ads_service)))
+        ads_browser_service = AdsBrowserService(autopilot_service._postgres)
+        app.include_router(create_campaign_router(CampaignService(autopilot_service, meta_ads=meta_ads_service, google=ads_service,
+                                                                  ads_browser=ads_browser_service)))
+        app.include_router(create_ads_browser_router(ads_browser_service))
         minute_ticks["marketing"] = publishing_service.tick
         minute_ticks["marketing_autopilot"] = autopilot_service.tick
         minute_ticks["marketing_ads"] = ads_service.tick

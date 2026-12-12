@@ -148,16 +148,17 @@ def shape_strategy(data: dict[str, Any] | None, days: int, pieces: int) -> dict[
 # ---------------------------------------------------------------- the service
 
 class CampaignService:
-    def __init__(self, autopilot: AutopilotService, *, meta_ads=None, google=None) -> None:
+    def __init__(self, autopilot: AutopilotService, *, meta_ads=None, google=None, ads_browser=None) -> None:
         self._autopilot = autopilot
         self._postgres = autopilot._postgres
         self._meta_ads, self._google = meta_ads, google  # MetaAdsService, AdsService (None: no paid traffic)
+        self._ads_browser = ads_browser  # AdsBrowserService: Google filled in the owner's Chrome, no Google Ads API
 
     async def _channels(self, organization_id: str, client_id: UUID, publish_targets: list[str]) -> dict[str, Any]:
         """What the company can advertise on right now, and the settings of Anúncios (address, site, radius, monthly budget)."""
         from .marketing_meta_ads import site_link
 
-        found = {"meta": False, "google": False, "settings": {}, "site": ""}
+        found = {"meta": False, "google": False, "google_mode": "", "settings": {}, "site": ""}
         if self._meta_ads is None:
             return found
         try:
@@ -172,6 +173,10 @@ class CampaignService:
                              and await self._meta_ads._meta(organization_id) is not None)
         if self._google is not None and found["site"]:
             found["google"] = await self._google.ready(organization_id, client_id)
+            found["google_mode"] = "api" if found["google"] else ""
+        if not found["google"] and self._ads_browser is not None and found["site"]:
+            # Without the Google Ads API, Kiara's agents fill the campaign in the owner's Chrome (extension Kiara Ads).
+            found["google"], found["google_mode"] = True, "browser"
         return found
 
     async def _rules(self, organization_id: str) -> str:
@@ -354,6 +359,7 @@ class CampaignService:
                 targets = list((client.get("autopilot") or {}).get("publish_targets") or [])
                 channels = await self._channels(organization_id, row["client_id"], targets)
                 plan["site"] = channels["site"]
+                plan["google_mode"] = channels["google_mode"]
                 media = traffic.media_plan(int(plan["ads_budget_cents"]), plan["pieces"], plan["days"], (plan.get("ads") or {}).get("picks") or [],
                                            meta_ready=channels["meta"], google_ready=channels["google"])
                 plan["media"] = media
@@ -551,7 +557,21 @@ class CampaignService:
                     first_due = due if first_due is None or due < first_due else first_due
                 if first_due is not None:
                     await queue_meta_ads(connection, org, client_id, max(now, first_due) + timedelta(minutes=15))
-        if media.get("google") and plan.get("google") and self._google is not None:
+        if media.get("google") and plan.get("google") and plan.get("google_mode") == "browser" and self._ads_browser is not None:
+            today = now.astimezone(BRASILIA).date()
+            first = max(start, today)
+            last = first + timedelta(days=int(media["google"]["days"]) - 1)
+            daily = int(media["google"]["daily_cents"])
+            location = str(settings.get("address") or "")
+            async with self._postgres._transaction(organization_id) as connection:
+                run_id = await self._ads_browser.create_for_campaign(
+                    connection, org, client_id, campaign_id, google=plan["google"], name=name, daily_cents=daily, start=first,
+                    end=last, final_url=plan.get("site", ""), location=location)
+                await add_event(connection, org, client_id, None, "created", f"Campanha no Google pronta para montar: “{name[:150]}”",
+                                f"{traffic.money(daily)}/dia de {first.strftime('%d/%m')} a {last.strftime('%d/%m')}. Os agentes da Kiara "
+                                "preenchem no seu Chrome e você só confere e publica.", by_kiara=False)
+            result["google"] = {"error": "", "browser_run": str(run_id)}
+        elif media.get("google") and plan.get("google") and self._google is not None:
             today = now.astimezone(BRASILIA).date()
             first = max(start, today)
             last = first + timedelta(days=int(media["google"]["days"]) - 1)

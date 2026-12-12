@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Kiara Ads",
+  "description": "Os agentes da Kiara montam sua campanha no Google Ads no seu Chrome. Você confere e publica.",
+  "version": "1.0.0",
+  "permissions": ["tabs", "storage", "debugger"],
+  "host_permissions": [
+    "https://ads.google.com/*",
+    "https://kiaraleads.com.br/*",
+    "https://www.kiaraleads.com.br/*",
+    "https://kiaralead.vercel.app/*"
+  ],
+  "background": { "service_worker": "service-worker.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://ads.google.com/*"],
+      "js": ["ads-content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://kiaraleads.com.br/*", "https://www.kiaraleads.com.br/*", "https://kiaralead.vercel.app/*"],
+      "js": ["kiara-site.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
