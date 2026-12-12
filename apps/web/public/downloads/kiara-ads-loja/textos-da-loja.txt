@@ -1,0 +1,42 @@
+KIARA ADS - TEXTOS PARA A CHROME WEB STORE
+
+=== DESCRIÇÃO ===
+Assinantes da Kiara aprovam uma campanha uma vez só. Depois, a equipe de especialistas da Kiara (Estratégia, Orçamento, Público, Criativo, Texto, Título, CTA, Link e Revisão) preenche a campanha no seu próprio Chrome, no Google Ads e no Gerenciador de Anúncios da Meta, com um cursor para cada especialista e tudo à vista.
+
+- Usa a sua sessão: a Kiara não pede nem guarda senha do Google ou do Facebook.
+- Nunca publica e nunca abre pagamento ou faturamento: ela para na revisão e quem clica em Publicar é você.
+- Botões Pausar e Parar o tempo todo.
+
+=== FINALIDADE ÚNICA ===
+Preencher, no navegador do usuário, campanhas de anúncios que ele aprovou na Kiara, no Google Ads e no Gerenciador de Anúncios da Meta.
+
+=== JUSTIFICATIVA: debugger ===
+Necessária para clique e digitação reais nos formulários do Google Ads e do Gerenciador de Anúncios da Meta, que ignoram eventos simulados. Usada somente nas guias abertas pela própria montagem da campanha.
+
+=== JUSTIFICATIVA: tabs ===
+Abrir o Google Ads ou o Gerenciador de Anúncios numa janela ao lado da Kiara quando o usuário inicia a montagem.
+
+=== JUSTIFICATIVA: storage ===
+Lembrar, apenas durante a sessão do navegador, qual montagem pertence a qual guia.
+
+=== JUSTIFICATIVA: permissões de host ===
+ads.google.com, adsmanager.facebook.com e business.facebook.com: onde os especialistas preenchem a campanha. kiaraleads.com.br: comunicação com a conta do assinante na Kiara. supabase.co: baixar a arte da campanha aprovada para enviar ao anúncio.
+
+=== CÓDIGO REMOTO ===
+Não, não estou usando código remoto.
+
+=== USO DE DADOS ===
+Marcar apenas: Conteúdo do site.
+Marcar os 3 compromissos (não vende, não usa para outra finalidade, não usa para crédito).
+
+=== POLÍTICA DE PRIVACIDADE ===
+https://kiaraleads.com.br/privacidade
+
+=== SITE OFICIAL ===
+https://kiaraleads.com.br
+
+=== CATEGORIA / IDIOMA ===
+Produtividade / Português (Brasil)
+
+=== DISTRIBUIÇÃO ===
+Gratuito · Não listado · Somente Brasil
