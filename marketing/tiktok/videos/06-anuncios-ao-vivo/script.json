@@ -1,0 +1,72 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#c4a1ff",
+      "text": "Olha isso: meus especialistas montando um anúncio no Google sozinhos.",
+      "words": [
+        {
+          "text": "Olha",
+          "cue": "Olha"
+        },
+        {
+          "text": "isso",
+          "cue": "isso"
+        }
+      ]
+    },
+    {
+      "id": "tipo",
+      "layout": "photo",
+      "photo": "ads-1.png",
+      "kicker": "Kiara Ads · ao vivo",
+      "accent": "#e11d48",
+      "text": "Cada cursor é um especialista. A Estratégia escolhe o tipo de campanha e dá o nome.",
+      "clip": "clip-1"
+    },
+    {
+      "id": "verba",
+      "layout": "photo",
+      "photo": "ads-2.png",
+      "kicker": "Orçamento e palavras-chave",
+      "accent": "#f59e0b",
+      "text": "O Orçamento coloca a verba que você aprovou, e as Palavras-chave entram uma por uma.",
+      "clip": "clip-2"
+    },
+    {
+      "id": "titulos",
+      "layout": "photo",
+      "photo": "ads-3.png",
+      "kicker": "Você só publica",
+      "accent": "#db2777",
+      "text": "Os Títulos escrevem os anúncios. No fim eu paro e aponto o Publicar. Quem publica é você.",
+      "clip": "clip-3"
+    },
+    {
+      "id": "piloto",
+      "layout": "photo",
+      "photo": "anuncios.png",
+      "kicker": "Depois, o piloto",
+      "accent": "#34d399",
+      "text": "Depois eu acompanho: pauso o que fica caro e nunca passo da sua verba."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Anúncio montado na sua frente.",
+      "text": "Funciona no Google e no Instagram. Link na bio."
+    }
+  ]
+}

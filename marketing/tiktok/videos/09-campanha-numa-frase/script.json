@@ -1,0 +1,61 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#f0abfc",
+      "text": "Uma frase. Uma campanha inteira.",
+      "words": [
+        {
+          "text": "Uma frase",
+          "cue": "frase"
+        },
+        {
+          "text": "campanha inteira",
+          "cue": "campanha"
+        }
+      ]
+    },
+    {
+      "id": "frase",
+      "layout": "photo",
+      "photo": "campanha.png",
+      "kicker": "Campanha completa",
+      "accent": "#f0abfc",
+      "text": "Você escreve: campanha de Natal com vinte por cento de desconto. Só isso."
+    },
+    {
+      "id": "equipe",
+      "layout": "photo",
+      "photo": "campanha.png",
+      "kicker": "Minha equipe trabalha",
+      "accent": "#c4a1ff",
+      "text": "Minha equipe cria os posts, as artes e os anúncios pro Instagram, Facebook e Google."
+    },
+    {
+      "id": "aprova",
+      "layout": "photo",
+      "photo": "anuncios.png",
+      "kicker": "Você aprova",
+      "accent": "#34d399",
+      "text": "Você aprova o que quer e define quanto gastar. Sem aprovação, nada sai."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Marketing sem agência.",
+      "text": "Feito pela Kiara, aprovado por você. Link na bio."
+    }
+  ]
+}

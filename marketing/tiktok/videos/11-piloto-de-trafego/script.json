@@ -1,0 +1,61 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#fb7185",
+      "text": "Seu anúncio queima dinheiro enquanto você dorme?",
+      "words": [
+        {
+          "text": "Queima",
+          "cue": "queima"
+        },
+        {
+          "text": "dinheiro",
+          "cue": "dinheiro"
+        }
+      ]
+    },
+    {
+      "id": "piloto",
+      "layout": "photo",
+      "photo": "anuncios.png",
+      "kicker": "Piloto de tráfego",
+      "accent": "#fbbf24",
+      "text": "Eu acompanho seus anúncios todo dia no Instagram e no Facebook."
+    },
+    {
+      "id": "regras",
+      "layout": "photo",
+      "photo": "anuncios.png",
+      "kicker": "Regras que você aprova",
+      "accent": "#fbbf24",
+      "text": "Pauso o que fica caro, levo a verba pro que funciona e troco anúncio cansado."
+    },
+    {
+      "id": "limite",
+      "layout": "photo",
+      "photo": "anuncios.png",
+      "kicker": "Nunca passa da verba",
+      "accent": "#34d399",
+      "text": "E nunca passo da verba do mês. Você vê quanto investiu e quantas conversas vieram."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Tráfego no piloto.",
+      "text": "Você decide, eu cuido. Link na bio."
+    }
+  ]
+}

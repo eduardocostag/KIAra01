@@ -1,0 +1,69 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#38bdf8",
+      "text": "Você vende site? Seu próximo cliente ainda não tem um.",
+      "words": [
+        {
+          "text": "Vende",
+          "cue": "vende"
+        },
+        {
+          "text": "site?",
+          "cue": "site?"
+        }
+      ]
+    },
+    {
+      "id": "busca",
+      "layout": "photo",
+      "photo": "busca.png",
+      "kicker": "Busca da Kiara",
+      "accent": "#38bdf8",
+      "text": "Escreve assim: dentistas sem site em Porto Alegre. Eu vasculho o Google Maps e te trago só quem não tem site."
+    },
+    {
+      "id": "ficha",
+      "layout": "photo",
+      "photo": "dossie.png",
+      "kicker": "Ficha de cada empresa",
+      "accent": "#38bdf8",
+      "text": "Com telefone conferido, endereço e nota no Google. Você já sabe com quem está falando."
+    },
+    {
+      "id": "mensagem",
+      "layout": "photo",
+      "photo": "primeiro-contato.png",
+      "kicker": "Primeira mensagem pronta",
+      "accent": "#34d399",
+      "text": "E eu escrevo a abordagem: vi que vocês têm ótimas avaliações, mas quem procura no Google não acha um site."
+    },
+    {
+      "id": "funil",
+      "layout": "photo",
+      "photo": "funil.png",
+      "kicker": "Nenhum contato esquecido",
+      "accent": "#a78bfa",
+      "text": "Cada conversa vai pro seu funil, e eu te lembro de quem precisa de retorno."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Cliente sem site é cliente pra você.",
+      "text": "Testa a Kiara. Link na bio."
+    }
+  ]
+}

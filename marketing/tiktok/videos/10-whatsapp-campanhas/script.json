@@ -1,0 +1,65 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#34d399",
+      "text": "Mandou promoção no WhatsApp e não sabe quem leu?",
+      "words": [
+        {
+          "text": "Promoção",
+          "cue": "promoção"
+        },
+        {
+          "text": "no WhatsApp",
+          "cue": "WhatsApp"
+        },
+        {
+          "text": "quem leu?",
+          "cue": "leu?"
+        }
+      ]
+    },
+    {
+      "id": "envio",
+      "layout": "photo",
+      "photo": "disparos.png",
+      "kicker": "Campanhas no WhatsApp",
+      "accent": "#34d399",
+      "text": "Eu envio pra um grupo do seu funil, no ritmo certo, pela API oficial do WhatsApp."
+    },
+    {
+      "id": "numeros",
+      "layout": "photo",
+      "photo": "disparos.png",
+      "kicker": "Tudo medido",
+      "accent": "#34d399",
+      "text": "E te mostro na hora: quantas foram entregues, quantas lidas e quem respondeu."
+    },
+    {
+      "id": "resposta",
+      "layout": "photo",
+      "photo": "funil.png",
+      "kicker": "Respondeu, virou conversa",
+      "accent": "#a78bfa",
+      "text": "Quem responde entra no funil, e eu continuo o atendimento."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Promoção com resultado medido.",
+      "text": "Kiara no seu WhatsApp. Link na bio."
+    }
+  ]
+}

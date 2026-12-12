@@ -1,0 +1,85 @@
+{
+  "voice": "pt-BR-FranciscaNeural",
+  "rate": "+8%",
+  "gap_seconds": 0.25,
+  "meta": {
+    "brand": "KIARA",
+    "portrait": true,
+    "presenter": true,
+    "mood": "energetic",
+    "cta": "kiaraleads.com.br · link na bio"
+  },
+  "scenes": [
+    {
+      "id": "gancho",
+      "layout": "punch",
+      "accent": "#fbbf24",
+      "text": "Já parou pra pensar? Cento e vinte clientes mudam sua vida.",
+      "words": [
+        {
+          "text": "Já parou",
+          "cue": "Já"
+        },
+        {
+          "text": "pra pensar?",
+          "cue": "pensar?"
+        },
+        {
+          "text": "120 clientes",
+          "cue": "Cento"
+        }
+      ]
+    },
+    {
+      "id": "conta",
+      "layout": "punch",
+      "accent": "#34d399",
+      "text": "Cento e vinte clientes pagando cento e oitenta reais por mês dão vinte e um mil e seiscentos reais. Todo mês.",
+      "words": [
+        {
+          "text": "120 × R$ 180",
+          "cue": "oitenta"
+        },
+        {
+          "text": "R$ 21.600",
+          "cue": "vinte"
+        },
+        {
+          "text": "todo mês",
+          "cue": "Todo"
+        }
+      ]
+    },
+    {
+      "id": "onde",
+      "layout": "photo",
+      "photo": "busca.png",
+      "kicker": "O problema",
+      "accent": "#38bdf8",
+      "text": "O difícil não é a conta. É achar esses cento e vinte. Não sabe onde procurar? Eu procuro pra você."
+    },
+    {
+      "id": "ficha",
+      "layout": "photo",
+      "photo": "dossie.png",
+      "kicker": "Contato conferido",
+      "accent": "#38bdf8",
+      "text": "Eu encontro empresas do seu nicho, na sua cidade, com telefone conferido."
+    },
+    {
+      "id": "conversa",
+      "layout": "photo",
+      "photo": "primeiro-contato.png",
+      "kicker": "Você só conversa",
+      "accent": "#34d399",
+      "text": "Escrevo a primeira mensagem e organizo cada conversa até virar cliente."
+    },
+    {
+      "id": "final",
+      "layout": "outro",
+      "accent": "#c4a1ff",
+      "title": "Seus 120 estão aí fora.",
+      "text": "Eu ajudo você a achar. Kiara, link na bio."
+    }
+  ]
+}
